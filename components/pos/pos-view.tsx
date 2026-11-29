@@ -5353,7 +5353,7 @@ export function PosView({
           <div className="pos-floating-bar pointer-events-none fixed inset-x-0 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-30 flex items-center justify-between gap-2 px-3 lg:px-2 max-lg:landscape:bottom-4 lg:bottom-6 xl:hidden">
             <ButtonGroup
               aria-label="Comandas y pedidos"
-              className="pointer-events-auto h-12 md:h-14 overflow-hidden rounded-full border bg-card p-0 shadow-lg shadow-black/10"
+              className="pointer-events-auto h-12 md:h-14 lg:h-10 overflow-hidden rounded-full border bg-card p-0 shadow-lg shadow-black/10"
             >
               <Button
                 type="button"

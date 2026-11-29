@@ -107,6 +107,13 @@ test.describe("POS móvil", () => {
       (sidebarBox?.x ?? 0) + (sidebarBox?.width ?? 0) - 1
     )
 
+    const barGroupBox = await page
+      .locator('.pos-floating-bar [data-slot="button-group"]')
+      .boundingBox()
+    const pillBox = await pill.boundingBox()
+    expect(barGroupBox?.height ?? 0).toBeLessThanOrEqual(44)
+    expect(pillBox?.height ?? 0).toBeLessThanOrEqual(44)
+
     await pill.click()
     const comandaSheet = page.locator(
       '[data-slot="sheet-content"][data-side="right"]'
