@@ -22,7 +22,7 @@ import {
   type PendingTipOrder,
 } from "@/lib/orders"
 import type { CashSessionPayload } from "@/lib/cash"
-import type { DiningTable } from "@/lib/tables"
+import type { DiningTable, DiningZone } from "@/lib/tables"
 import type { PosDisplayInfo } from "@/lib/pos-display"
 import type { MercadoPagoPointConfig } from "@/lib/mercadopago"
 import type { PosDraft } from "@/lib/pos-drafts"
@@ -57,6 +57,7 @@ export default async function PointOfSalePage() {
     trendingResponse,
     kitchenModeResponse,
     tablesResponse,
+    zonesResponse,
     kitchenRoundsResponse,
     draftsResponse,
     pendingTipsResponse,
@@ -75,6 +76,7 @@ export default async function PointOfSalePage() {
     apiFetch("/catalog/menus/trending"),
     apiFetch("/kitchen/mode"),
     apiFetch("/tables"),
+    apiFetch("/tables/zones"),
     apiFetch("/kitchen/rounds?summary=1"),
     apiFetch("/pos/drafts"),
     apiFetch("/orders/pending-tips"),
@@ -182,6 +184,9 @@ export default async function PointOfSalePage() {
   const diningTables = tablesResponse.ok
     ? ((await tablesResponse.json()) as DiningTable[])
     : []
+  const diningZones = zonesResponse.ok
+    ? ((await zonesResponse.json()) as DiningZone[])
+    : []
   const initialServiceRoundSummary: KitchenRoundSummary[] =
     kitchenRoundsResponse.ok
       ? ((await kitchenRoundsResponse.json()) as KitchenRoundSummary[])
@@ -224,6 +229,8 @@ export default async function PointOfSalePage() {
         taxRate={user.organizationTaxRate ?? "0.16"}
         kitchenAdvanced={kitchenMode.mode === "ADVANCED"}
         diningTables={diningTables}
+        diningZones={diningZones}
+        tablePickerView={branch?.tablePickerView ?? "SALON"}
         initialServiceRoundSummary={initialServiceRoundSummary}
         initialDrafts={initialDrafts}
         initialPendingTipOrders={initialPendingTipOrders}

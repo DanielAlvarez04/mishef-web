@@ -99,6 +99,11 @@ test.describe("cobro · stepper", () => {
     await expect(
       page.getByRole("progressbar", { name: "Progreso del cobro" })
     ).toBeVisible()
+    await expect(
+      page
+        .locator('[data-slot="dialog-content"] .scroll-fade-y')
+        .first()
+    ).toBeVisible()
     await expect(page.getByRole("button", { name: "Repaso" })).toHaveAttribute(
       "aria-current",
       "step"

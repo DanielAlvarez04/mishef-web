@@ -6,6 +6,7 @@ import {
   ChefHatIcon,
   CookingPotIcon,
   CreditCardIcon,
+  MapIcon,
   PackageIcon,
   PaletteIcon,
   ReceiptTextIcon,
@@ -18,6 +19,7 @@ import { usePersistentTab } from "@/hooks/use-persistent-tab"
 const SETTINGS_TABS = [
   "account",
   "business",
+  "salon",
   "payments",
   "ticket",
   "catalog",
@@ -35,6 +37,7 @@ const SETTINGS_TABS = [
 export function SettingsTabs({
   account,
   business,
+  salon,
   payments,
   ticket,
   catalog,
@@ -46,6 +49,7 @@ export function SettingsTabs({
 }: {
   account: ReactNode
   business: ReactNode
+  salon: ReactNode
   payments: ReactNode
   ticket: ReactNode
   catalog: ReactNode
@@ -91,6 +95,10 @@ export function SettingsTabs({
               <Building2Icon className="size-4" />
               Negocio
             </TabsTrigger>
+            <TabsTrigger value="salon">
+              <MapIcon className="size-4" />
+              Salón
+            </TabsTrigger>
             <TabsTrigger value="payments">
               <CreditCardIcon className="size-4" />
               Pagos
@@ -124,6 +132,9 @@ export function SettingsTabs({
       </TabsContent>
       <TabsContent value="business" className="flex min-w-0 flex-col gap-6">
         {business}
+      </TabsContent>
+      <TabsContent value="salon" className="flex min-w-0 flex-col gap-6">
+        {salon}
       </TabsContent>
       <TabsContent value="payments" className="flex min-w-0 flex-col gap-6">
         {payments}

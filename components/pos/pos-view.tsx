@@ -151,7 +151,7 @@ import { cancelOrderSplits } from "@/lib/split-actions"
 import type { MercadoPagoPointConfig } from "@/lib/mercadopago"
 import { isPdvTerminal } from "@/lib/mercadopago"
 import type { PosDisplayInfo, PosDisplayState } from "@/lib/pos-display"
-import type { DiningTable } from "@/lib/tables"
+import type { DiningTable, DiningZone, TablePickerView } from "@/lib/tables"
 import {
   GUEST_AGE_RANGES,
   GUEST_AGE_RANGE_LABELS,
@@ -762,6 +762,8 @@ export function PosView({
   taxRate,
   kitchenAdvanced = false,
   diningTables = [],
+  diningZones = [],
+  tablePickerView = "SALON",
   initialServiceRoundSummary = [],
   initialDrafts = [],
   initialPendingTipOrders = [],
@@ -792,6 +794,10 @@ export function PosView({
   kitchenAdvanced?: boolean
   /** Mesas configuradas de la sucursal. */
   diningTables?: DiningTable[]
+  /** Zonas del salón de la sucursal. */
+  diningZones?: DiningZone[]
+  /** Vista configurada para el selector de mesas. */
+  tablePickerView?: TablePickerView
   /** Contadores de rondas activas de cocina para la barra móvil. */
   initialServiceRoundSummary?: KitchenRoundSummary[]
   /** Borradores activos al cargar la página. */
@@ -4504,9 +4510,11 @@ export function PosView({
   ) : (
     <>
       {comandaHeader}
-      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-4">
-        {comandaBody}
-        <PendingOperations />
+      <div className="scroll-fade-y no-scrollbar min-h-0 flex-1 overflow-y-auto">
+        <div className="flex flex-col gap-3 p-4">
+          {comandaBody}
+          <PendingOperations />
+        </div>
       </div>
       <div className="shrink-0 bg-card">
         <Separator />
@@ -5597,6 +5605,9 @@ export function PosView({
         open={tablePickerOpen}
         onOpenChange={setTablePickerOpen}
         tables={tablePickerTables}
+        zones={diningZones}
+        view={tablePickerView}
+        isPhone={isPhone}
         mode={tablePickerMode}
         currentOrderId={activeOrder?.id ?? null}
         currentTableIds={activeTableIds}
@@ -5875,8 +5886,7 @@ function ComandaKitchenStatus({ line }: { line: ComandaLine }) {
         "inline-block size-2 shrink-0 rounded-full",
         line.kitchenStatus === "PENDING" && "bg-muted-foreground/40",
         line.kitchenStatus === "PREPARING" && "bg-amber-500",
-        line.kitchenStatus === "READY" &&
-          (held ? "bg-emerald-500/60 ring-2 ring-amber-400/70" : "bg-emerald-500"),
+        line.kitchenStatus === "READY" && "bg-emerald-500",
         line.kitchenStatus === "PICKED_UP" && "bg-emerald-600"
       )}
     />

@@ -27,7 +27,15 @@ import {
 } from "@/components/ui/card"
 import { Field, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
+import { firstFreePosition, NO_ZONE_KEY, sizePreset } from "@/lib/salon"
 import type { ActionResult } from "@/lib/server-api"
 import {
   createDiningTable,
@@ -35,34 +43,52 @@ import {
   updateDiningTable,
   type DiningTableInput,
 } from "@/lib/table-actions"
-import type { DiningTable } from "@/lib/tables"
+import {
+  tableLabel,
+  type DiningTable,
+  type DiningTableShape,
+  type DiningZone,
+} from "@/lib/tables"
+
+const SHAPE_LABELS: Record<DiningTableShape, string> = {
+  ROUND: "Redonda",
+  SQUARE: "Cuadrada",
+  BAR: "Barra",
+}
 
 export function DiningTablesCard({
   tables,
+  zones,
   canManage,
 }: {
   tables: DiningTable[]
+  zones: DiningZone[]
   canManage: boolean
 }) {
   const router = useRouter()
   const [pending, startTransition] = React.useTransition()
   const [editing, setEditing] = React.useState<DiningTable | null>(null)
   const [number, setNumber] = React.useState("")
-  const [zone, setZone] = React.useState("")
+  const [zoneId, setZoneId] = React.useState<string | null>(
+    zones[0]?.id ?? null
+  )
+  const [shape, setShape] = React.useState<DiningTableShape>("SQUARE")
   const [seats, setSeats] = React.useState("4")
   const [deleting, setDeleting] = React.useState<DiningTable | null>(null)
 
   function reset() {
     setEditing(null)
     setNumber("")
-    setZone("")
+    setZoneId(zones[0]?.id ?? null)
+    setShape("SQUARE")
     setSeats("4")
   }
 
   function startEdit(table: DiningTable) {
     setEditing(table)
     setNumber(table.number)
-    setZone(table.zone ?? "")
+    setZoneId(table.zoneId)
+    setShape(table.shape)
     setSeats(String(table.seats))
   }
 
@@ -98,12 +124,25 @@ export function DiningTablesCard({
     }
 
     if (!editing) {
+      const dimensions = sizePreset(shape, "M")
+      const zoneTables = tables.filter(
+        (table) => (table.zoneId ?? null) === (zoneId ?? null)
+      )
+      const position = firstFreePosition(
+        zoneTables,
+        dimensions.width,
+        dimensions.height
+      )
+
       run(
         () =>
           createDiningTable({
             number: number.trim(),
-            zone: zone.trim() || null,
+            zoneId,
             seats: nextSeats,
+            shape,
+            ...dimensions,
+            ...position,
           }),
         "Mesa creada"
       )
@@ -112,8 +151,15 @@ export function DiningTablesCard({
 
     const changes: DiningTableInput = {}
     if (number.trim() !== editing.number) changes.number = number.trim()
-    if ((zone.trim() || null) !== editing.zone) changes.zone = zone.trim() || null
+    if ((zoneId ?? null) !== editing.zoneId) changes.zoneId = zoneId ?? null
     if (nextSeats !== editing.seats) changes.seats = nextSeats
+
+    if (shape !== editing.shape) {
+      const dimensions = sizePreset(shape, "M")
+      changes.shape = shape
+      changes.width = dimensions.width
+      changes.height = dimensions.height
+    }
 
     if (Object.keys(changes).length === 0) {
       toast.info("Sin cambios")
@@ -142,7 +188,7 @@ export function DiningTablesCard({
             <span className="text-sm font-medium">
               {editing ? `Editar Mesa ${editing.number}` : "Nueva mesa"}
             </span>
-            <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_7rem_auto] sm:items-end">
+            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_6rem_minmax(0,1fr)_auto] lg:items-end">
               <Field>
                 <FieldLabel htmlFor="table-number">Número</FieldLabel>
                 <Input
@@ -155,13 +201,31 @@ export function DiningTablesCard({
               </Field>
               <Field>
                 <FieldLabel htmlFor="table-zone">Zona</FieldLabel>
-                <Input
-                  id="table-zone"
-                  value={zone}
-                  onChange={(event) => setZone(event.target.value)}
-                  placeholder="Salón"
-                  maxLength={40}
-                />
+                <Select
+                  value={zoneId ?? NO_ZONE_KEY}
+                  onValueChange={(value) =>
+                    setZoneId(value === NO_ZONE_KEY ? null : value)
+                  }
+                  items={[
+                    ...zones.map((zone) => ({
+                      value: zone.id,
+                      label: zone.name,
+                    })),
+                    { value: NO_ZONE_KEY, label: "Sin zona" },
+                  ]}
+                >
+                  <SelectTrigger id="table-zone" className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {zones.map((zone) => (
+                      <SelectItem key={zone.id} value={zone.id}>
+                        {zone.name}
+                      </SelectItem>
+                    ))}
+                    <SelectItem value={NO_ZONE_KEY}>Sin zona</SelectItem>
+                  </SelectContent>
+                </Select>
               </Field>
               <Field>
                 <FieldLabel htmlFor="table-seats">Asientos</FieldLabel>
@@ -174,6 +238,34 @@ export function DiningTablesCard({
                   value={seats}
                   onChange={(event) => setSeats(event.target.value)}
                 />
+              </Field>
+              <Field>
+                <FieldLabel htmlFor="table-shape">Forma</FieldLabel>
+                <Select
+                  value={shape}
+                  onValueChange={(value) =>
+                    setShape((value ?? "SQUARE") as DiningTableShape)
+                  }
+                  items={(
+                    Object.keys(SHAPE_LABELS) as DiningTableShape[]
+                  ).map((value) => ({
+                    value,
+                    label: SHAPE_LABELS[value],
+                  }))}
+                >
+                  <SelectTrigger id="table-shape" className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {(Object.keys(SHAPE_LABELS) as DiningTableShape[]).map(
+                      (value) => (
+                        <SelectItem key={value} value={value}>
+                          {SHAPE_LABELS[value]}
+                        </SelectItem>
+                      )
+                    )}
+                  </SelectContent>
+                </Select>
               </Field>
               <div className="flex items-center gap-2">
                 {editing ? (
@@ -217,10 +309,11 @@ export function DiningTablesCard({
               >
                 <span className="min-w-0 flex-1">
                   <span className="block text-sm font-medium">
-                    Mesa {table.number}
+                    {tableLabel(table)}
                   </span>
                   <span className="block text-xs text-muted-foreground">
-                    {table.zone || "Sin zona"} · {table.seats} asiento
+                    {SHAPE_LABELS[table.shape]} ·{" "}
+                    {table.zone?.name || "Sin zona"} · {table.seats} asiento
                     {table.seats === 1 ? "" : "s"} ·{" "}
                     {table.activeOrders.length > 0
                       ? `${table.activeOrders.length} cuenta(s) abierta(s)`
@@ -236,7 +329,7 @@ export function DiningTablesCard({
                   size="icon-sm"
                   onClick={() => startEdit(table)}
                   disabled={!canManage || pending}
-                  aria-label={`Editar Mesa ${table.number}`}
+                  aria-label={`Editar ${tableLabel(table)}`}
                 >
                   <PencilIcon />
                 </Button>
@@ -250,7 +343,7 @@ export function DiningTablesCard({
                       checked ? "Mesa activada" : "Mesa desactivada"
                     )
                   }
-                  aria-label={`Activar Mesa ${table.number}`}
+                  aria-label={`Activar ${tableLabel(table)}`}
                 />
                 <Button
                   type="button"
@@ -258,7 +351,7 @@ export function DiningTablesCard({
                   size="icon-sm"
                   onClick={() => setDeleting(table)}
                   disabled={!canManage || pending}
-                  aria-label={`Eliminar Mesa ${table.number}`}
+                  aria-label={`Eliminar ${tableLabel(table)}`}
                 >
                   <Trash2Icon />
                 </Button>
@@ -286,7 +379,7 @@ export function DiningTablesCard({
             <AlertDialogTitle>¿Eliminar mesa?</AlertDialogTitle>
             <AlertDialogDescription>
               {deleting
-                ? `La Mesa ${deleting.number} se eliminará. Si tiene cuentas asociadas, primero desactívala.`
+                ? `La mesa ${deleting.number} se eliminará. Si tiene cuentas asociadas, primero desactívala.`
                 : ""}
             </AlertDialogDescription>
           </AlertDialogHeader>

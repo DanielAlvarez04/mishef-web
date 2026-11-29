@@ -429,7 +429,7 @@ export interface Order {
     table: {
       id: string
       number: string
-      zone: string | null
+      zoneId: string | null
       seats: number
     }
   }>

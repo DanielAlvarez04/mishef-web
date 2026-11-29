@@ -1544,8 +1544,10 @@ export function ChargeDialog({
       >
         <DialogContent
           mobile="full"
-          className="max-h-[92dvh] overflow-y-auto sm:max-w-lg"
+          className="flex max-h-[92dvh] flex-col gap-0 overflow-hidden p-0! sm:max-w-lg"
         >
+        <div className="scroll-fade-y no-scrollbar min-h-0 flex-1 overflow-y-auto p-6">
+        <div className="flex flex-col gap-6">
         <DialogHeader>
           <DialogTitle>Cobrar · {orderLabel(order)}</DialogTitle>
           <DialogDescription>
@@ -1876,7 +1878,8 @@ export function ChargeDialog({
                         Incluye su parte de artículos generales y envío.
                       </p>
                     ) : null}
-                    <ul className="flex max-h-64 flex-col gap-1 overflow-y-auto pr-1">
+                    <div className="scroll-fade-y no-scrollbar max-h-64 overflow-y-auto pr-1">
+                     <ul className="flex flex-col gap-1">
                       {reviewSummary.map((line) => (
                         <li
                           key={`${line.name}::${line.variant ?? ""}`}
@@ -1904,6 +1907,7 @@ export function ChargeDialog({
                         </li>
                       ))}
                     </ul>
+                    </div>
                     <Separator />
                     <p className="text-right text-sm tabular-nums">
                       {reviewQuantity} artículo
@@ -2641,8 +2645,10 @@ export function ChargeDialog({
             </div>
           ) : null}
         </div>
+        </div>
+        </div>
 
-        <DialogFooter className="sticky bottom-0 z-10 flex-col gap-2 sm:flex-row sm:justify-between">
+        <DialogFooter className="mx-0 mb-0 shrink-0 flex-col gap-2 rounded-none sm:flex-row sm:justify-between">
           <Button
             type="button"
             variant="outline"

@@ -27,7 +27,6 @@ import {
   ItemGroup,
   ItemSeparator,
 } from "@/components/ui/item"
-import { ScrollArea } from "@/components/ui/scroll-area"
 import {
   Sheet,
   SheetClose,
@@ -763,11 +762,11 @@ export function PosServiceQueueSheet({
           description={content.description}
         />
 
-        <ScrollArea
+        <div
           className={
             side === "right"
-              ? "max-h-[calc(100dvh-8rem)]"
-              : "max-h-[60dvh]"
+              ? "scroll-fade-y no-scrollbar max-h-[calc(100dvh-8rem)] overflow-y-auto"
+              : "scroll-fade-y no-scrollbar max-h-[60dvh] overflow-y-auto"
           }
         >
           <div className="px-4 py-2">
@@ -879,7 +878,7 @@ export function PosServiceQueueSheet({
               </ItemGroup>
             )}
           </div>
-        </ScrollArea>
+        </div>
       </SwipeableSheetContent>
     </Sheet>
   )

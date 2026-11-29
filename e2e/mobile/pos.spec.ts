@@ -120,6 +120,9 @@ test.describe("POS móvil", () => {
     )
     await expect(comandaSheet).toBeVisible()
     await expect(
+      comandaSheet.locator('.scroll-fade-y').first()
+    ).toBeVisible()
+    await expect(
       page.getByText("Revisa la cuenta y envía la ronda")
     ).toBeVisible()
 
@@ -134,6 +137,9 @@ test.describe("POS móvil", () => {
       '[data-slot="sheet-content"][data-side="right"]'
     )
     await expect(accountsSheet).toBeVisible()
+    await expect(
+      accountsSheet.locator('.scroll-fade-y').first()
+    ).toBeVisible()
     await expect(
       accountsSheet.getByText("Cuentas pendientes").first()
     ).toBeVisible()
@@ -154,6 +160,53 @@ test.describe("POS móvil", () => {
     )
 
     await expectNoHorizontalOverflow(page)
+  })
+
+  test("los diálogos y sheets del POS usan scroll con desvanecido", async ({
+    page,
+  }, testInfo) => {
+    test.skip(
+      testInfo.project.name !== "desktop-1440x900",
+      "Se comprueba una sola vez"
+    )
+
+    await openRoute(page, "/pos")
+
+    const tableButton = page
+      .locator("#pos-table:visible, #mobile-pos-table:visible")
+      .first()
+    await tableButton.click()
+
+    const tableDialog = page.locator('[data-slot="dialog-content"]')
+    await expect(tableDialog).toBeVisible()
+    await expect(
+      tableDialog.locator('.scroll-fade-y').first()
+    ).toBeVisible()
+    await page.keyboard.press("Escape")
+    await expect(tableDialog).toHaveCount(0)
+
+    await page
+      .getByRole("button", { name: /Comandas guardadas/ })
+      .first()
+      .click()
+    const draftsSheet = page.locator('[data-slot="sheet-content"]')
+    await expect(draftsSheet).toBeVisible()
+    await expect(
+      draftsSheet.locator('.scroll-fade-y').first()
+    ).toBeVisible()
+    await page.keyboard.press("Escape")
+    await expect(draftsSheet).toHaveCount(0)
+
+    await page
+      .getByRole("button", { name: /Cuentas pendientes/ })
+      .first()
+      .click()
+    const accountsSheet = page.locator('[data-slot="sheet-content"]')
+    await expect(accountsSheet).toBeVisible()
+    await expect(
+      accountsSheet.locator('.scroll-fade-y').first()
+    ).toBeVisible()
+    await page.keyboard.press("Escape")
   })
 
   test("la barra de herramientas no amontona los controles", async ({

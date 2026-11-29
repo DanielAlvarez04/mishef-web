@@ -8,6 +8,7 @@ import { CORE_PRODUCT_GROUPS } from "@/lib/core-products"
 import { isSupportedCurrency } from "@/lib/currency-config"
 import { mutateApi, type ActionResult } from "@/lib/server-api"
 import { readApi } from "@/lib/server-api"
+import type { TablePickerView } from "@/lib/tables"
 
 function text(formData: FormData, key: string): string | undefined {
   const value = formData.get(key)
@@ -145,7 +146,7 @@ export async function setOrganizationCurrency(
   )
 }
 
-const BRANCH_PATHS = ["/settings", "/users"]
+const BRANCH_PATHS = ["/settings", "/users", "/pos"]
 
 export interface CoreInventorySyncResult {
   created: string[]
@@ -232,6 +233,7 @@ export interface BranchUpdateInput {
   address?: string
   phone?: string
   defaultTipPercent?: number
+  tablePickerView?: TablePickerView
   isActive?: boolean
 }
 
