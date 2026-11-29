@@ -8,6 +8,7 @@ import {
   CheckIcon,
   ChevronDownIcon,
   ClockIcon,
+  HandCoinsIcon,
   Loader2Icon,
   PencilLineIcon,
   PrinterIcon,
@@ -39,8 +40,11 @@ import {
   countPendingDeliveryRounds,
   ticketCode,
   type KitchenRound,
+  type KitchenItem,
+  type KitchenDeliveryPolicy,
   type Order,
   type OrderChannel,
+  type PendingTipOrder,
 } from "@/lib/orders"
 import {
   groupServiceItems,
@@ -69,9 +73,10 @@ const MODE_CONTENT: Record<
     empty: "No hay pedidos listos para entregar.",
   },
   pending: {
-    title: "Cuentas abiertas",
-    description: "Elige una cuenta para cargarla en la comanda.",
-    empty: "No hay cuentas abiertas.",
+    title: "Cuentas pendientes",
+    description:
+      "Cuentas abiertas y cerradas recientes para cobrar o registrar propina.",
+    empty: "No hay cuentas pendientes.",
   },
 }
 
@@ -97,6 +102,31 @@ function timeLabel(value: string | null) {
     hour: "2-digit",
     minute: "2-digit",
   }).format(date)
+}
+
+type PendingRow =
+  | { kind: "open"; order: Order }
+  | { kind: "tip"; order: PendingTipOrder }
+
+/**
+ * En Cuentas pendientes manda el número de mesa ascendente. Las cuentas sin
+ * mesa quedan al final, de la más antigua a la más reciente.
+ */
+function comparePendingRows(left: PendingRow, right: PendingRow) {
+  const leftTable = left.order.tableNumber?.trim() ?? ""
+  const rightTable = right.order.tableNumber?.trim() ?? ""
+
+  if (leftTable && rightTable) {
+    return leftTable.localeCompare(rightTable, "es-MX", { numeric: true })
+  }
+
+  if (leftTable) return -1
+  if (rightTable) return 1
+
+  return (
+    new Date(left.order.createdAt).getTime() -
+    new Date(right.order.createdAt).getTime()
+  )
 }
 
 function QueueHeader({
@@ -178,8 +208,10 @@ function ItemHeading({
   ticketNumber,
   prioritized,
   paid,
+  badge,
   amount,
   secondary,
+  right,
   onEdit,
   editDisabled,
   editTitle,
@@ -189,9 +221,11 @@ function ItemHeading({
   ticketNumber?: number | null
   prioritized?: boolean
   paid?: boolean
+  badge?: string
   amount?: string
   secondary?: string
-  onEdit: () => void
+  right?: React.ReactNode
+  onEdit?: () => void
   editDisabled?: boolean
   editTitle?: string
 }) {
@@ -223,6 +257,11 @@ function ItemHeading({
               Pagada
             </Badge>
           ) : null}
+          {badge ? (
+            <Badge variant="outline" size="sm" className="shrink-0">
+              {badge}
+            </Badge>
+          ) : null}
         </div>
         {secondary ? (
           <p className="truncate text-xs text-muted-foreground">
@@ -231,19 +270,21 @@ function ItemHeading({
         ) : null}
       </div>
       <div className="flex shrink-0 flex-col items-end gap-2">
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          className="h-8 gap-1.5 px-2 text-xs"
-          title={editTitle ?? "Ver comanda"}
-          disabled={editDisabled}
-          onClick={onEdit}
-        >
-          <PencilLineIcon data-icon="inline-start" />
-          Ver comanda
-        </Button>
-        {amount ? (
+        {right ?? (onEdit ? (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="h-8 gap-1.5 px-2 text-xs"
+            title={editTitle ?? "Ver comanda"}
+            disabled={editDisabled}
+            onClick={onEdit}
+          >
+            <PencilLineIcon data-icon="inline-start" />
+            Ver comanda
+          </Button>
+        ) : null)}
+        {right ? null : amount ? (
           <span className="text-sm font-semibold tabular-nums">
             {amount}
           </span>
@@ -353,6 +394,115 @@ function PendingOrderItem({
             Cerrar cuenta
           </Button>
         ) : null}
+      </div>
+    </Item>
+  )
+}
+
+function ClosedTipItem({
+  order,
+  onRegisterTip,
+}: {
+  order: PendingTipOrder
+  onRegisterTip: (order: PendingTipOrder) => void
+}) {
+  const customer =
+    order.customerName?.trim() ||
+    order.guests?.[0]?.name?.trim() ||
+    ""
+  const time = timeLabel(order.closedAt)
+  const secondary = [customer, "Cerrada", time].filter(Boolean).join(" | ")
+
+  return (
+    <Item className="flex-col items-stretch gap-3 rounded-none border-0 p-0">
+      <ItemHeading
+        channel={order.channel}
+        tableNumber={order.tableNumber}
+        ticketNumber={order.ticketNumber}
+        badge="Cerrada"
+        secondary={secondary}
+        right={
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            className="h-8 gap-1.5 px-2 text-xs"
+            onClick={() => onRegisterTip(order)}
+          >
+            <HandCoinsIcon data-icon="inline-start" />
+            Propina
+          </Button>
+        }
+      />
+    </Item>
+  )
+}
+
+function KitchenReadyItem({
+  item,
+  busy,
+  canDeliver,
+  onDeliver,
+}: {
+  item: KitchenItem
+  busy: boolean
+  canDeliver: boolean
+  onDeliver: () => void
+}) {
+  const customer = item.customerName?.trim() || item.guestName?.trim() || ""
+  const time = timeLabel(item.readyAt ?? item.sentAt)
+  const secondary = [customer, item.stationName, time]
+    .filter(Boolean)
+    .join(" | ")
+
+  return (
+    <Item className="flex-col items-stretch gap-2 rounded-none border-0 p-0">
+      <div className="flex w-full items-start justify-between gap-3">
+        <div className="flex min-w-0 flex-col gap-0.5">
+          <div className="flex min-w-0 items-center gap-1.5">
+            <PosChannelIcon
+              channel={item.channel}
+              className="size-4 shrink-0 text-muted-foreground"
+            />
+            <span className="shrink-0 text-sm font-medium">
+              {serviceLabel(item.channel, item.tableNumber)}
+            </span>
+            {ticketCode(item.ticketNumber) ? (
+              <span className="shrink-0 text-xs text-muted-foreground">
+                {ticketCode(item.ticketNumber)}
+              </span>
+            ) : null}
+          </div>
+          <p className="truncate text-sm font-medium">
+            {item.quantity}× {item.itemName}
+            {item.variantName ? ` ${item.variantName}` : ""}
+          </p>
+          {secondary ? (
+            <p className="truncate text-xs text-muted-foreground">
+              {secondary}
+            </p>
+          ) : null}
+          {item.notes ? (
+            <p className="truncate text-[11px] italic text-muted-foreground">
+              “{item.notes}”
+            </p>
+          ) : null}
+        </div>
+        <Button
+          type="button"
+          variant="success"
+          size="sm"
+          className="h-8 shrink-0 gap-1.5 px-2 text-xs"
+          disabled={busy || !canDeliver}
+          onClick={onDeliver}
+        >
+          {busy ? (
+            <Loader2Icon data-icon="inline-start" className="animate-spin" />
+          ) : (
+            <CheckIcon data-icon="inline-start" />
+          )}
+          Entregar
+        </Button>
       </div>
     </Item>
   )
@@ -484,6 +634,12 @@ export function PosServiceQueueSheet({
   onOpenChange,
   rounds,
   orders,
+  tipOrders,
+  readyItems,
+  deliveryPolicy,
+  canDeliverItems = false,
+  onDeliverItem,
+  onRegisterTip,
   onPrintOrder,
   onChargeOrder,
   onCloseOrder,
@@ -501,6 +657,12 @@ export function PosServiceQueueSheet({
   onOpenChange: (open: boolean) => void
   rounds: KitchenRound[]
   orders: Order[]
+  tipOrders: PendingTipOrder[]
+  readyItems: KitchenItem[]
+  deliveryPolicy: KitchenDeliveryPolicy
+  canDeliverItems: boolean
+  onDeliverItem: (item: KitchenItem) => Promise<void>
+  onRegisterTip: (order: PendingTipOrder) => void
   onPrintOrder: (orderId: string) => Promise<void>
   onChargeOrder: (order: Order) => void
   onCloseOrder: (orderId: string) => Promise<void>
@@ -514,21 +676,64 @@ export function PosServiceQueueSheet({
   side?: "bottom" | "right"
 }) {
   const [busyKey, setBusyKey] = React.useState<string | null>(null)
+  const [now, setNow] = React.useState(() => Date.now())
   const content = MODE_CONTENT[mode]
 
+  // Las cuentas cerradas desaparecen a los 5 minutos aunque el sheet siga abierto.
+  React.useEffect(() => {
+    if (!open || mode !== "pending") return
+
+    const timer = window.setInterval(() => setNow(Date.now()), 30_000)
+
+    return () => window.clearInterval(timer)
+  }, [open, mode])
+
   const visibleRounds = rounds
-    .filter((round) =>
-      mode === "ready"
+    .filter((round) => {
+      if (mode === "ready" && deliveryPolicy === "PER_ITEM") return false
+
+      return mode === "ready"
         ? KITCHEN_READY_STATUSES.includes(round.status)
         : KITCHEN_PROCESS_STATUSES.includes(round.status)
-    )
-    .sort((left, right) =>
-      mode === "kitchen"
-        ? Number(right.prioritized) - Number(left.prioritized)
-        : 0
-    )
-  const pending = mode === "pending" ? orders : []
-  const count = mode === "pending" ? pending.length : visibleRounds.length
+    })
+    .sort((left, right) => {
+      const priority = Number(right.prioritized) - Number(left.prioritized)
+
+      if (priority !== 0) return priority
+
+      return (
+        new Date(left.sentAt ?? left.createdAt).getTime() -
+        new Date(right.sentAt ?? right.createdAt).getTime()
+      )
+    })
+  const visibleTipOrders = tipOrders.filter(
+    (order) =>
+      new Date(order.closedAt).getTime() > now - 5 * 60 * 1000
+  )
+  const readyItemRows =
+    mode === "ready"
+      ? readyItems.filter(
+          (item) =>
+            deliveryPolicy === "PER_ITEM" ||
+            !visibleRounds.some((round) => round.id === item.roundId)
+        )
+      : []
+  const pendingRows: PendingRow[] =
+    mode === "pending"
+      ? [
+          ...orders.map((order) => ({ kind: "open" as const, order })),
+          ...visibleTipOrders.map((order) => ({
+            kind: "tip" as const,
+            order,
+          })),
+        ].sort(comparePendingRows)
+      : []
+  const count =
+    mode === "pending"
+      ? pendingRows.length
+      : mode === "ready"
+        ? readyItemRows.length + visibleRounds.length
+        : visibleRounds.length
 
   const run = async (key: string, action: () => Promise<void>) => {
     setBusyKey(key)
@@ -580,52 +785,97 @@ export function PosServiceQueueSheet({
             ) : (
               <ItemGroup className="gap-0">
                 {mode === "pending"
-                  ? pending.map((order, index) => (
-                      <React.Fragment key={order.id}>
+                  ? pendingRows.map((row, index) => (
+                      <React.Fragment
+                        key={`${row.kind}:${row.order.id}`}
+                      >
                         {index > 0 ? <ItemSeparator /> : null}
-                        <PendingOrderItem
-                          order={order}
-                          canPrintReceipt={canPrintReceipt}
-                          canCloseOrder={canCloseOrder}
-                          busyKey={busyKey}
-                          onPrint={(orderId, key) =>
-                            void run(key, () => onPrintOrder(orderId))
-                          }
-                          onCharge={onChargeOrder}
-                          onClose={(orderId, key) =>
-                            void run(key, () => onCloseOrder(orderId))
-                          }
-                          onEdit={onEditOrder}
-                        />
-                      </React.Fragment>
-                    ))
-                  : visibleRounds.map((round, index) => (
-                      <React.Fragment key={round.id}>
-                        {index > 0 ? <ItemSeparator /> : null}
-                        {mode === "ready" ? (
-                          <ReadyRoundItem
-                            round={round}
-                            busyKey={busyKey}
-                            onDeliver={(entry, key) =>
-                              void run(key, () => onDeliverRound(entry))
-                            }
-                            onCancel={(entry, key) =>
-                              void run(key, () => onCancelRound(entry))
-                            }
-                            onEdit={onEditOrder}
+                        {row.kind === "tip" ? (
+                          <ClosedTipItem
+                            order={row.order}
+                            onRegisterTip={onRegisterTip}
                           />
                         ) : (
-                          <KitchenRoundItem
-                            round={round}
+                          <PendingOrderItem
+                            order={row.order}
+                            canPrintReceipt={canPrintReceipt}
+                            canCloseOrder={canCloseOrder}
                             busyKey={busyKey}
-                            onPrioritize={(entry, key) =>
-                              void run(key, () => onPrioritizeRound(entry))
+                            onPrint={(orderId, key) =>
+                              void run(key, () => onPrintOrder(orderId))
+                            }
+                            onCharge={onChargeOrder}
+                            onClose={(orderId, key) =>
+                              void run(key, () => onCloseOrder(orderId))
                             }
                             onEdit={onEditOrder}
                           />
                         )}
                       </React.Fragment>
-                    ))}
+                    ))
+                  : (
+                      <>
+                        {mode === "ready" && readyItemRows.length > 0 ? (
+                          <>
+                            <p className="px-1 pt-2 pb-1 text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
+                              Artículos listos
+                            </p>
+                            {readyItemRows.map((item, index) => {
+                              const key = `deliver:item:${item.id}`
+
+                              return (
+                                <React.Fragment key={item.id}>
+                                  {index > 0 ? <ItemSeparator /> : null}
+                                  <KitchenReadyItem
+                                    item={item}
+                                    busy={busyKey === key}
+                                    canDeliver={canDeliverItems}
+                                    onDeliver={() =>
+                                      void run(key, () => onDeliverItem(item))
+                                    }
+                                  />
+                                </React.Fragment>
+                              )
+                            })}
+                            {visibleRounds.length > 0 ? (
+                              <>
+                                <ItemSeparator />
+                                <p className="px-1 pt-2 pb-1 text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
+                                  Rondas listas
+                                </p>
+                              </>
+                            ) : null}
+                          </>
+                        ) : null}
+                        {visibleRounds.map((round, index) => (
+                          <React.Fragment key={round.id}>
+                            {index > 0 ? <ItemSeparator /> : null}
+                            {mode === "ready" ? (
+                              <ReadyRoundItem
+                                round={round}
+                                busyKey={busyKey}
+                                onDeliver={(entry, key) =>
+                                  void run(key, () => onDeliverRound(entry))
+                                }
+                                onCancel={(entry, key) =>
+                                  void run(key, () => onCancelRound(entry))
+                                }
+                                onEdit={onEditOrder}
+                              />
+                            ) : (
+                              <KitchenRoundItem
+                                round={round}
+                                busyKey={busyKey}
+                                onPrioritize={(entry, key) =>
+                                  void run(key, () => onPrioritizeRound(entry))
+                                }
+                                onEdit={onEditOrder}
+                              />
+                            )}
+                          </React.Fragment>
+                        ))}
+                      </>
+                    )}
               </ItemGroup>
             )}
           </div>

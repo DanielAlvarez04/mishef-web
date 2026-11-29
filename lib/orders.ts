@@ -413,6 +413,10 @@ export interface Order {
   createdAt: string
   /** Última modificación de la cuenta; sirve para sincronizar sin recargar. */
   updatedAt?: string
+  /** Momento del cierre; base de la ventana para registrar propina. */
+  closedAt?: string | null
+  /** La propina posterior al cierre ya quedó registrada o descartada. */
+  tipRegisteredAt?: string | null
   /** Sucursal donde se abrió la cuenta; `null` en cuentas antiguas. */
   branch?: { id: string; name: string } | null
   user: { id: string; name: string | null; username: string | null } | null
@@ -434,6 +438,22 @@ export interface Order {
   balance?: string
 }
 
+/** Cuenta cerrada que aún puede recibir propina (ventana de 5 minutos). */
+export interface PendingTipOrder {
+  id: string
+  tableNumber: string | null
+  partySize: number
+  isTakeaway: boolean
+  channel: OrderChannel
+  customerName: string | null
+  ticketNumber: number | null
+  status: "CLOSED"
+  total: string
+  createdAt: string
+  closedAt: string
+  guests?: OrderGuest[]
+}
+
 /** Respuesta ligera al cambiar mesas. */
 export interface OrderTableUpdate {
   id: string
@@ -442,6 +462,56 @@ export interface OrderTableUpdate {
   status: OrderStatus
   updatedAt?: string
   tables: NonNullable<Order["tables"]>
+}
+
+export type KitchenItemStatus =
+  | "PENDING"
+  | "PREPARING"
+  | "READY"
+  | "PICKED_UP"
+  | "DELIVERED"
+  | "VOID"
+
+export type KitchenDeliveryPolicy = "PER_ITEM" | "TOGETHER"
+
+/** Artículo activo en la cola «Por artículo». */
+export interface KitchenItem {
+  id: string
+  orderId: string
+  roundId: string
+  tableNumber: string | null
+  channel: OrderChannel
+  customerName: string | null
+  ticketNumber: number | null
+  isTakeaway: boolean
+  itemName: string
+  variantName: string | null
+  quantity: number
+  notes: string | null
+  guestName: string | null
+  stationId: string | null
+  stationName: string | null
+  status: KitchenItemStatus
+  held: boolean
+  prepMinutes: number
+  sentAt: string
+  startedAt: string | null
+  readyAt: string | null
+  heldAt: string | null
+  releasedAt: string | null
+  deliveredAt: string | null
+  targetReadyAt: string | null
+  suggestedStartAt: string
+  prioritized: boolean
+  policy: KitchenDeliveryPolicy
+  extras: Array<{ id: string; name: string }>
+  options: Array<{
+    id: string
+    groupName: string
+    optionName: string
+    kitchenLabel: string | null
+  }>
+  exclusions: Array<{ id: string; name: string }>
 }
 
 /** Artículo mínimo para pintar la comanda. */
@@ -456,6 +526,14 @@ export interface ComandaItem {
   notes: string | null
   guestId?: string | null
   guestName?: string | null
+  /** Estado de cocina por artículo; `null` en líneas anteriores al modo. */
+  prepMinutes?: number | null
+  kitchenStatus?: KitchenItemStatus | null
+  kitchenStartedAt?: string | null
+  kitchenReadyAt?: string | null
+  kitchenHeldAt?: string | null
+  kitchenReleasedAt?: string | null
+  kitchenDeliveredAt?: string | null
   extras: Array<{ id: string; extraName: string; extraPrice: string }>
   options: Array<{
     itemOptionValueId: string | null
@@ -593,6 +671,11 @@ export function canSendOrders(roles: string[]): boolean {
 
 export function canWorkKitchen(roles: string[]): boolean {
   return roles.some((role) => ["ADMIN", "KITCHEN"].includes(role))
+}
+
+/** Entregar artículos listos: ADMIN o WAITER (plan.md §5). */
+export function canDeliverKitchenItems(roles: string[]): boolean {
+  return roles.some((role) => ["ADMIN", "WAITER"].includes(role))
 }
 
 /** Registrar pagos: ADMIN, CASHIER y WAITER (plan.md §5). */

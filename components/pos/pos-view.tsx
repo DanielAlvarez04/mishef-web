@@ -7,6 +7,7 @@ import {
   BanknoteIcon,
   BanknoteXIcon,
   CakeIcon,
+  CheckIcon,
   ConciergeBellIcon,
   CopyIcon,
   CreditCardIcon,
@@ -127,7 +128,10 @@ import {
   getComandaDetail,
   getKitchenRounds,
   getKitchenRoundsSummary,
+  listKitchenItems,
   listOpenOrders,
+  listPendingTipOrders,
+  deliverKitchenItem,
   mergeOrders,
   prioritizeRound,
   releasePaymentRound,
@@ -165,10 +169,14 @@ import {
   type GuestSex,
   type KitchenRound,
   type KitchenRoundSummary,
+  type KitchenItem,
+  type KitchenItemStatus,
+  type KitchenDeliveryPolicy,
   type Order,
   type OrderChannel,
   type OrderGuest,
   type OrderRound,
+  type PendingTipOrder,
   type RoundStatus,
 } from "@/lib/orders"
 import { createPosDraft, listPosDrafts, type PosDraft } from "@/lib/pos-drafts"
@@ -196,6 +204,7 @@ import { ChargeDialog } from "./charge-dialog"
 import { OfflineCheckoutDialog } from "./offline-checkout-dialog"
 import { PosDraftsSheet } from "./pos-drafts-sheet"
 import { PosServiceQueueSheet, type ServiceQueueMode } from "./pos-service-queue-sheet"
+import { PosTipDialog } from "./pos-tip-dialog"
 import { SwipeableSheetContent } from "./swipeable-sheet-content"
 import { TablePicker, type TablePickerMode } from "./table-picker"
 
@@ -342,6 +351,12 @@ interface ComandaLine {
   roundId?: string
   roundNumber?: number
   roundStatus?: RoundStatus
+  kitchenStatus?: KitchenItemStatus | null
+  kitchenStartedAt?: string | null
+  kitchenReadyAt?: string | null
+  kitchenHeldAt?: string | null
+  kitchenReleasedAt?: string | null
+  kitchenDeliveredAt?: string | null
 }
 
 function cartLineToComandaLine(line: CartLine): ComandaLine {
@@ -402,6 +417,12 @@ function orderItemToComandaLine(
     roundId: round.id,
     roundNumber,
     roundStatus: round.status,
+    kitchenStatus: item.kitchenStatus ?? null,
+    kitchenStartedAt: item.kitchenStartedAt ?? null,
+    kitchenReadyAt: item.kitchenReadyAt ?? null,
+    kitchenHeldAt: item.kitchenHeldAt ?? null,
+    kitchenReleasedAt: item.kitchenReleasedAt ?? null,
+    kitchenDeliveredAt: item.kitchenDeliveredAt ?? null,
   }
 }
 
@@ -743,6 +764,10 @@ export function PosView({
   diningTables = [],
   initialServiceRoundSummary = [],
   initialDrafts = [],
+  initialPendingTipOrders = [],
+  initialReadyItems = [],
+  deliveryPolicy = "TOGETHER",
+  canDeliverItems = false,
 }: {
   products: ItemListItem[]
   orders: Order[]
@@ -771,6 +796,14 @@ export function PosView({
   initialServiceRoundSummary?: KitchenRoundSummary[]
   /** Borradores activos al cargar la página. */
   initialDrafts?: PosDraft[]
+  /** Cuentas cerradas recientes que aún pueden recibir propina. */
+  initialPendingTipOrders?: PendingTipOrder[]
+  /** Artículos listos para entregar al cargar la página. */
+  initialReadyItems?: KitchenItem[]
+  /** Entrega por artículo o retenida hasta completar la ronda. */
+  deliveryPolicy?: KitchenDeliveryPolicy
+  /** El rol puede marcar artículos como entregados. */
+  canDeliverItems?: boolean
 }) {
   useWakeLock()
   const money = useMoney()
@@ -856,6 +889,14 @@ export function PosView({
    * acciones del POS actualizan esta copia sin recargar la ruta completa.
    */
   const [liveOrders, setLiveOrders] = React.useState<Order[]>(orders)
+  /** Cuentas cerradas en los últimos 5 minutos pendientes de propina. */
+  const [pendingTipOrders, setPendingTipOrders] = React.useState<
+    PendingTipOrder[]
+  >(initialPendingTipOrders)
+  const [readyItems, setReadyItems] =
+    React.useState<KitchenItem[]>(initialReadyItems)
+  /** Cuenta cerrada cuyo diálogo de propina está abierto. */
+  const [tipOrder, setTipOrder] = React.useState<PendingTipOrder | null>(null)
   /** Cuenta recién creada que la lista viva aún no incluye. */
   const [pendingOrder, setPendingOrder] = React.useState<Order | null>(null)
 
@@ -991,16 +1032,26 @@ export function PosView({
     return base.filter((order) => !offlinePaidOrderIds.has(order.id))
   }, [liveOrders, offlinePaidOrderIds, pendingOrder])
 
-  /** Recarga solo las cuentas abiertas; no vuelve a pedir catálogo ni menús. */
+  /** Recarga cuentas abiertas y propinas pendientes; nunca catálogo ni menús. */
   const refreshOrders = React.useCallback(async () => {
     const endPerf = startPosPerf("orders.refresh")
-    const result = await listOpenOrders()
+    const [result, tipsResult] = await Promise.all([
+      listOpenOrders(),
+      listPendingTipOrders(),
+    ])
 
     if (result.ok && result.data) {
       setLiveOrders(result.data)
     }
 
-    endPerf({ orders: result.data?.length ?? 0 })
+    if (tipsResult.ok && tipsResult.data) {
+      setPendingTipOrders(tipsResult.data)
+    }
+
+    endPerf({
+      orders: result.data?.length ?? 0,
+      tips: tipsResult.data?.length ?? 0,
+    })
     return result
   }, [])
 
@@ -1235,10 +1286,10 @@ export function PosView({
   const payFirstAmount =
     Math.max(Number(activeOrder?.balance ?? 0), 0) + total
 
-  // La comanda se muestra como columna solo cuando hay ancho suficiente para
-  // catálogo + panel (xl). En tablet horizontal y teléfono se usa el sheet.
+  // El catálogo de escritorio arranca en 1024px. La comanda fija solo aparece
+  // desde 1280px; entre 1024 y 1279 se usa un sheet lateral.
   const showComandaColumn = useMediaQuery("(min-width: 1280px)", true)
-  const isDesktopClient = useMediaQuery("(min-width: 1280px)", false)
+  const isDesktopClient = useMediaQuery("(min-width: 1024px)", false)
   const isPhone = useMediaQuery("(max-width: 767px)", true)
   const [comandaOpen, setComandaOpen] = React.useState(false)
   const [serviceRoundSummary, setServiceRoundSummary] =
@@ -1275,14 +1326,26 @@ export function PosView({
     return lines.reduce((count, line) => count + line.quantity, 0)
   }, [cart, orderId])
 
-  const { ready: readyQueueRounds } = React.useMemo(
-    () => splitServiceRounds(serviceRoundSummary),
+  const readyQueueRounds = React.useMemo(
+    () => splitServiceRounds(serviceRoundSummary).ready,
     [serviceRoundSummary]
   )
+  const readyQueueItems =
+    deliveryPolicy === "TOGETHER"
+      ? readyItems.filter(
+          (item) =>
+            !readyQueueRounds.some((round) => round.id === item.roundId)
+        )
+      : readyItems
+  const readyQueueCount =
+    readyQueueItems.length +
+    (deliveryPolicy === "TOGETHER" ? readyQueueRounds.length : 0)
   const openAccounts = React.useMemo(
     () => openAccountOrders(carouselOrders),
     [carouselOrders]
   )
+  const pendingAccountsCount =
+    openAccounts.length + pendingTipOrders.length
 
   /**
    * El precio del catálogo es final (IVA incluido), así que el IVA se extrae
@@ -2154,9 +2217,10 @@ export function PosView({
    */
   const refreshServiceData = React.useCallback(async () => {
     const endPerf = startPosPerf("service.summary")
-    const [roundsResult, draftsResult] = await Promise.all([
+    const [roundsResult, draftsResult, readyItemsResult] = await Promise.all([
       getKitchenRoundsSummary(),
       listPosDrafts(),
+      listKitchenItems({ deliveryOnly: true }),
     ])
 
     if (roundsResult.ok && roundsResult.data) {
@@ -2167,9 +2231,14 @@ export function PosView({
       setServiceDrafts(draftsResult.data)
     }
 
+    if (readyItemsResult.ok && readyItemsResult.data) {
+      setReadyItems(readyItemsResult.data)
+    }
+
     endPerf({
       rounds: roundsResult.data?.length ?? 0,
       drafts: draftsResult.data?.length ?? 0,
+      readyItems: readyItemsResult.data?.length ?? 0,
     })
   }, [])
 
@@ -2232,6 +2301,28 @@ export function PosView({
     await Promise.all([refreshOrders(), refreshServiceData()])
 
     if (serviceQueueMode && serviceQueueMode !== "pending") {
+      void refreshFullServiceRounds()
+    }
+  }
+
+  async function handleDeliverQueueItem(item: KitchenItem) {
+    const result = await deliverKitchenItem(item.id)
+
+    if (!result.ok) {
+      toast.error(result.message ?? "No se pudo entregar el artículo")
+      return
+    }
+
+    toast.success("Artículo entregado")
+    setReadyItems((current) =>
+      current.filter((entry) => entry.id !== item.id)
+    )
+    if (activeOrder?.id === item.orderId) {
+      setOrderDetailRetry((value) => value + 1)
+    }
+    await Promise.all([refreshOrders(), refreshServiceData()])
+
+    if (serviceQueueMode !== null) {
       void refreshFullServiceRounds()
     }
   }
@@ -2345,6 +2436,11 @@ export function PosView({
 
       void refreshServiceData()
 
+      // El detalle es ligero y mantiene frescos los indicadores de cocina.
+      if (activeOrderId) {
+        setOrderDetailRetry((value) => value + 1)
+      }
+
       if (
         serviceQueueModeRef.current &&
         serviceQueueModeRef.current !== "pending"
@@ -2357,7 +2453,7 @@ export function PosView({
       window.clearTimeout(initial)
       window.clearInterval(timer)
     }
-  }, [refreshFullServiceRounds, refreshServiceData])
+  }, [activeOrderId, refreshFullServiceRounds, refreshServiceData])
 
   /**
    * Guarda la captura en el servidor sin abrir cuenta.
@@ -2410,8 +2506,8 @@ export function PosView({
       setComandaOpen(false)
       const savedDraft = result.data
       setServiceDrafts((current) => [
-        savedDraft,
         ...current.filter((entry) => entry.id !== savedDraft.id),
+        savedDraft,
       ])
       toast.success("Borrador guardado", {
         description:
@@ -4726,8 +4822,8 @@ export function PosView({
   const filtersToolbar = React.useMemo(
     () => (
           <div className="filtros-mobile flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
-            <div className="flex min-w-0 items-center gap-2 sm:flex-1 xl:flex-none">
-              <div className="relative min-w-0 flex-1 xl:w-56 xl:flex-none">
+            <div className="flex min-w-0 items-center gap-2 sm:flex-1 lg:flex-none">
+              <div className="relative min-w-0 flex-1 lg:w-56 lg:flex-none">
                 <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
                 <Input
                   value={search}
@@ -4748,7 +4844,7 @@ export function PosView({
               ) : null}
             </div>
 
-            <div className="hidden xl:block">
+            <div className="hidden lg:block">
               <Select
                 value={menuId}
                 onValueChange={(value) => {
@@ -4787,7 +4883,7 @@ export function PosView({
               </Select>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2 max-xl:hidden">
+            <div className="flex flex-wrap items-center gap-2 max-lg:hidden">
               <Popover>
                 <PopoverTrigger
                   render={
@@ -4847,7 +4943,7 @@ export function PosView({
               </DropdownMenu>
 
               {canManageCash ? (
-                <div className="flex min-w-0 flex-1 xl:flex-none">
+                <div className="flex min-w-0 flex-1 lg:flex-none">
                   <CashSessionActions
                     session={cash.session}
                     summary={cash.summary}
@@ -4884,7 +4980,7 @@ export function PosView({
   return (
     <PosRenderProfiler id="PosView">
     <div className="@container/main flex flex-1 flex-col gap-4 px-4 py-6 pb-24 max-lg:landscape:pb-20 lg:px-6 xl:pb-6">
-      <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_400px]">
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_clamp(340px,32vw,400px)]">
         <div className="flex min-w-0 flex-col gap-3">
           {!isDesktopClient ? (
             <div className="comanda-tablet">
@@ -5183,7 +5279,7 @@ export function PosView({
                   type="button"
                   variant="ghost"
                   className="h-8 gap-1.5 rounded-none px-2"
-                  aria-label={`Pedidos listos (${readyQueueRounds.length})`}
+                  aria-label={`Pedidos listos (${readyQueueCount})`}
                   title="Pedidos listos"
                   onClick={() => openServiceQueue("ready")}
                 >
@@ -5191,12 +5287,12 @@ export function PosView({
                   <span
                     className={cn(
                       "text-xs font-semibold tabular-nums",
-                      readyQueueRounds.length > 0
+                      readyQueueCount > 0
                         ? "text-primary"
                         : "text-muted-foreground"
                     )}
                   >
-                    {readyQueueRounds.length}
+                    {readyQueueCount}
                   </span>
                 </Button>
                 <Separator
@@ -5207,20 +5303,20 @@ export function PosView({
                   type="button"
                   variant="ghost"
                   className="h-8 gap-1.5 rounded-none px-2"
-                  aria-label={`Cuentas abiertas (${openAccounts.length})`}
-                  title="Cuentas abiertas"
+                  aria-label={`Cuentas pendientes (${pendingAccountsCount})`}
+                  title="Cuentas pendientes"
                   onClick={() => openServiceQueue("pending")}
                 >
                   <BanknoteXIcon className="size-4" />
                   <span
                     className={cn(
                       "text-xs font-semibold tabular-nums",
-                      openAccounts.length > 0
+                      pendingAccountsCount > 0
                         ? "text-primary"
                         : "text-muted-foreground"
                     )}
                   >
-                    {openAccounts.length}
+                    {pendingAccountsCount}
                   </span>
                 </Button>
               </ButtonGroup>
@@ -5252,9 +5348,9 @@ export function PosView({
         ) : null}
       </div>
 
-      {!isDesktopClient ? (
+      {!showComandaColumn ? (
         <>
-          <div className="pointer-events-none fixed inset-x-0 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-30 flex items-center justify-between gap-2 px-3 max-lg:landscape:bottom-4 lg:bottom-6 xl:hidden">
+          <div className="pos-floating-bar pointer-events-none fixed inset-x-0 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-30 flex items-center justify-between gap-2 px-3 lg:px-2 max-lg:landscape:bottom-4 lg:bottom-6 xl:hidden">
             <ButtonGroup
               aria-label="Comandas y pedidos"
               className="pointer-events-auto h-12 md:h-14 overflow-hidden rounded-full border bg-card p-0 shadow-lg shadow-black/10"
@@ -5262,7 +5358,7 @@ export function PosView({
               <Button
                 type="button"
                 variant="ghost"
-              className="h-12 md:h-14 gap-1.5 md:gap-2 rounded-none px-2 md:px-3"
+              className="h-12 md:h-14 lg:h-10 gap-1.5 md:gap-2 lg:gap-1.5 rounded-none px-2 md:px-3 lg:px-2"
                 aria-label={`Comandas guardadas (${draftCount})`}
                 title="Comandas guardadas"
                 onClick={() => {
@@ -5270,72 +5366,72 @@ export function PosView({
                   void refreshServiceData()
                 }}
               >
-                <SaveCheckIcon className="size-4 md:size-5" />
+                <SaveCheckIcon className="size-4 md:size-5 lg:size-4" />
                 <span
                   className={cn(
-                    "text-xs md:text-sm font-semibold tabular-nums",
+                    "text-xs md:text-sm lg:text-xs font-semibold tabular-nums",
                     draftCount > 0 ? "text-primary" : "text-muted-foreground"
                   )}
                 >
                   {draftCount}
                 </span>
               </Button>
-              <Separator orientation="vertical" className="h-6 md:h-8 self-center!" />
+              <Separator orientation="vertical" className="h-6 md:h-8 lg:h-5 self-center!" />
               <Button
                 type="button"
                 variant="ghost"
-              className="h-12 md:h-14 gap-1.5 md:gap-2 rounded-none px-2 md:px-3"
-                aria-label={`Pedidos listos (${readyQueueRounds.length})`}
+              className="h-12 md:h-14 lg:h-10 gap-1.5 md:gap-2 lg:gap-1.5 rounded-none px-2 md:px-3 lg:px-2"
+                aria-label={`Pedidos listos (${readyQueueCount})`}
                 title="Pedidos listos"
                 onClick={() => openServiceQueue("ready")}
               >
-                <ConciergeBellIcon className="size-4 md:size-5" />
+                <ConciergeBellIcon className="size-4 md:size-5 lg:size-4" />
                 <span
                   className={cn(
-                    "text-xs md:text-sm font-semibold tabular-nums",
-                    readyQueueRounds.length > 0
+                    "text-xs md:text-sm lg:text-xs font-semibold tabular-nums",
+                    readyQueueCount > 0
                       ? "text-primary"
                       : "text-muted-foreground"
                   )}
                 >
-                  {readyQueueRounds.length}
+                  {readyQueueCount}
                 </span>
               </Button>
-              <Separator orientation="vertical" className="h-6 md:h-8 self-center!" />
+              <Separator orientation="vertical" className="h-6 md:h-8 lg:h-5 self-center!" />
               <Button
                 type="button"
                 variant="ghost"
-              className="h-12 md:h-14 gap-1.5 md:gap-2 rounded-none px-2 md:px-3"
-                aria-label={`Cuentas abiertas (${openAccounts.length})`}
-                title="Cuentas abiertas"
+              className="h-12 md:h-14 lg:h-10 gap-1.5 md:gap-2 lg:gap-1.5 rounded-none px-2 md:px-3 lg:px-2"
+                aria-label={`Cuentas pendientes (${pendingAccountsCount})`}
+                title="Cuentas pendientes"
                 onClick={() => openServiceQueue("pending")}
               >
-                <BanknoteXIcon className="size-4 md:size-5" />
+                <BanknoteXIcon className="size-4 md:size-5 lg:size-4" />
                 <span
                   className={cn(
-                    "text-xs md:text-sm font-semibold tabular-nums",
-                    openAccounts.length > 0
+                    "text-xs md:text-sm lg:text-xs font-semibold tabular-nums",
+                    pendingAccountsCount > 0
                       ? "text-primary"
                       : "text-muted-foreground"
                   )}
                 >
-                  {openAccounts.length}
+                  {pendingAccountsCount}
                 </span>
               </Button>
             </ButtonGroup>
 
             <Button
               type="button"
-              className="pointer-events-auto h-12 md:h-14 gap-1.5 md:gap-2 rounded-full px-2.5 md:px-3 shadow-lg shadow-black/10"
+              className="pointer-events-auto h-12 md:h-14 lg:h-10 gap-1.5 md:gap-2 lg:gap-1.5 rounded-full px-2.5 md:px-3 lg:px-2 shadow-lg shadow-black/10"
               aria-label="Ver pedido actual"
               onClick={() => setComandaOpen(true)}
             >
-              <PencilLineIcon data-icon="inline-start" className="size-4 md:size-5" />
-              <span className="hidden font-medium min-[350px]:inline md:text-base">
+              <PencilLineIcon data-icon="inline-start" className="size-4 md:size-5 lg:size-4" />
+              <span className="hidden font-medium min-[350px]:inline md:text-base lg:text-sm">
                 Pedido
               </span>
               {comandaUnits > 0 ? (
-                <span className="text-sm md:text-base font-bold text-primary-foreground tabular-nums">
+                <span className="text-sm md:text-base lg:text-sm font-bold text-primary-foreground tabular-nums">
                   {comandaUnits}
                 </span>
               ) : null}
@@ -5345,10 +5441,14 @@ export function PosView({
           {!showComandaColumn ? (
             <Sheet open={comandaOpen} onOpenChange={setComandaOpen}>
               <SwipeableSheetContent
-                side="bottom"
+                side={isDesktopClient ? "right" : "bottom"}
                 showCloseButton={false}
                 onOpenChange={setComandaOpen}
-                className="h-dvh! gap-0 overflow-hidden rounded-none border-0! p-0"
+                className={
+                  isDesktopClient
+                    ? "h-dvh gap-0 overflow-hidden rounded-none border-l p-0 sm:max-w-md"
+                    : "h-dvh! gap-0 overflow-hidden rounded-none border-0! p-0"
+                }
               >
                 <SheetTitle className="sr-only">Comanda</SheetTitle>
                 <SheetDescription className="sr-only">
@@ -5511,10 +5611,11 @@ export function PosView({
         drafts={serviceDrafts}
         onDraftsChange={setServiceDrafts}
         onRefresh={() => void refreshServiceData()}
-        side={showComandaColumn ? "right" : "bottom"}
+        side={isDesktopClient ? "right" : "bottom"}
       />
 
       <PosServiceQueueSheet
+        key={serviceQueueMode ?? "closed"}
         open={serviceQueueMode !== null}
         mode={serviceQueueMode ?? "kitchen"}
         onOpenChange={(open) => {
@@ -5522,6 +5623,12 @@ export function PosView({
         }}
         rounds={serviceRounds}
         orders={openAccounts}
+        tipOrders={pendingTipOrders}
+        readyItems={readyItems}
+        deliveryPolicy={deliveryPolicy}
+        canDeliverItems={canDeliverItems}
+        onDeliverItem={handleDeliverQueueItem}
+        onRegisterTip={setTipOrder}
         onPrintOrder={handlePrintQueueOrder}
         onChargeOrder={handleChargeQueueOrder}
         onCloseOrder={handleCloseQueueOrder}
@@ -5532,7 +5639,22 @@ export function PosView({
         canPrintReceipt={canPrintReceipt}
         canCloseOrder={canConfirm}
         loading={serviceRoundsLoading}
-        side={showComandaColumn ? "right" : "bottom"}
+        side={isDesktopClient ? "right" : "bottom"}
+      />
+
+      <PosTipDialog
+        key={tipOrder?.id ?? "none"}
+        order={tipOrder}
+        open={tipOrder !== null}
+        onOpenChange={(open) => {
+          if (!open) setTipOrder(null)
+        }}
+        onDone={(orderId) => {
+          setPendingTipOrders((current) =>
+            current.filter((order) => order.id !== orderId)
+          )
+          void refreshOrders()
+        }}
       />
 
       <AlertDialog
@@ -5711,6 +5833,56 @@ function ComandaLineDetails({ line }: { line: ComandaLine }) {
   )
 }
 
+/** Punto/check compacto con el estado de cocina de una línea enviada. */
+function ComandaKitchenStatus({ line }: { line: ComandaLine }) {
+  if (!line.sent || !line.kitchenStatus || line.kitchenStatus === "VOID") {
+    return null
+  }
+
+  const held =
+    line.kitchenStatus === "READY" &&
+    Boolean(line.kitchenHeldAt) &&
+    !line.kitchenReleasedAt
+
+  if (line.kitchenStatus === "DELIVERED") {
+    return (
+      <CheckIcon
+        className="size-3 shrink-0 text-muted-foreground"
+        aria-label="Entregado"
+      />
+    )
+  }
+
+  const label =
+    line.kitchenStatus === "PENDING"
+      ? "Pendiente de preparar"
+      : line.kitchenStatus === "PREPARING"
+        ? "En preparación"
+        : line.kitchenStatus === "READY"
+          ? held
+            ? "Listo en espera"
+            : "Listo para entregar"
+          : line.kitchenStatus === "PICKED_UP"
+            ? "Recogido"
+            : "Entregado"
+
+  return (
+    <span
+      role="img"
+      aria-label={label}
+      title={label}
+      className={cn(
+        "inline-block size-2 shrink-0 rounded-full",
+        line.kitchenStatus === "PENDING" && "bg-muted-foreground/40",
+        line.kitchenStatus === "PREPARING" && "bg-amber-500",
+        line.kitchenStatus === "READY" &&
+          (held ? "bg-emerald-500/60 ring-2 ring-amber-400/70" : "bg-emerald-500"),
+        line.kitchenStatus === "PICKED_UP" && "bg-emerald-600"
+      )}
+    />
+  )
+}
+
 /** Artículo ya enviado: visible, pero sin controles de edición. */
 function SentComandaLine({ line }: { line: ComandaLine }) {
   const money = useMoney()
@@ -5719,9 +5891,12 @@ function SentComandaLine({ line }: { line: ComandaLine }) {
     <li className="flex flex-col gap-0.5 opacity-70">
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
-          <p className="text-xs font-medium">
-            {line.quantity}× {line.itemName}
-            {line.variantName ? ` ${line.variantName}` : ""}
+          <p className="flex items-center gap-1.5 text-xs font-medium">
+            <ComandaKitchenStatus line={line} />
+            <span className="min-w-0">
+              {line.quantity}× {line.itemName}
+              {line.variantName ? ` ${line.variantName}` : ""}
+            </span>
           </p>
           <ComandaLineDetails line={line} />
         </div>

@@ -877,6 +877,10 @@ function TicketCard({
   const late =
     prepMinutes > targetMinutes &&
     ["PREPARING", "READY"].includes(ticket.status)
+  const activeItems = ticket.items.filter((item) => item.status !== "VOID")
+  const readyItems = activeItems.filter((item) =>
+    ["READY", "PICKED_UP", "DELIVERED"].includes(item.status)
+  ).length
 
   return (
     <li
@@ -911,6 +915,11 @@ function TicketCard({
         {ticket.orderRound.prioritizedAt ? (
           <Badge variant="success" size="sm">
             Priorizada
+          </Badge>
+        ) : null}
+        {readyItems > 0 && readyItems < activeItems.length ? (
+          <Badge variant="outline" size="sm">
+            {readyItems}/{activeItems.length} listos
           </Badge>
         ) : null}
         {ticket.expoAt ? (

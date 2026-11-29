@@ -234,7 +234,7 @@ export function OfflineProvider({
 
           toast.success(`${noun} sincronizada · ${money(operation.total)}`, {
             description: result.closeDeferred
-              ? "La cuenta seguirá en «Cuentas abiertas» hasta que se entreguen las rondas pendientes."
+              ? "La cuenta seguirá en «Cuentas pendientes» hasta que se entreguen las rondas pendientes."
               : operation.label,
           })
         }

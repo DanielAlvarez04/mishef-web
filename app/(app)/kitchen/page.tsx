@@ -1,7 +1,6 @@
 import { TriangleAlertIcon } from "lucide-react"
 
-import { AdvancedKitchenView } from "@/components/kitchen/advanced-kitchen-view"
-import { KitchenView } from "@/components/kitchen/kitchen-view"
+import { KitchenScreen } from "@/components/kitchen/kitchen-screen"
 import {
   Card,
   CardDescription,
@@ -11,37 +10,59 @@ import {
 import { apiFetch } from "@/lib/api"
 import { getActiveBranch } from "@/lib/branch-server"
 import type { KitchenBoard } from "@/lib/kitchen-tickets"
-import { canWorkKitchen, type KitchenRound } from "@/lib/orders"
+import {
+  canWorkKitchen,
+  type KitchenDeliveryPolicy,
+  type KitchenItem,
+  type KitchenRound,
+} from "@/lib/orders"
 import { requireAnyRole } from "@/lib/session"
 
 export default async function KitchenPage() {
   const user = await requireAnyRole(["ADMIN", "WAITER", "KITCHEN"])
 
-  const [response, branch, settingsResponse, ticketsResponse] =
-    await Promise.all([
-      apiFetch("/kitchen/rounds"),
-      getActiveBranch(),
-      apiFetch("/kitchen/settings"),
-      apiFetch("/kitchen/tickets"),
-    ])
+  const [
+    response,
+    branch,
+    settingsResponse,
+    ticketsResponse,
+    itemsResponse,
+    deliveredItemsResponse,
+  ] = await Promise.all([
+    apiFetch("/kitchen/rounds"),
+    getActiveBranch(),
+    apiFetch("/kitchen/settings"),
+    apiFetch("/kitchen/tickets"),
+    apiFetch("/kitchen/items"),
+    apiFetch("/kitchen/items?status=DELIVERED&history=1"),
+  ])
 
   const board: KitchenBoard | null = ticketsResponse.ok
     ? ((await ticketsResponse.json()) as KitchenBoard)
     : null
+  const activeItems: KitchenItem[] = itemsResponse.ok
+    ? ((await itemsResponse.json()) as KitchenItem[])
+    : []
+  const deliveredItems: KitchenItem[] = deliveredItemsResponse.ok
+    ? ((await deliveredItemsResponse.json()) as KitchenItem[])
+    : []
+  const itemsById = new Map<string, KitchenItem>()
 
-  if (board?.mode === "ADVANCED") {
-    return (
-      <div className="flex flex-1 flex-col p-4">
-        <AdvancedKitchenView
-          board={board}
-          roles={user.roles}
-          serverNow={new Date().toISOString()}
-        />
-      </div>
-    )
+  for (const item of [...activeItems, ...deliveredItems]) {
+    itemsById.set(item.id, item)
   }
 
-  if (!response.ok) {
+  const items = [...itemsById.values()]
+  const settings = settingsResponse.ok
+    ? ((await settingsResponse.json()) as {
+        suggestOrder?: boolean
+        deliveryPolicy?: KitchenDeliveryPolicy
+      })
+    : null
+  const deliveryPolicy =
+    settings?.deliveryPolicy ?? items[0]?.policy ?? "TOGETHER"
+
+  if (board?.mode !== "ADVANCED" && !response.ok) {
     return (
       <div className="flex flex-1 items-center justify-center px-4 py-10">
         <Card className="max-w-md text-center">
@@ -58,18 +79,22 @@ export default async function KitchenPage() {
     )
   }
 
-  const rounds = (await response.json()) as KitchenRound[]
-  const settings = settingsResponse.ok
-    ? ((await settingsResponse.json()) as { suggestOrder?: boolean })
-    : null
+  const rounds = response.ok ? ((await response.json()) as KitchenRound[]) : []
 
   return (
-    <KitchenView
-      rounds={rounds}
-      canWork={canWorkKitchen(user.roles)}
-      branch={branch}
-      suggestedByDefault={settings?.suggestOrder ?? true}
-      serverNow={new Date().toISOString()}
-    />
+    <div className="flex flex-1 flex-col">
+      <KitchenScreen
+        mode={board?.mode === "ADVANCED" ? "ADVANCED" : "GENERAL"}
+        board={board}
+        rounds={rounds}
+        items={items}
+        canWork={canWorkKitchen(user.roles)}
+        branch={branch}
+        suggestedByDefault={settings?.suggestOrder ?? true}
+        serverNow={new Date().toISOString()}
+        roles={user.roles}
+        deliveryPolicy={deliveryPolicy}
+      />
+    </div>
   )
 }

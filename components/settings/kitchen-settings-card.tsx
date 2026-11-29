@@ -161,16 +161,26 @@ export function KitchenPrepCard({
           <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
             <Badge variant="outline" className="gap-1 tabular-nums">
               <ChartNoAxesColumnIcon className="size-3" />
-              {historical.samples} / {historical.minRounds} rondas
+              {historical.samples} / {historical.minRounds} muestras
             </Badge>
             <Badge variant="outline" className="tabular-nums">
               {historical.days} / {historical.minDays} días
             </Badge>
+            {historical.averageDeliveryMinutes != null ? (
+              <Badge variant="outline" className="tabular-nums">
+                Entrega media {historical.averageDeliveryMinutes} min
+              </Badge>
+            ) : null}
+            {historical.averageHoldMinutes != null ? (
+              <Badge variant="outline" className="tabular-nums">
+                Retención media {historical.averageHoldMinutes} min
+              </Badge>
+            ) : null}
             {historical.available ? (
               <Badge variant="secondary">Calibración completa</Badge>
             ) : (
               <span>
-                Se habilita con {historical.minRounds} rondas o{" "}
+                Se habilita con {historical.minRounds} muestras o{" "}
                 {historical.minDays} días, lo que ocurra primero.
               </span>
             )}

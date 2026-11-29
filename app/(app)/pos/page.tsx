@@ -15,8 +15,11 @@ import {
   canManageCash,
   canRegisterPayments,
   canSendOrders,
+  canDeliverKitchenItems,
   type KitchenRoundSummary,
+  type KitchenItem,
   type Order,
+  type PendingTipOrder,
 } from "@/lib/orders"
 import type { CashSessionPayload } from "@/lib/cash"
 import type { DiningTable } from "@/lib/tables"
@@ -56,6 +59,8 @@ export default async function PointOfSalePage() {
     tablesResponse,
     kitchenRoundsResponse,
     draftsResponse,
+    pendingTipsResponse,
+    readyItemsResponse,
   ] = await Promise.all([
     apiFetch("/catalog/items"),
     apiFetch("/catalog/categories"),
@@ -72,6 +77,8 @@ export default async function PointOfSalePage() {
     apiFetch("/tables"),
     apiFetch("/kitchen/rounds?summary=1"),
     apiFetch("/pos/drafts"),
+    apiFetch("/orders/pending-tips"),
+    apiFetch("/kitchen/items?delivery=1"),
   ])
 
   // Primero el modo offline: si la red falló, no se puede saber si falta
@@ -164,8 +171,14 @@ export default async function PointOfSalePage() {
     : []
 
   const kitchenMode = kitchenModeResponse.ok
-    ? ((await kitchenModeResponse.json()) as { mode?: string }).mode
-    : "GENERAL"
+    ? ((await kitchenModeResponse.json()) as {
+        mode?: string
+        deliveryPolicy?: "PER_ITEM" | "TOGETHER"
+      })
+    : { mode: "GENERAL", deliveryPolicy: "TOGETHER" as const }
+  const initialReadyItems: KitchenItem[] = readyItemsResponse.ok
+    ? ((await readyItemsResponse.json()) as KitchenItem[])
+    : []
   const diningTables = tablesResponse.ok
     ? ((await tablesResponse.json()) as DiningTable[])
     : []
@@ -175,6 +188,9 @@ export default async function PointOfSalePage() {
       : []
   const initialDrafts: PosDraft[] = draftsResponse.ok
     ? ((await draftsResponse.json()) as PosDraft[])
+    : []
+  const initialPendingTipOrders: PendingTipOrder[] = pendingTipsResponse.ok
+    ? ((await pendingTipsResponse.json()) as PendingTipOrder[])
     : []
 
   const snapshotSignature = createHash("sha1")
@@ -206,10 +222,14 @@ export default async function PointOfSalePage() {
       canManageCash={canManageCash(user.roles)}
       displays={displays}
         taxRate={user.organizationTaxRate ?? "0.16"}
-        kitchenAdvanced={kitchenMode === "ADVANCED"}
+        kitchenAdvanced={kitchenMode.mode === "ADVANCED"}
         diningTables={diningTables}
         initialServiceRoundSummary={initialServiceRoundSummary}
         initialDrafts={initialDrafts}
+        initialPendingTipOrders={initialPendingTipOrders}
+        initialReadyItems={initialReadyItems}
+        deliveryPolicy={kitchenMode.deliveryPolicy ?? "TOGETHER"}
+        canDeliverItems={canDeliverKitchenItems(user.roles)}
       />
     </>
   )

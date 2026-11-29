@@ -146,6 +146,16 @@ export function PosDraftsSheet({
     }
   }
 
+  const orderedDrafts = React.useMemo(
+    () =>
+      [...drafts].sort(
+        (left, right) =>
+          new Date(left.createdAt).getTime() -
+          new Date(right.createdAt).getTime()
+      ),
+    [drafts]
+  )
+
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SwipeableSheetContent
@@ -204,7 +214,7 @@ export function PosDraftsSheet({
               </p>
             ) : (
               <ItemGroup className="gap-0">
-                {drafts.map((draft, index) => {
+                {orderedDrafts.map((draft, index) => {
                   const busy = pendingId === draft.id
                   const items = groupDraftCart(draft.cart)
 

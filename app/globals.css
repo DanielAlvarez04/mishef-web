@@ -233,9 +233,10 @@ input[type=number] {
 /*
  * Comanda rápida en tablet.
  *
- * A partir de 768 px el contenedor se divide en dos columnas: menú/caja a la
+ * Entre 768 y 1023 px el contenedor se divide en dos columnas: menú/caja a la
  * izquierda y comanda rápida a la derecha. En teléfono la comanda ocupa todo el
- * ancho y los accesos siguen en el menú de tres puntos.
+ * ancho y los accesos siguen en el menú de tres puntos. Desde 1024 px manda la
+ * columna de comanda de escritorio.
  */
 .comanda-tablet {
   display: block;
@@ -262,9 +263,30 @@ input[type=number] {
   }
 }
 
-@media (min-width: 1280px) {
+@media (min-width: 1024px) {
   .comanda-tablet {
     display: none;
+  }
+}
+
+/*
+ * Botones flotantes del POS en el rango híbrido (1024–1279).
+ *
+ * Se mantienen dentro del área de contenido: el sidebar puede estar expandido
+ * (18rem) o colapsado a iconos (3rem). Por encima de 1280 los oculta la
+ * utilidad `xl:hidden` porque la comanda ya vive en su columna.
+ */
+@media (min-width: 1024px) {
+  .pos-floating-bar {
+    left: var(--sidebar-width);
+    transition: left 200ms linear;
+  }
+
+  [data-slot="sidebar-wrapper"]:has(
+      [data-slot="sidebar"][data-collapsible="icon"]
+    )
+    .pos-floating-bar {
+    left: calc(var(--sidebar-width-icon) + var(--spacing) * 4);
   }
 }
 

@@ -3,6 +3,7 @@
 import { mutateApi, type ActionResult } from "@/lib/server-api"
 import type {
   KitchenConfig,
+  KitchenDeliveryPolicy,
   KitchenMode,
   KitchenPositionLevel,
 } from "@/lib/kitchen-config"
@@ -13,6 +14,14 @@ export async function saveKitchenMode(
   mode: KitchenMode
 ): Promise<ActionResult<{ mode: KitchenMode; branchId: string }>> {
   return mutateApi("/kitchen/mode", "PATCH", { mode }, PATHS)
+}
+
+export async function saveKitchenDeliveryPolicy(
+  policy: KitchenDeliveryPolicy
+): Promise<
+  ActionResult<{ policy: KitchenDeliveryPolicy; branchId: string }>
+> {
+  return mutateApi("/kitchen/delivery-policy", "PATCH", { policy }, PATHS)
 }
 
 export async function seedKitchenPositions(): Promise<ActionResult<unknown>> {

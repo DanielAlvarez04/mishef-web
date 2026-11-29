@@ -13,7 +13,10 @@ import type {
   OrderGuest,
   OrderRound,
   OrderTableUpdate,
+  PendingTipOrder,
   RoundStatus,
+  KitchenItem,
+  KitchenItemStatus,
   KitchenRound,
   KitchenRoundSummary,
 } from "@/lib/orders"
@@ -102,6 +105,71 @@ export async function getComandaDetail(
 /** Lista mínima de cuentas abiertas para actualizar el POS sin recargar la ruta. */
 export async function listOpenOrders(): Promise<ActionResult<Order[]>> {
   return readApi<Order[]>("/orders?status=OPEN")
+}
+
+/** Cuentas cerradas en los últimos 5 minutos que aún pueden recibir propina. */
+export async function listPendingTipOrders(): Promise<
+  ActionResult<PendingTipOrder[]>
+> {
+  return readApi<PendingTipOrder[]>("/orders/pending-tips")
+}
+
+/** Cola de artículos activos de cocina. */
+export async function listKitchenItems(
+  options: {
+    status?: KitchenItemStatus
+    stationId?: string
+    deliveryOnly?: boolean
+  } = {}
+): Promise<ActionResult<KitchenItem[]>> {
+  const params = new URLSearchParams()
+
+  if (options.status) params.set("status", options.status)
+  if (options.stationId) params.set("stationId", options.stationId)
+  if (options.deliveryOnly) params.set("delivery", "1")
+
+  const query = params.toString()
+
+  return readApi<KitchenItem[]>(`/kitchen/items${query ? `?${query}` : ""}`)
+}
+
+/** Cambia el estado de un artículo desde cocina. */
+export async function transitionKitchenItem(
+  orderItemId: string,
+  status: KitchenItemStatus,
+  reason?: string
+): Promise<ActionResult<unknown>> {
+  return mutateApi(
+    `/kitchen/items/${orderItemId}/status`,
+    "PATCH",
+    { status, reason },
+    KITCHEN_PATHS
+  )
+}
+
+/** Entrega un artículo listo desde el POS o el pase. */
+export async function deliverKitchenItem(
+  orderItemId: string
+): Promise<ActionResult<unknown>> {
+  return mutateApi(
+    `/kitchen/items/${orderItemId}/deliver`,
+    "POST",
+    undefined,
+    KITCHEN_PATHS
+  )
+}
+
+/** Adelanta un artículo retenido por la política de entrega conjunta. */
+export async function releaseKitchenItem(
+  orderItemId: string,
+  reason?: string
+): Promise<ActionResult<unknown>> {
+  return mutateApi(
+    `/kitchen/items/${orderItemId}/release`,
+    "POST",
+    { reason },
+    KITCHEN_PATHS
+  )
 }
 
 /**

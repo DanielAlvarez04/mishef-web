@@ -2,6 +2,8 @@
 
 export type KitchenMode = "GENERAL" | "ADVANCED"
 
+export type KitchenDeliveryPolicy = "PER_ITEM" | "TOGETHER"
+
 export type KitchenPositionLevel =
   | "MANAGEMENT"
   | "CHEF_DE_PARTIE"
@@ -64,6 +66,7 @@ export interface KitchenRoutingRule {
 
 export interface KitchenConfig {
   mode: KitchenMode
+  deliveryPolicy: KitchenDeliveryPolicy
   branch: { id: string; name: string } | null
   stations: KitchenStation[]
   positions: KitchenPosition[]
@@ -75,6 +78,14 @@ export interface KitchenConfig {
 export const KITCHEN_MODE_LABELS: Record<KitchenMode, string> = {
   GENERAL: "General",
   ADVANCED: "Avanzado",
+}
+
+export const KITCHEN_DELIVERY_POLICY_LABELS: Record<
+  KitchenDeliveryPolicy,
+  string
+> = {
+  TOGETHER: "Junta (esperar toda la ronda)",
+  PER_ITEM: "Por artículo (entregar al estar listo)",
 }
 
 export const KITCHEN_POSITION_LEVEL_LABELS: Record<

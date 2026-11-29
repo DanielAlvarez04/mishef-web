@@ -61,6 +61,19 @@ export interface ReconcilePaymentResult {
   closeMessage: string | null
 }
 
+export interface RegisterTipInput {
+  /** 0 marca la cuenta como revisada sin propina. */
+  amount: number
+  tipPercent?: number | null
+  tipRecipientId?: string
+}
+
+export interface RegisterTipResult {
+  orderId: string
+  paymentId: string
+  tipAmount: string
+}
+
 /** Registra un pago pendiente sobre una cuenta abierta. */
 export async function registerPayment(
   orderId: string,
@@ -71,6 +84,19 @@ export async function registerPayment(
     "POST",
     input,
     PAYMENT_PATHS
+  )
+}
+
+/** Registra la propina de una cuenta cerrada dentro de la ventana de 5 min. */
+export async function registerTip(
+  orderId: string,
+  input: RegisterTipInput
+): Promise<ActionResult<RegisterTipResult>> {
+  return mutateApi<RegisterTipResult>(
+    `/orders/${orderId}/tip`,
+    "POST",
+    input,
+    [...PAYMENT_PATHS, "/attendance"]
   )
 }
 

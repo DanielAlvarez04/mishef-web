@@ -1,3 +1,5 @@
+import type { KitchenDeliveryPolicy } from "@/lib/kitchen-config"
+
 /** Respuesta de `GET /kitchen/settings`. */
 export interface KitchenSettings {
   /** Tiempo manual configurado por el negocio. */
@@ -5,6 +7,7 @@ export interface KitchenSettings {
   source: "MANUAL" | "HISTORICAL"
   /** Ordenar la cola por urgencia en lugar de llegada. */
   suggestOrder: boolean
+  deliveryPolicy?: KitchenDeliveryPolicy
   historical: KitchenHistoricalStats
   /** Tiempo base realmente en uso ahora mismo. */
   effectiveMinutes: number
@@ -13,7 +16,10 @@ export interface KitchenSettings {
 
 export interface KitchenHistoricalStats {
   averageMinutes: number | null
+  averageDeliveryMinutes?: number | null
+  averageHoldMinutes?: number | null
   samples: number
+  itemSamples?: number
   days: number
   minRounds: number
   minDays: number

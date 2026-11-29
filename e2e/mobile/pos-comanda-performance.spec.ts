@@ -230,7 +230,7 @@ test.describe("comanda · mesa y clientes", () => {
     })
 
     await page
-      .getByRole("button", { name: /Cuentas abiertas/ })
+      .getByRole("button", { name: /Cuentas pendientes/ })
       .first()
       .click()
 
@@ -278,7 +278,9 @@ test.describe("comanda · mesa y clientes", () => {
       .locator("#pos-table:visible, #mobile-pos-table:visible")
       .first()
 
-    const compact = (page.viewportSize()?.width ?? 0) < 1280
+    const viewportWidth = page.viewportSize()?.width ?? 0
+    const compact = viewportWidth < 1024
+    const sheetPanel = viewportWidth < 1280
 
     await expect(tableButton).toContainText(tables[0].number)
     await dismissInstallDialog(page)
@@ -362,7 +364,7 @@ test.describe("comanda · mesa y clientes", () => {
 
     expect(transition.ok()).toBeTruthy()
 
-    if (compact) {
+    if (sheetPanel) {
       const closeComanda = page.getByRole("button", { name: "Cerrar comanda" })
 
       if (await closeComanda.isVisible().catch(() => false)) {
@@ -383,11 +385,11 @@ test.describe("comanda · mesa y clientes", () => {
     ).toBe("PREPARING")
 
     await page
-      .getByRole("button", { name: /Cuentas abiertas/ })
+      .getByRole("button", { name: /Cuentas pendientes/ })
       .first()
       .click()
 
-    await expect(page.getByText("Cuentas abiertas").first()).toBeVisible()
+    await expect(page.getByText("Cuentas pendientes").first()).toBeVisible()
 
     const accountsSheet = page.locator('[data-slot="sheet-content"]')
     await accountsSheet
@@ -395,7 +397,7 @@ test.describe("comanda · mesa y clientes", () => {
       .first()
       .click()
 
-    if (compact) {
+    if (sheetPanel) {
       await page.getByRole("button", { name: "Ver pedido actual" }).click()
     }
 
@@ -410,7 +412,7 @@ test.describe("comanda · mesa y clientes", () => {
     ).toHaveCount(0)
 
     // Enviar una ronda nueva no debe volver a pedir el catálogo ni la ruta.
-    if (compact) {
+    if (sheetPanel) {
       const closeComanda = page.getByRole("button", { name: "Cerrar comanda" })
 
       if (await closeComanda.isVisible().catch(() => false)) {
@@ -439,7 +441,7 @@ test.describe("comanda · mesa y clientes", () => {
       .getByRole("button", { name: "Añadir a la comanda", exact: true })
       .click()
 
-    if (compact) {
+    if (sheetPanel) {
       await page.getByRole("button", { name: "Ver pedido actual" }).click()
     }
 
@@ -528,7 +530,7 @@ test.describe("comanda · mesa y clientes", () => {
     test.setTimeout(120_000)
 
     const productId = await findOrCreateProduct(page)
-    const compact = (page.viewportSize()?.width ?? 0) < 1280
+    const sheetPanel = (page.viewportSize()?.width ?? 0) < 1280
     await openRoute(page, "/pos")
 
     const rscRequests: string[] = []
@@ -588,7 +590,7 @@ test.describe("comanda · mesa y clientes", () => {
       const round = (await roundResponse.json()) as CreatedRound
 
       await page
-        .getByRole("button", { name: /Cuentas abiertas/ })
+        .getByRole("button", { name: /Cuentas pendientes/ })
         .first()
         .click()
 
@@ -609,7 +611,7 @@ test.describe("comanda · mesa y clientes", () => {
       )
       expect(transition.ok()).toBeTruthy()
 
-      if (compact) {
+      if (sheetPanel) {
         const closeComanda = page.getByRole("button", {
           name: "Cerrar comanda",
         })
@@ -621,10 +623,10 @@ test.describe("comanda · mesa y clientes", () => {
 
       const rscBeforeRefresh = rscRequests.length
       await page
-        .getByRole("button", { name: /Cuentas abiertas/ })
+        .getByRole("button", { name: /Cuentas pendientes/ })
         .first()
         .click()
-      await expect(page.getByText("Cuentas abiertas").first()).toBeVisible()
+      await expect(page.getByText("Cuentas pendientes").first()).toBeVisible()
 
       const accountsSheet = page.locator('[data-slot="sheet-content"]')
       await accountsSheet
@@ -632,7 +634,7 @@ test.describe("comanda · mesa y clientes", () => {
         .first()
         .click()
 
-      if (compact) {
+      if (sheetPanel) {
         await page.getByRole("button", { name: "Ver pedido actual" }).click()
       }
 
@@ -645,7 +647,7 @@ test.describe("comanda · mesa y clientes", () => {
       ).toHaveCount(0)
       expect(rscRequests.length).toBe(rscBeforeRefresh)
 
-      if (compact) {
+      if (sheetPanel) {
         const closeComanda = page.getByRole("button", {
           name: "Cerrar comanda",
         })

@@ -53,15 +53,18 @@ import {
   deactivateKitchenPosition,
   deleteKitchenRouting,
   saveKitchenAssignment,
+  saveKitchenDeliveryPolicy,
   saveKitchenMode,
   seedKitchenPositions,
   updateKitchenPosition,
   updateKitchenStation,
 } from "@/lib/kitchen-config-actions"
 import {
+  KITCHEN_DELIVERY_POLICY_LABELS,
   KITCHEN_MODE_LABELS,
   KITCHEN_POSITION_LEVEL_LABELS,
   type KitchenConfig,
+  type KitchenDeliveryPolicy,
   type KitchenMember,
   type KitchenMode,
   type KitchenPosition,
@@ -131,7 +134,8 @@ export function KitchenConfigCard({
           <CardDescription>
             General usa el tablero simple de tres columnas. Avanzado divide las
             comandas por estación, asigna puestos de cocina y rutea cada
-            artículo a su partida.
+            artículo a su partida. En ambos casos la pestaña «Por artículo»
+            permite seguir cada platillo y elegir cómo se entrega.
           </CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-3">
@@ -161,6 +165,46 @@ export function KitchenConfigCard({
                 ))}
               </SelectContent>
             </Select>
+          </div>
+
+          <div className="flex flex-col gap-2 sm:max-w-xs">
+            <Label htmlFor="kitchen-delivery-policy">
+              Entrega de los artículos
+            </Label>
+            <Select
+              value={config.deliveryPolicy}
+              onValueChange={(value) =>
+                run(
+                  () =>
+                    saveKitchenDeliveryPolicy(
+                      value as KitchenDeliveryPolicy
+                    ),
+                  "Política de entrega actualizada"
+                )
+              }
+              items={Object.entries(KITCHEN_DELIVERY_POLICY_LABELS).map(
+                ([value, label]) => ({ value, label })
+              )}
+              disabled={!canManage || pending}
+            >
+              <SelectTrigger id="kitchen-delivery-policy">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {Object.entries(KITCHEN_DELIVERY_POLICY_LABELS).map(
+                  ([value, label]) => (
+                    <SelectItem key={value} value={value}>
+                      {label}
+                    </SelectItem>
+                  )
+                )}
+              </SelectContent>
+            </Select>
+            <p className="text-xs text-muted-foreground">
+              {config.deliveryPolicy === "TOGETHER"
+                ? "Los artículos listos se retienen hasta completar la ronda. Se liberan solos al terminar o con «Adelantar»."
+                : "Cada artículo se puede entregar en cuanto la cocina lo marca listo, sin esperar al resto de la ronda."}
+            </p>
           </div>
 
           {config.mode === "GENERAL" ? (
