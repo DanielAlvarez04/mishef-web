@@ -539,11 +539,11 @@ function ReadyRoundItem({
         }
       />
       <ItemsCollapsible items={items} />
-      <div className="flex w-full flex-col gap-2">
+      <div className="flex w-full flex-col gap-2 md:flex-row">
         <Button
           type="button"
           variant="destructive"
-          className="w-full"
+          className="w-full md:w-auto md:flex-1"
           disabled={busyKey !== null || round.order.status !== "OPEN"}
           title={
             round.order.status === "OPEN"
@@ -561,7 +561,7 @@ function ReadyRoundItem({
         </Button>
         <Button
           type="button"
-          className="w-full"
+          className="w-full md:w-auto md:flex-1"
           disabled={busyKey !== null}
           onClick={() => onDeliver(round, deliverKey)}
         >
