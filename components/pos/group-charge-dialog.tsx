@@ -16,13 +16,12 @@ import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
 import {
-  Dialog,
-  DialogContent,
   DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
+import { DialogShell } from "@/components/ui/dialog-shell"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import {
@@ -83,25 +82,32 @@ export function GroupChargeDialog({
   mercadoPago,
   canConfirm,
   open,
+  embedded = false,
+  initialView = "SELECTOR",
   onClose,
   onDone,
   onRefresh,
   onChargeAccount,
+  onBackToScope,
 }: {
   group: OrderGroupSummary
   mercadoPago: MercadoPagoPointConfig
   canConfirm: boolean
   open: boolean
+  /** Renderiza solo el contenido, dentro del diálogo de cobro del grupo. */
+  embedded?: boolean
+  initialView?: View
   onClose: () => void
   onDone: () => void
   onRefresh: () => void
   onChargeAccount: (orderId: string) => void
+  onBackToScope?: () => void
 }) {
   const money = useMoney()
   const terminals = mercadoPago.terminals.filter((terminal) =>
     isPdvTerminal(terminal)
   )
-  const [view, setView] = React.useState<View>("SELECTOR")
+  const [view, setView] = React.useState<View>(initialView)
   const [splitView, setSplitView] = React.useState<SplitView>("COMBINED")
   const [splits, setSplits] = React.useState<OrderGroupSplitSummary[]>([])
   const [activeSplitId, setActiveSplitId] = React.useState<string | null>(null)
@@ -126,6 +132,34 @@ export function GroupChargeDialog({
   React.useEffect(() => {
     refreshRef.current = onRefresh
   }, [onRefresh])
+
+  React.useEffect(() => {
+    if (initialView !== "TOGETHER") return
+
+    let cancelled = false
+
+    getOrderGroupSplits(group.id).then((result) => {
+      if (cancelled || !result.ok || !result.data) return
+
+      setSplits(result.data)
+
+      if (result.data[0]) {
+        setSplitView(result.data[0].mode)
+        if (result.data[0].mode === "EQUAL") {
+          setEqualParts(result.data.length)
+        }
+        const next = result.data.find(
+          (split) =>
+            split.status !== "PAID" && split.remainingAmount > 0.004
+        )
+        setActiveSplitId(next?.id ?? null)
+      }
+    })
+
+    return () => {
+      cancelled = true
+    }
+  }, [group.id, initialView])
 
   const openOrders = group.orders.filter(
     (order) => order.status === "OPEN" && Number(order.balance) > 0
@@ -1055,7 +1089,8 @@ export function GroupChargeDialog({
   }
 
   return (
-    <Dialog
+    <DialogShell
+      embedded={embedded}
       open={open}
       onOpenChange={(next) => {
         if (next) return
@@ -1066,10 +1101,6 @@ export function GroupChargeDialog({
         onClose()
       }}
     >
-      <DialogContent
-        mobile="full"
-        className="flex max-h-[92dvh] flex-col gap-0 overflow-hidden p-0! sm:max-w-lg"
-      >
         <DialogHeader className="border-b px-6 py-4">
           <div className="flex items-center gap-2">
             {view === "TOGETHER" ? (
@@ -1078,7 +1109,20 @@ export function GroupChargeDialog({
                 variant="ghost"
                 size="icon-sm"
                 aria-label="Volver al selector"
-                onClick={() => void backToSelector()}
+                onClick={() => {
+                  if (remotePending || pendingManual) {
+                    toast.info(
+                      "Confirma o cancela el cobro antes de volver."
+                    )
+                    return
+                  }
+
+                  if (onBackToScope) {
+                    onBackToScope()
+                  } else {
+                    void backToSelector()
+                  }
+                }}
               >
                 <ArrowLeftRightIcon className="rotate-180" />
               </Button>
@@ -1159,7 +1203,6 @@ export function GroupChargeDialog({
             </>
           )}
         </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    </DialogShell>
   )
 }

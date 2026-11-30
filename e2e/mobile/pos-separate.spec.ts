@@ -164,16 +164,6 @@ test.describe("mesas · juntar y separar", () => {
       `Mesa ${free[1].number}`
     )
 
-    // El paso previo de cobro ofrece “Todo junto” y las cuentas.
-    await page.getByRole("button", { name: "Cobrar", exact: true }).click()
-    const chargeDialog = page.getByRole("dialog")
-    await expect(chargeDialog.getByText("Todo junto").first()).toBeVisible()
-    await expect(
-      chargeDialog.getByText(new RegExp(`Mesa ${free[0].number}`)).first()
-    ).toBeVisible()
-    await chargeDialog.getByRole("button", { name: "Cerrar" }).click()
-    await expect(chargeDialog).toHaveCount(0)
-
     await page
       .locator('button[aria-label="Separar mesas"]')
       .first()

@@ -34,12 +34,10 @@ import {
 } from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  DialogDescription,
 } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -89,6 +87,7 @@ import {
 } from "@/lib/mercadopago-actions"
 import type { MercadoPagoPointConfig } from "@/lib/mercadopago"
 import { isPdvTerminal, supportsTerminalTips } from "@/lib/mercadopago"
+import { DialogShell } from "@/components/ui/dialog-shell"
 import { cn } from "@/lib/utils"
 
 const PROVIDER_DETAIL_LABELS: Record<string, string> = {
@@ -157,6 +156,7 @@ export function ChargeDialog({
   mercadoPago,
   displayTipPercent = null,
   initialSummary = null,
+  embedded = false,
   onClose,
   onDone,
   onFullyPaid,
@@ -168,6 +168,8 @@ export function ChargeDialog({
   displayTipPercent?: number | null
   /** Resumen precargado por el POS para abrir el diálogo sin esperar. */
   initialSummary?: ChargeSummary | null
+  /** Renderiza solo el contenido, para reutilizarlo dentro de otro diálogo. */
+  embedded?: boolean
   onClose: () => void
   /**
    * El usuario terminó el cobro y cierra el diálogo. La cuenta ya se cerró
@@ -1581,7 +1583,8 @@ export function ChargeDialog({
 
   return (
     <>
-      <Dialog
+      <DialogShell
+        embedded={embedded}
         open
         onOpenChange={(open) => {
           if (open) return
@@ -1594,10 +1597,6 @@ export function ChargeDialog({
           onClose()
         }}
       >
-        <DialogContent
-          mobile="full"
-          className="flex max-h-[92dvh] flex-col gap-0 overflow-hidden p-0! sm:max-w-lg"
-        >
         <div className="scroll-fade-y no-scrollbar min-h-0 flex-1 overflow-y-auto p-6">
         <div className="flex flex-col gap-6">
         <DialogHeader>
@@ -2934,8 +2933,7 @@ export function ChargeDialog({
             ) : null}
           </div>
         </DialogFooter>
-      </DialogContent>
-      </Dialog>
+      </DialogShell>
 
       <AlertDialog
         open={voidTarget !== null}

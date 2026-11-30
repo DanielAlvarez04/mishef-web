@@ -15,7 +15,8 @@ setup("authenticate", async ({ page }) => {
   const email = process.env.E2E_EMAIL ?? "admin@naranjapimienta.local"
   const password = process.env.E2E_PASSWORD ?? "Naranja123!"
 
-  await page.goto("/login")
+  await page.goto("/login", { waitUntil: "networkidle" })
+  await page.waitForTimeout(1000)
   await page.locator("#identifier").fill(email)
   await page.locator("#password").fill(password)
   await page.getByRole("button", { name: "Entrar" }).click()

@@ -198,7 +198,7 @@ import {
 } from "@/components/ui/card"
 import { PosCatalog } from "@/components/pos/pos-catalog"
 import { PosRenderProfiler } from "@/components/pos/pos-render-profiler"
-import { GroupChargeDialog } from "@/components/pos/group-charge-dialog"
+import { GroupChargeFlow } from "@/components/pos/group-charge-flow"
 import {
   getOrderGroup,
   joinOrderGroup,
@@ -962,7 +962,6 @@ export function PosView({
   const [groupChargeOpen, setGroupChargeOpen] = React.useState(false)
   const [groupChargeSummary, setGroupChargeSummary] =
     React.useState<OrderGroupSummary | null>(null)
-  const returnToGroupRef = React.useRef<string | null>(null)
   const [tablePickerOpen, setTablePickerOpen] = React.useState(false)
   const [tablePickerMode, setTablePickerMode] =
     React.useState<TablePickerMode>("select")
@@ -3968,6 +3967,15 @@ export function PosView({
                                       guestIndex
                                     )
                                   : line.guestName?.trim() || "General"
+                              const onlyOneGuest =
+                                new Set(
+                                  group.lines.map(
+                                    (entry) =>
+                                      entry.guestKey ??
+                                      entry.guestName?.trim() ??
+                                      "general"
+                                  )
+                                ).size <= 1
                               const details = [
                                 ...line.options.map((option) => option.name),
                                 ...line.extras.map((extra) => `+ ${extra.name}`),
@@ -3987,9 +3995,12 @@ export function PosView({
                                 >
                                   <div className="flex items-center justify-between gap-2">
                                     <span className="min-w-0 truncate font-medium text-foreground">
-                                      {guestName} · {line.quantity}×
+                                      {onlyOneGuest
+                                        ? null
+                                        : `${line.quantity}× `}
+                                      {guestName}
                                       {line.sent && line.roundNumber
-                                        ? ` · Ronda ${line.roundNumber}`
+                                        ? ` (Ronda ${line.roundNumber})`
                                         : ""}
                                     </span>
                                     <span className="shrink-0 tabular-nums">
@@ -6084,26 +6095,14 @@ export function PosView({
       </AlertDialog>
 
       {groupChargeOpen && groupChargeSummary ? (
-        <GroupChargeDialog
+        <GroupChargeFlow
           group={groupChargeSummary}
+          orders={selectOrders.filter(
+            (order) => order.groupId === groupChargeSummary.id
+          )}
           mercadoPago={mercadoPago}
           canConfirm={canConfirm}
-          open
-          onChargeAccount={(orderId) => {
-            const order = selectOrders.find((entry) => entry.id === orderId)
-
-            if (!order) {
-              toast.error("La cuenta ya no está disponible")
-              return
-            }
-
-            returnToGroupRef.current = groupChargeSummary.id
-            setGroupChargeOpen(false)
-            setChargeOrder(order)
-            setCharging(true)
-          }}
           onClose={() => {
-            returnToGroupRef.current = null
             setGroupChargeOpen(false)
             setGroupChargeSummary(null)
           }}
@@ -6117,7 +6116,6 @@ export function PosView({
             })
           }}
           onDone={() => {
-            returnToGroupRef.current = null
             setGroupChargeOpen(false)
             setGroupChargeSummary(null)
             void refreshOrders()
@@ -6140,8 +6138,6 @@ export function PosView({
           onClose={() => {
             const fromQueue = queueChargeRef.current
             queueChargeRef.current = false
-            returnToGroupRef.current = null
-            setGroupChargeSummary(null)
 
             setCharging(false)
             setChargeOrder(null)
@@ -6154,8 +6150,6 @@ export function PosView({
           onDone={() => {
             const fromQueue = queueChargeRef.current
             queueChargeRef.current = false
-            const groupId = returnToGroupRef.current
-            returnToGroupRef.current = null
 
             setCharging(false)
             setChargeOrder(null)
@@ -6185,25 +6179,6 @@ export function PosView({
 
             void refreshOrders()
             void refreshServiceData()
-
-            if (groupId) {
-              void getOrderGroup(groupId).then((result) => {
-                if (
-                  result.ok &&
-                  result.data &&
-                  result.data.status === "OPEN" &&
-                  result.data.orders.some(
-                    (order) =>
-                      order.status === "OPEN" && Number(order.balance) > 0
-                  )
-                ) {
-                  setGroupChargeSummary(result.data)
-                  setGroupChargeOpen(true)
-                } else {
-                  setGroupChargeSummary(null)
-                }
-              })
-            }
           }}
         />
       ) : null}
