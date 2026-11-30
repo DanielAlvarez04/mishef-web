@@ -3660,14 +3660,18 @@ export function PosView({
                                 toast.error("La cuenta no tiene mesas asignadas")
                                 return
                               }
-                              if (activeOrder?.groupId || (!activeOrder && draftGroupId)) {
-                                toast.info(
-                                  "Separa la mesa del grupo antes de cambiarla de mesa."
-                                )
-                                return
-                              }
                               posCapture.noteComandaInteraction()
-                              setTablePickerMode(activeOrder ? "change" : "select")
+                              const grouped = Boolean(
+                                activeOrder?.groupId ||
+                                  (!activeOrder && draftGroupId)
+                              )
+                              setTablePickerMode(
+                                grouped
+                                  ? "browse"
+                                  : activeOrder
+                                    ? "change"
+                                    : "select"
+                              )
                               setTablePickerOpen(true)
                             }}
                           >
@@ -4332,18 +4336,33 @@ export function PosView({
       selectedTables.find((table) => table.id === draftTableIds[0]) ??
       selectedTables[0]
 
+    const resolveTableOrderId = (tableId: string) => {
+      const enriched = tablePickerTables.find(
+        (table) => table.id === tableId
+      )
+      const raw = diningTables.find((table) => table.id === tableId)
+
+      return (
+        enriched?.activeOrders[0]?.id ??
+        raw?.activeOrders[0]?.id ??
+        enriched?.activeGroup?.orders[0]?.id ??
+        null
+      )
+    }
+
+    // Explorar el salón: abre otra cuenta sin mover la cuenta actual.
+    if (tablePickerMode === "browse") {
+      const targetOrderId = resolveTableOrderId(primary.id)
+
+      if (targetOrderId) selectOrder(targetOrderId)
+
+      return
+    }
+
     // Pedido nuevo: juntar crea el grupo de inmediato, sin abrir cuentas.
     if (!activeOrder) {
       if (tablePickerMode === "select") {
-        const enriched = tablePickerTables.find(
-          (table) => table.id === primary.id
-        )
-        const raw = diningTables.find((table) => table.id === primary.id)
-        const targetOrderId =
-          enriched?.activeOrders[0]?.id ??
-          raw?.activeOrders[0]?.id ??
-          enriched?.activeGroup?.orders[0]?.id ??
-          null
+        const targetOrderId = resolveTableOrderId(primary.id)
 
         if (targetOrderId) {
           selectOrder(targetOrderId)
@@ -5511,14 +5530,18 @@ export function PosView({
                               toast.error("La cuenta no tiene mesas asignadas")
                               return
                             }
-                            if (activeOrder?.groupId) {
-                              toast.info(
-                                "Separa la mesa del grupo antes de cambiarla de mesa."
-                              )
-                              return
-                            }
                             posCapture.noteComandaInteraction()
-                            setTablePickerMode(activeOrder ? "change" : "select")
+                            const grouped = Boolean(
+                              activeOrder?.groupId ||
+                                (!activeOrder && draftGroupId)
+                            )
+                            setTablePickerMode(
+                              grouped
+                                ? "browse"
+                                : activeOrder
+                                  ? "change"
+                                  : "select"
+                            )
                             setTablePickerOpen(true)
                           }}
                         >

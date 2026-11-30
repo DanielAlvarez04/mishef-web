@@ -28,7 +28,12 @@ import {
 } from "@/lib/tables"
 import { cn } from "cn"
 
-export type TablePickerMode = "select" | "change" | "merge" | "separate"
+export type TablePickerMode =
+  | "select"
+  | "change"
+  | "merge"
+  | "separate"
+  | "browse"
 
 /**
  * Selector visual de mesas.
@@ -37,6 +42,7 @@ export type TablePickerMode = "select" | "change" | "merge" | "separate"
  * - `change`: mueve la cuenta actual a otra mesa libre.
  * - `merge`: agrega mesas libres a la cuenta actual o une otra cuenta abierta.
  * - `separate`: quita mesas de la cuenta actual; las liberadas quedan libres.
+ * - `browse`: abre la comanda de una mesa ocupada sin mover la cuenta actual.
  *
  * La vista (salón o tarjetas) viene de la configuración de la sucursal. En
  * teléfono siempre se usan tarjetas.
@@ -127,7 +133,7 @@ export function TablePicker({
   const selectedTable =
     tables.find((table) => table.id === selected[0]) ?? null
   const selectedOpensAccount =
-    mode === "select" &&
+    (mode === "select" || mode === "browse") &&
     selectedTable !== null &&
     (selectedTable.activeOrders.length > 0 ||
       (selectedTable.activeGroup?.orders.length ?? 0) > 0)
@@ -184,6 +190,13 @@ export function TablePicker({
       return
     }
 
+    if (mode === "browse") {
+      if (!table.isActive || !hasOpenAccount(table)) return
+
+      setSelected([table.id])
+      return
+    }
+
     if (isOccupied(table) && mode !== "merge" && !isCurrent(table)) return
 
     toggle(table)
@@ -205,9 +218,11 @@ export function TablePicker({
                   ? "Elegir mesa"
                   : mode === "change"
                     ? "Cambiar de mesa"
-                    : mode === "separate"
-                      ? "Separar mesas"
-                      : "Juntar mesas"}
+                    : mode === "browse"
+                      ? "Abrir cuenta"
+                      : mode === "separate"
+                        ? "Separar mesas"
+                        : "Juntar mesas"}
               </DialogTitle>
               <DialogDescription>
                 {mode === "merge"
@@ -216,7 +231,9 @@ export function TablePicker({
                     ? "Quita las mesas que quieras liberar. El grupo se queda con las mesas seleccionadas."
                     : mode === "select"
                       ? "Elige una mesa libre para una cuenta nueva o una mesa ocupada para abrir su comanda."
-                      : "Solo puedes mover la cuenta a una mesa libre."}
+                      : mode === "browse"
+                        ? "Toca una mesa ocupada para abrir su comanda. Para mover esta cuenta, separa primero las mesas."
+                        : "Solo puedes mover la cuenta a una mesa libre."}
               </DialogDescription>
             </DialogHeader>
 
@@ -312,7 +329,7 @@ export function TablePicker({
                           `${table.seats} asiento${table.seats === 1 ? "" : "s"}`,
                           SALON_STATUS_LABELS[status],
                           showCurrent ? "Actual" : null,
-                          mode === "select" &&
+                          (mode === "select" || mode === "browse") &&
                           occupied &&
                           hasOpenAccount(table)
                             ? "Abre su cuenta"
@@ -337,9 +354,11 @@ export function TablePicker({
                             disabled={
                               mode === "separate" || mode === "merge"
                                 ? false
-                                : mode === "select"
-                                  ? occupied && !hasOpenAccount(table)
-                                  : occupied && !currentTable
+                                : mode === "browse"
+                                  ? !hasOpenAccount(table)
+                                  : mode === "select"
+                                    ? occupied && !hasOpenAccount(table)
+                                    : occupied && !currentTable
                             }
                             onClick={() => chooseTable(table)}
                             title={title}

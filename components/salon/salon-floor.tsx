@@ -24,7 +24,13 @@ import {
 } from "@/lib/salon"
 import { SALON_CANVAS, type DiningTable } from "@/lib/tables"
 
-export type SalonTableMode = "select" | "change" | "merge" | "separate" | "edit"
+export type SalonTableMode =
+  | "select"
+  | "change"
+  | "merge"
+  | "separate"
+  | "edit"
+  | "browse"
 
 interface SalonFloorProps {
   tables: DiningTable[]
@@ -265,9 +271,11 @@ export function SalonFloor({
             ? false
             : mode === "separate" || mode === "merge"
               ? false
-              : mode === "select"
-                ? occupied && !hasOpenAccount
-                : occupied && !currentTable
+              : mode === "browse"
+                ? !hasOpenAccount
+                : mode === "select"
+                  ? occupied && !hasOpenAccount
+                  : occupied && !currentTable
 
         const fullStatus =
           mode === "edit" && !table.isActive
@@ -281,7 +289,9 @@ export function SalonFloor({
           `${table.seats} asiento${table.seats === 1 ? "" : "s"}`,
           fullStatus,
           showCurrent ? "Actual" : null,
-          mode === "select" && occupied && hasOpenAccount
+          (mode === "select" || mode === "browse") &&
+          occupied &&
+          hasOpenAccount
             ? "Abre su cuenta"
             : null,
           table.activeGroup
