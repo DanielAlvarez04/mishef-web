@@ -168,7 +168,6 @@ export function GroupChargeFlow({
       ) : view === "TOGETHER" ? (
         <GroupChargeDialog
           embedded
-          initialView="TOGETHER"
           group={group}
           mercadoPago={mercadoPago}
           canConfirm={canConfirm}
@@ -183,7 +182,6 @@ export function GroupChargeFlow({
           }}
           onDone={onDone}
           onRefresh={() => void refreshGroup()}
-          onChargeAccount={() => undefined}
         />
       ) : (
         <>

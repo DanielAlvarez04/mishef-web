@@ -21,6 +21,7 @@ import {
 import { toast } from "sonner"
 
 import { Badge } from "@/components/ui/badge"
+import { ChargeStepNav } from "@/components/pos/charge-step-nav"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -666,7 +667,6 @@ export function ChargeDialog({
     saleAmount > 0 &&
     saleAmount < pointMinAmount
 
-  const stepIndex = steps.findIndex((entry) => entry.id === step)
   const canEnterStep = (id: ChargeStep) => {
     if (!steps.some((entry) => entry.id === id)) return false
     if (remotePending) return id === step
@@ -1755,65 +1755,12 @@ export function ChargeDialog({
         </div>
 
         {viewMode === "COMBINED" ? (
-          <div className="flex flex-col gap-2">
-            <div className="flex items-start justify-between gap-1">
-              {steps.map((entry, index) => {
-                const Icon = entry.icon
-                const active = entry.id === step
-                const done = index < stepIndex
-                const disabled = !canEnterStep(entry.id)
-
-                return (
-                  <button
-                    key={entry.id}
-                    type="button"
-                    disabled={disabled}
-                    aria-current={active ? "step" : undefined}
-                    onClick={() => setStep(entry.id)}
-                    className={cn(
-                      "flex flex-1 flex-col items-center gap-1 rounded-md px-1 py-1 text-[11px] transition-colors",
-                      active
-                        ? "font-medium text-primary"
-                        : done
-                          ? "text-primary/80"
-                          : "text-muted-foreground",
-                      disabled && "opacity-40"
-                    )}
-                  >
-                    <span
-                      className={cn(
-                        "flex size-8 items-center justify-center rounded-full border transition-colors",
-                        active
-                          ? "border-primary bg-primary text-primary-foreground"
-                          : done
-                            ? "border-primary/50 bg-primary/10 text-primary"
-                            : "border-border"
-                      )}
-                    >
-                      <Icon className="size-4" />
-                    </span>
-                    {entry.label}
-                  </button>
-                )
-              })}
-            </div>
-
-            <div
-              className="h-1.5 w-full overflow-hidden rounded-full bg-muted"
-              role="progressbar"
-              aria-label="Progreso del cobro"
-              aria-valuemin={1}
-              aria-valuemax={steps.length}
-              aria-valuenow={stepIndex + 1}
-            >
-              <div
-                className="h-full rounded-full bg-primary transition-all duration-300"
-                style={{
-                  width: `${((stepIndex + 1) / steps.length) * 100}%`,
-                }}
-              />
-            </div>
-          </div>
+          <ChargeStepNav
+            steps={steps}
+            activeId={step}
+            onSelect={(id) => setStep(id as ChargeStep)}
+            canSelect={(id) => canEnterStep(id as ChargeStep)}
+          />
         ) : activeSplit ? (
           <div className="flex flex-col gap-1">
             <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">

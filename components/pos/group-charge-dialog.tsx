@@ -2,6 +2,7 @@
 
 import * as React from "react"
 import {
+  ArrowLeftIcon,
   ArrowLeftRightIcon,
   BanknoteIcon,
   CheckCircle2Icon,
@@ -9,11 +10,13 @@ import {
   CreditCardIcon,
   Link2Icon,
   Loader2Icon,
+  LockIcon,
   ReceiptTextIcon,
   SmartphoneIcon,
 } from "lucide-react"
 import { toast } from "sonner"
 
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
   DialogDescription,
@@ -32,6 +35,8 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { Separator } from "@/components/ui/separator"
+import { ChargeStepNav } from "@/components/pos/charge-step-nav"
+import { jalapenoChipClass } from "@/lib/chips"
 import { useMoney } from "@/lib/currency"
 import { isPdvTerminal, type MercadoPagoPointConfig } from "@/lib/mercadopago"
 import {
@@ -66,8 +71,14 @@ const METHOD_ICONS: Record<PaymentMethod, typeof BanknoteIcon> = {
   MERCADO_PAGO_LINK: Link2Icon,
 }
 
-type View = "SELECTOR" | "TOGETHER"
+type Step = "review" | "payment" | "close"
 type SplitView = "COMBINED" | "BY_GUEST" | "EQUAL"
+
+const STEPS: Array<{ id: Step; label: string; icon: typeof BanknoteIcon }> = [
+  { id: "review", label: "Repaso", icon: ReceiptTextIcon },
+  { id: "payment", label: "Pago", icon: CreditCardIcon },
+  { id: "close", label: "Cierre", icon: LockIcon },
+]
 
 function accountTitle(order: OrderGroupOrderSummary) {
   const prefix = order.ticketNumber
@@ -77,17 +88,16 @@ function accountTitle(order: OrderGroupOrderSummary) {
   return order.tableNumber ? `${prefix} · Mesa ${order.tableNumber}` : prefix
 }
 
+/** Cobro de «Todo junto»: Repaso → Pago → Cierre. */
 export function GroupChargeDialog({
   group,
   mercadoPago,
   canConfirm,
   open,
   embedded = false,
-  initialView = "SELECTOR",
   onClose,
   onDone,
   onRefresh,
-  onChargeAccount,
   onBackToScope,
 }: {
   group: OrderGroupSummary
@@ -96,18 +106,16 @@ export function GroupChargeDialog({
   open: boolean
   /** Renderiza solo el contenido, dentro del diálogo de cobro del grupo. */
   embedded?: boolean
-  initialView?: View
   onClose: () => void
   onDone: () => void
   onRefresh: () => void
-  onChargeAccount: (orderId: string) => void
   onBackToScope?: () => void
 }) {
   const money = useMoney()
   const terminals = mercadoPago.terminals.filter((terminal) =>
     isPdvTerminal(terminal)
   )
-  const [view, setView] = React.useState<View>(initialView)
+  const [step, setStep] = React.useState<Step>("review")
   const [splitView, setSplitView] = React.useState<SplitView>("COMBINED")
   const [splits, setSplits] = React.useState<OrderGroupSplitSummary[]>([])
   const [activeSplitId, setActiveSplitId] = React.useState<string | null>(null)
@@ -125,8 +133,9 @@ export function GroupChargeDialog({
   const [busy, setBusy] = React.useState(false)
   const [batch, setBatch] = React.useState<PaymentBatchSummary | null>(null)
   const [linkCopied, setLinkCopied] = React.useState(false)
-  const dialogId = React.useId()
-  const attemptKeyRef = React.useRef(`group-${group.id}-${dialogId}`)
+  const attemptKeyRef = React.useRef<{ key: string; target: string } | null>(
+    null
+  )
   const refreshRef = React.useRef(onRefresh)
 
   React.useEffect(() => {
@@ -134,36 +143,29 @@ export function GroupChargeDialog({
   }, [onRefresh])
 
   React.useEffect(() => {
-    if (initialView !== "TOGETHER") return
-
     let cancelled = false
 
     getOrderGroupSplits(group.id).then((result) => {
-      if (cancelled || !result.ok || !result.data) return
+      if (cancelled || !result.ok || !result.data || result.data.length === 0) {
+        return
+      }
 
       setSplits(result.data)
-
-      if (result.data[0]) {
-        setSplitView(result.data[0].mode)
-        if (result.data[0].mode === "EQUAL") {
-          setEqualParts(result.data.length)
-        }
-        const next = result.data.find(
-          (split) =>
-            split.status !== "PAID" && split.remainingAmount > 0.004
-        )
-        setActiveSplitId(next?.id ?? null)
+      setSplitView(result.data[0].mode)
+      if (result.data[0].mode === "EQUAL") {
+        setEqualParts(result.data.length)
       }
+      const next = result.data.find(
+        (split) => split.status !== "PAID" && split.remainingAmount > 0.004
+      )
+      setActiveSplitId(next?.id ?? null)
     })
 
     return () => {
       cancelled = true
     }
-  }, [group.id, initialView])
+  }, [group.id])
 
-  const openOrders = group.orders.filter(
-    (order) => order.status === "OPEN" && Number(order.balance) > 0
-  )
   const groupBalance = Number(group.totals.balance)
   const activeSplit =
     splits.find((split) => split.id === activeSplitId) ??
@@ -182,6 +184,8 @@ export function GroupChargeDialog({
     splits.every(
       (split) => split.status === "PAID" || split.remainingAmount <= 0.004
     )
+  const splitsFinished =
+    splitView !== "COMBINED" && splits.length > 0 && !activeSplit
   const tip = Number(tipInput) || 0
   const charged = payAmount + tip
   const cashReceived = Number(cashInput) || charged
@@ -193,12 +197,13 @@ export function GroupChargeDialog({
     (batch.method === "MERCADO_PAGO_POINT" ||
       batch.method === "MERCADO_PAGO_LINK")
   const pendingManual = batch?.status === "PENDING" && !isProviderMethod
-  const done = usingSplit
-    ? allSplitsPaid
-    : batch?.status === "CONFIRMED"
+  const done = allSplitsPaid || batch?.status === "CONFIRMED"
   const batchId = batch?.id
   const batchMethod = batch?.method
   const batchStatus = batch?.status
+  const successAmount = batch
+    ? Number(batch.amount) + Number(batch.tipAmount ?? 0)
+    : groupBalance
 
   React.useEffect(() => {
     if (!open || !batchId || batchStatus !== "PENDING") return
@@ -242,8 +247,13 @@ export function GroupChargeDialog({
               setReferenceInput("")
               setTipInput("")
               setLinkCopied(false)
+              setStep("review")
+            } else {
+              setStep("close")
             }
           }
+        } else {
+          setStep("close")
         }
       } else if (
         result.data.status === "CANCELLED" ||
@@ -291,33 +301,6 @@ export function GroupChargeDialog({
     return result.data
   }
 
-  const enterTogether = async () => {
-    resetPaymentState()
-    setView("TOGETHER")
-    setSplitView("COMBINED")
-    const rows = await loadSplits()
-
-    if (rows && rows.length > 0) {
-      setSplitView(rows[0].mode)
-      if (rows[0].mode === "EQUAL") setEqualParts(rows.length)
-      focusFirstPending(rows)
-    }
-  }
-
-  const backToSelector = async () => {
-    if (remotePending || pendingManual) {
-      toast.info("Confirma o cancela el cobro antes de volver.")
-      return
-    }
-
-    resetPaymentState()
-    setView("SELECTOR")
-    setSplits([])
-    setActiveSplitId(null)
-    setSplitView("COMBINED")
-    await loadSplits()
-  }
-
   const createSplits = async (
     mode: "BY_GUEST" | "EQUAL",
     parts?: number
@@ -335,6 +318,7 @@ export function GroupChargeDialog({
       setSplits(result.data)
       setSplitView(mode)
       resetPaymentState()
+      setStep("review")
       focusFirstPending(result.data)
       if (mode === "EQUAL") setEqualParts(result.data.length)
       toast.success(
@@ -361,6 +345,7 @@ export function GroupChargeDialog({
     setActiveSplitId(null)
     setSplitView("COMBINED")
     resetPaymentState()
+    setStep("review")
   }
 
   const chooseSplitView = async (next: SplitView) => {
@@ -413,37 +398,56 @@ export function GroupChargeDialog({
     resetPaymentState()
   }
 
-  const selectAccount = async (orderId: string) => {
-    if (splitsBusy) return
-
-    setSplitsBusy(true)
-
-    try {
-      const result = await cancelOrderGroupSplits(group.id)
-
-      if (!result.ok) {
-        toast.error(
-          result.message ??
-            "Termina la división de «Todo junto» antes de cobrar por cuenta"
-        )
-        return
-      }
-
-      setSplits([])
-      setActiveSplitId(null)
-      setSplitView("COMBINED")
-      onChargeAccount(orderId)
-    } finally {
-      setSplitsBusy(false)
-    }
-  }
-
   const chooseCardTarget = (target: "POINT" | "MANUAL") => {
     setMethod(
       target === "POINT" && terminals.length > 0
         ? "MERCADO_PAGO_POINT"
         : "CARD"
     )
+  }
+
+  const goBack = () => {
+    if (remotePending || pendingManual) {
+      toast.info("Confirma o cancela el cobro antes de volver.")
+      return
+    }
+
+    if (step === "payment") {
+      setStep("review")
+      return
+    }
+
+    if (onBackToScope) {
+      onBackToScope()
+    } else {
+      onClose()
+    }
+  }
+
+  const clearAttemptKey = () => {
+    attemptKeyRef.current = null
+  }
+
+  /**
+   * Una clave por intento y objetivo: un reintento tras un fallo de red
+   * reutiliza la clave, pero cobrar otra parte o cambiar el importe usa una
+   * clave nueva.
+   */
+  const paymentKey = (target: string) => {
+    if (attemptKeyRef.current?.target !== target) {
+      attemptKeyRef.current = { key: crypto.randomUUID(), target }
+    }
+
+    return attemptKeyRef.current.key
+  }
+
+  const releaseFailedAttempt = (result: {
+    network?: boolean
+    status?: number
+  }) => {
+    if (!result.network && (result.status ?? 0) < 500) {
+      clearAttemptKey()
+    }
   }
 
   const handleCharge = async (confirmPayment = true) => {
@@ -457,7 +461,10 @@ export function GroupChargeDialog({
     setBusy(true)
 
     try {
-      const idempotencyKey = attemptKeyRef.current
+      const splitTarget = usingSplit ? (activeSplit?.id ?? "split") : "combined"
+      const idempotencyKey = paymentKey(
+        `${method}:${splitTarget}:${payAmount.toFixed(2)}`
+      )
       const groupSplitId = usingSplit ? activeSplit?.id : undefined
 
       if (method === "MERCADO_PAGO_POINT") {
@@ -469,11 +476,14 @@ export function GroupChargeDialog({
         })
 
         if (!result.ok || !result.data) {
+          releaseFailedAttempt(result)
           toast.error(result.message ?? "No se pudo enviar a la terminal")
           return
         }
 
+        clearAttemptKey()
         setBatch(result.data)
+        setStep("close")
         toast.success("Cobro enviado a la terminal")
         return
       }
@@ -487,11 +497,14 @@ export function GroupChargeDialog({
         })
 
         if (!result.ok || !result.data) {
+          releaseFailedAttempt(result)
           toast.error(result.message ?? "No se pudo crear el link")
           return
         }
 
+        clearAttemptKey()
         setBatch(result.data)
+        setStep("close")
         toast.success("Link de pago creado")
         return
       }
@@ -509,10 +522,12 @@ export function GroupChargeDialog({
       })
 
       if (!result.ok || !result.data) {
+        releaseFailedAttempt(result)
         toast.error(result.message ?? "No se pudo cobrar")
         return
       }
 
+      clearAttemptKey()
       setBatch(result.data)
       toast.success(confirmPayment ? "Cobro realizado" : "Cobro registrado")
       onRefresh()
@@ -527,11 +542,14 @@ export function GroupChargeDialog({
 
           if (pending.length > 0) {
             focusFirstPending(rows)
-            setBatch(null)
             resetPaymentState()
+            setStep("review")
+            return
           }
         }
       }
+
+      setStep("close")
     } finally {
       setBusy(false)
     }
@@ -565,9 +583,13 @@ export function GroupChargeDialog({
           if (pending.length > 0) {
             focusFirstPending(rows)
             resetPaymentState()
+            setStep("review")
+            return
           }
         }
       }
+
+      setStep("close")
     } finally {
       setBusy(false)
     }
@@ -589,7 +611,9 @@ export function GroupChargeDialog({
         return
       }
 
+      clearAttemptKey()
       setBatch(result.data)
+      setStep("payment")
       toast.success("Cobro cancelado")
       onRefresh()
 
@@ -615,7 +639,9 @@ export function GroupChargeDialog({
         return
       }
 
+      clearAttemptKey()
       setBatch(null)
+      setStep("payment")
       toast.success("Cobro cancelado")
       onRefresh()
 
@@ -635,6 +661,23 @@ export function GroupChargeDialog({
     toast.success("Link copiado")
   }
 
+  const canEnterStep = (id: string) => {
+    if (busy || splitsBusy) return id === step
+    if (remotePending || pendingManual) return id === "close"
+    if (id === "review") return true
+    if (id === "payment") {
+      return (
+        !allSplitsPaid &&
+        !splitsFinished &&
+        payAmount > 0.004 &&
+        (splitView === "COMBINED" || Boolean(activeSplit))
+      )
+    }
+    if (id === "close") return Boolean(done || pendingManual || remotePending)
+
+    return false
+  }
+
   const cards: Array<{ id: PaymentMethod; target?: "POINT" | "MANUAL" }> = [
     { id: "CASH" },
     { id: "CARD", target: "MANUAL" },
@@ -647,79 +690,336 @@ export function GroupChargeDialog({
       : []),
   ]
 
-  const renderSelector = () => (
-    <div className="flex flex-col gap-3">
-      <Button
-        type="button"
-        variant="outline"
-        className="h-auto w-full justify-start gap-3 py-4 text-left"
-        disabled={groupBalance <= 0}
-        onClick={() => void enterTogether()}
-      >
-        <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
-          <Link2Icon />
-        </span>
-        <span className="min-w-0 flex-1">
-          <span className="block font-semibold">Todo junto</span>
-          <span className="block text-xs text-muted-foreground">
-            {openOrders.length} cuenta{openOrders.length === 1 ? "" : "s"} ·{" "}
-            {money(groupBalance)} pendientes
+  const modeButtonClass = (active: boolean) =>
+    cn(
+      "border",
+      active
+        ? "border-chart-2/60 bg-chart-2/10 text-chart-2 hover:bg-chart-2/20 hover:text-chart-2"
+        : "border-muted-foreground/30 text-muted-foreground hover:bg-muted/50 hover:text-foreground"
+    )
+
+  const renderReview = () => (
+    <div className="flex flex-col gap-4">
+      <div className="grid grid-cols-2 gap-2 min-[480px]:grid-cols-3">
+        <Button
+          type="button"
+          variant="outline"
+          className={modeButtonClass(splitView === "COMBINED")}
+          onClick={() => void chooseSplitView("COMBINED")}
+          disabled={splitsBusy || remotePending}
+        >
+          Cuenta completa
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          className={modeButtonClass(splitView === "BY_GUEST")}
+          onClick={() => void chooseSplitView("BY_GUEST")}
+          disabled={splitsBusy || remotePending}
+        >
+          Por cliente
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          className={cn(
+            "col-span-2 min-[480px]:col-span-1",
+            modeButtonClass(splitView === "EQUAL")
+          )}
+          onClick={() => void chooseSplitView("EQUAL")}
+          disabled={splitsBusy || remotePending}
+        >
+          Partes iguales
+        </Button>
+      </div>
+
+      {splitView === "EQUAL" && splits.length > 0 ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-xs text-muted-foreground">
+            Número de partes
           </span>
-        </span>
-      </Button>
+          <Button
+            type="button"
+            variant="outline"
+            size="icon-sm"
+            aria-label="Quitar una parte"
+            onClick={() => void resizeEqual(-1)}
+            disabled={
+              equalParts <= 2 ||
+              splitsBusy ||
+              splits.some(
+                (split) =>
+                  split.paidAmount > 0.004 || split.pendingAmount > 0.004
+              )
+            }
+          >
+            −
+          </Button>
+          <span className="w-6 text-center text-sm font-medium tabular-nums">
+            {equalParts}
+          </span>
+          <Button
+            type="button"
+            variant="outline"
+            size="icon-sm"
+            aria-label="Agregar una parte"
+            onClick={() => void resizeEqual(1)}
+            disabled={
+              equalParts >= 20 ||
+              splitsBusy ||
+              splits.some(
+                (split) =>
+                  split.paidAmount > 0.004 || split.pendingAmount > 0.004
+              )
+            }
+          >
+            +
+          </Button>
+        </div>
+      ) : null}
 
-      <div className="flex flex-col gap-2">
-        {group.orders.map((order) => {
-          const balance = Number(order.balance)
-          const paid = order.status === "CLOSED" || balance <= 0.004
-          const cancelled = order.status === "CANCELLED"
-          const diners = order.guests || order.partySize
-
-          return (
+      {splitView !== "COMBINED" && splits.length > 0 ? (
+        <div className="flex flex-wrap items-center gap-1.5">
+          {splits.map((split) => (
             <Button
-              key={order.id}
+              key={split.id}
               type="button"
               variant="outline"
-              className="h-auto w-full justify-start gap-3 py-3 text-left"
-              disabled={
-                paid || cancelled || order.status !== "OPEN" || splitsBusy
-              }
-              onClick={() => void selectAccount(order.id)}
+              size="sm"
+              className={jalapenoChipClass(split.id === activeSplit?.id)}
+              aria-pressed={split.id === activeSplit?.id}
+              onClick={() => focusSplit(split)}
             >
-              <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-secondary text-muted-foreground">
-                <ReceiptTextIcon />
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="block truncate font-medium">
-                  {accountTitle(order)}
-                </span>
-                <span className="block text-xs text-muted-foreground">
-                  {cancelled
-                    ? "Cancelada"
-                    : paid
-                      ? "Pagada"
-                      : `${diners} cliente${
-                          diners === 1 ? "" : "s"
-                        } · ${money(balance)} pendientes`}
-                </span>
-              </span>
+              {split.status === "PAID" ? (
+                <CheckCircle2Icon className="size-3.5" />
+              ) : null}
+              {split.label ?? "Parte"}
             </Button>
+          ))}
+        </div>
+      ) : null}
+
+      {usingSplit && activeSplit ? (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-muted/30 p-3 text-sm">
+          <div className="min-w-0">
+            <p className="font-medium">{activeSplit.label ?? "Parte"}</p>
+            <p className="text-xs text-muted-foreground">
+              {money(activeSplit.paidAmount)} de{" "}
+              {money(activeSplit.expectedAmount)}
+              {activeSplit.remainingAmount > 0
+                ? ` · faltan ${money(activeSplit.remainingAmount)}`
+                : " · pagada"}
+            </p>
+          </div>
+          <Badge
+            variant={activeSplit.status === "PAID" ? "secondary" : "outline"}
+          >
+            {activeSplit.status === "PAID"
+              ? "Pagada"
+              : activeSplit.remainingAmount <= 0 &&
+                  activeSplit.pendingAmount > 0
+                ? "Por confirmar"
+                : "Pendiente"}
+          </Badge>
+        </div>
+      ) : splitsFinished || allSplitsPaid ? (
+        <p className="rounded-lg border border-dashed p-4 text-center text-sm text-muted-foreground">
+          Todas las partes están pagadas.
+        </p>
+      ) : (
+        <div className="rounded-lg border">
+          {group.orders.map((order) => (
+            <div
+              key={order.id}
+              className="flex items-center justify-between border-b px-3 py-2 text-sm last:border-b-0"
+            >
+              <span className="min-w-0 truncate">{accountTitle(order)}</span>
+              <span className="shrink-0 tabular-nums">
+                {money(Number(order.balance))}
+              </span>
+            </div>
+          ))}
+          <div className="flex items-center justify-between bg-secondary/40 px-3 py-2 font-semibold">
+            <span>Total</span>
+            <span className="tabular-nums">{money(groupBalance)}</span>
+          </div>
+        </div>
+      )}
+
+      {splitView === "EQUAL" ? (
+        <p className="text-xs text-muted-foreground">
+          Parte igual del grupo. No se desglosan artículos por persona.
+        </p>
+      ) : null}
+    </div>
+  )
+
+  const renderPayment = () => (
+    <div className="flex flex-col gap-4">
+      {activeSplit ? (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-primary/40 bg-primary/5 px-3 py-2 text-sm">
+          <span>
+            Cobrando <strong>{activeSplit.label ?? "parte"}</strong>
+          </span>
+          <span className="text-muted-foreground tabular-nums">
+            {payAmount > 0.004 ? `Faltan ${money(payAmount)}` : "Pagada"}
+          </span>
+        </div>
+      ) : null}
+
+      <div className="flex items-center justify-between rounded-lg border bg-secondary/30 px-3 py-2 text-sm">
+        <span className="text-muted-foreground">Total a cobrar</span>
+        <span className="font-semibold tabular-nums">{money(payAmount)}</span>
+      </div>
+
+      <div className="flex flex-col gap-2">
+        <Label htmlFor="group-tip">Propina</Label>
+        <Input
+          id="group-tip"
+          inputMode="decimal"
+          placeholder="0.00"
+          value={tipInput}
+          onChange={(event) =>
+            setTipInput(event.target.value.replace(/[^\d.]/g, ""))
+          }
+        />
+      </div>
+
+      <Separator />
+
+      <div className="grid grid-cols-2 gap-2">
+        {cards.map((card) => {
+          const active =
+            card.id === "CARD"
+              ? card.target === "POINT"
+                ? method === "MERCADO_PAGO_POINT"
+                : method === "CARD"
+              : method === card.id
+          const Icon = METHOD_ICONS[card.id]
+
+          return (
+            <button
+              key={`${card.id}-${card.target ?? "default"}`}
+              type="button"
+              aria-pressed={active}
+              onClick={() => {
+                if (card.id === "CARD" && card.target) {
+                  chooseCardTarget(card.target)
+                } else {
+                  setMethod(card.id)
+                }
+              }}
+              className={cn(
+                "flex items-center gap-2 rounded-lg border p-3 text-left text-sm transition-colors",
+                active
+                  ? "border-primary bg-primary/10 ring-1 ring-primary/40"
+                  : "bg-card hover:bg-muted/50"
+              )}
+            >
+              <Icon
+                className={cn(
+                  "size-4",
+                  active ? "text-primary" : "text-muted-foreground"
+                )}
+              />
+              <span className="font-medium">
+                {card.id === "CARD" && card.target === "POINT"
+                  ? "Terminal Point"
+                  : card.id === "CARD"
+                    ? "Tarjeta manual"
+                    : PAYMENT_METHOD_LABELS[card.id]}
+              </span>
+            </button>
           )
         })}
+      </div>
+
+      {method === "CASH" ? (
+        <div className="grid grid-cols-2 gap-2">
+          <div className="flex flex-col gap-2">
+            <Label htmlFor="group-cash">Efectivo recibido</Label>
+            <Input
+              id="group-cash"
+              inputMode="decimal"
+              placeholder={charged.toFixed(2)}
+              value={cashInput}
+              onChange={(event) =>
+                setCashInput(event.target.value.replace(/[^\d.]/g, ""))
+              }
+            />
+          </div>
+          <div className="flex flex-col gap-2">
+            <Label>Cambio</Label>
+            <div className="flex h-9 items-center rounded-md border px-3 text-sm tabular-nums">
+              {money(change)}
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {method === "MERCADO_PAGO_POINT" ? (
+        <div className="flex flex-col gap-2">
+          <Label>Terminal</Label>
+          <Select
+            value={terminalId}
+            onValueChange={(value) => setTerminalId(value ?? "")}
+            items={terminals.map((terminal) => ({
+              value: terminal.id,
+              label: terminal.name ?? "Terminal Point",
+            }))}
+          >
+            <SelectTrigger className="w-full" aria-label="Terminal Point">
+              <SelectValue placeholder="Selecciona una terminal" />
+            </SelectTrigger>
+            <SelectContent>
+              {terminals.map((terminal) => (
+                <SelectItem key={terminal.id} value={terminal.id}>
+                  {terminal.name ?? `Terminal ${terminal.id.slice(-4)}`}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+      ) : null}
+
+      {method === "CARD" || method === "TRANSFER" ? (
+        <div className="flex flex-col gap-2">
+          <Label htmlFor="group-reference">Referencia</Label>
+          <Input
+            id="group-reference"
+            value={referenceInput}
+            maxLength={120}
+            placeholder="Autorización o voucher"
+            onChange={(event) => setReferenceInput(event.target.value)}
+          />
+        </div>
+      ) : null}
+
+      {!canConfirm && !isProviderMethod ? (
+        <p className="text-xs text-muted-foreground">
+          Tu rol puede registrar pagos; caja o administración los confirma.
+        </p>
+      ) : null}
+
+      <Separator />
+
+      <div className="flex items-center justify-between text-sm">
+        <span className="text-muted-foreground">Total con propina</span>
+        <span className="font-semibold tabular-nums">{money(charged)}</span>
       </div>
     </div>
   )
 
-  const renderTogether = () => {
+  const renderClose = () => {
     if (done) {
       return (
-        <div className="flex flex-col items-center gap-3 py-10 text-center">
+        <div className="flex flex-col items-center gap-3 py-8 text-center">
           <CheckCircle2Icon className="size-12 text-emerald-600" />
           <p className="text-lg font-semibold">Grupo cobrado</p>
           <p className="text-sm text-muted-foreground">
-            {usingSplit
+            {allSplitsPaid
               ? "Todas las partes quedaron pagadas."
-              : money(groupBalance)}
+              : `Se cobraron ${money(successAmount)}.`}
           </p>
         </div>
       )
@@ -750,6 +1050,11 @@ export function GroupChargeDialog({
                   : "Pendiente de confirmar"}
               </p>
             </div>
+            <span className="ml-auto shrink-0 text-sm font-semibold tabular-nums">
+              {money(
+                Number(batch?.amount ?? 0) + Number(batch?.tipAmount ?? 0)
+              )}
+            </span>
           </div>
 
           {batch?.providerCheckoutUrl ? (
@@ -757,11 +1062,23 @@ export function GroupChargeDialog({
               <Label>Link de pago</Label>
               <div className="flex gap-2">
                 <Input readOnly value={batch.providerCheckoutUrl} />
-                <Button type="button" variant="outline" onClick={copyLink}>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="icon"
+                  aria-label="Copiar link de pago"
+                  onClick={() => void copyLink()}
+                >
                   {linkCopied ? <CheckCircle2Icon /> : <CopyIcon />}
                 </Button>
               </div>
             </div>
+          ) : null}
+
+          {activeSplit ? (
+            <p className="text-sm">
+              Parte: <strong>{activeSplit.label ?? "Parte"}</strong>
+            </p>
           ) : null}
 
           <div className="rounded-lg border">
@@ -770,321 +1087,22 @@ export function GroupChargeDialog({
                 key={order.id}
                 className="flex items-center justify-between border-b px-3 py-2 text-sm last:border-b-0"
               >
-                <span>{accountTitle(order)}</span>
-                <span className="tabular-nums">
+                <span className="min-w-0 truncate">{accountTitle(order)}</span>
+                <span className="shrink-0 tabular-nums">
                   {money(Number(order.balance))}
                 </span>
               </div>
             ))}
-          </div>
-
-          <div className="flex flex-col gap-2 sm:flex-row">
-            {remotePending ? (
-              <Button
-                type="button"
-                variant="outline"
-                className="flex-1"
-                disabled={busy}
-                onClick={() => void handleCancelRemote()}
-              >
-                Cancelar cobro
-              </Button>
-            ) : (
-              <>
-                {canConfirm ? (
-                  <Button
-                    type="button"
-                    className="flex-1"
-                    disabled={busy}
-                    onClick={() => void handleConfirmBatch()}
-                  >
-                    {busy ? <Loader2Icon className="animate-spin" /> : null}
-                    Confirmar cobro
-                  </Button>
-                ) : null}
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="flex-1"
-                  disabled={busy}
-                  onClick={() => void handleCancelPending()}
-                >
-                  Cancelar cobro
-                </Button>
-              </>
-            )}
           </div>
         </div>
       )
     }
 
     return (
-      <div className="flex flex-col gap-5">
-        <div className="flex flex-wrap gap-1.5">
-          <Button
-            type="button"
-            size="sm"
-            variant={splitView === "COMBINED" ? "default" : "outline"}
-            disabled={splitsBusy}
-            onClick={() => void chooseSplitView("COMBINED")}
-          >
-            Cuenta completa
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            variant={splitView === "BY_GUEST" ? "default" : "outline"}
-            disabled={splitsBusy}
-            onClick={() => void chooseSplitView("BY_GUEST")}
-          >
-            Por cliente
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            variant={splitView === "EQUAL" ? "default" : "outline"}
-            disabled={splitsBusy}
-            onClick={() => void chooseSplitView("EQUAL")}
-          >
-            Partes iguales
-          </Button>
-        </div>
-
-        {splitView === "EQUAL" ? (
-          <div className="flex items-center gap-2">
-            <Label className="text-xs text-muted-foreground">Partes</Label>
-            <Button
-              type="button"
-              variant="outline"
-              size="icon-sm"
-              disabled={
-                equalParts <= 2 ||
-                splitsBusy ||
-                splits.some(
-                  (split) =>
-                    split.paidAmount > 0.004 || split.pendingAmount > 0.004
-                )
-              }
-              onClick={() => void resizeEqual(-1)}
-            >
-              −
-            </Button>
-            <span className="w-8 text-center text-sm font-semibold tabular-nums">
-              {equalParts}
-            </span>
-            <Button
-              type="button"
-              variant="outline"
-              size="icon-sm"
-              disabled={
-                equalParts >= 20 ||
-                splitsBusy ||
-                splits.some(
-                  (split) =>
-                    split.paidAmount > 0.004 || split.pendingAmount > 0.004
-                )
-              }
-              onClick={() => void resizeEqual(1)}
-            >
-              +
-            </Button>
-          </div>
-        ) : null}
-
-        {splits.length > 0 ? (
-          <div className="scroll-fade-x no-scrollbar flex gap-1.5 overflow-x-auto pb-1">
-            {splits.map((split) => {
-              const paid =
-                split.status === "PAID" || split.remainingAmount <= 0.004
-              const active = split.id === activeSplit?.id
-
-              return (
-                <Button
-                  key={split.id}
-                  type="button"
-                  size="sm"
-                  variant={active ? "default" : "outline"}
-                  className="shrink-0"
-                  disabled={paid}
-                  onClick={() => focusSplit(split)}
-                >
-                  {paid ? <CheckCircle2Icon /> : null}
-                  {split.label ?? "Parte"}
-                  <span
-                    className={cn(
-                      "text-[10px]",
-                      active
-                        ? "text-primary-foreground/80"
-                        : "text-muted-foreground"
-                    )}
-                  >
-                    {paid ? "Pagada" : money(split.remainingAmount)}
-                  </span>
-                </Button>
-              )
-            })}
-          </div>
-        ) : null}
-
-        {splitView !== "COMBINED" && splits.length > 0 && !activeSplit ? (
-          <p className="rounded-lg border border-dashed p-4 text-center text-sm text-muted-foreground">
-            Todas las partes están pagadas.
-          </p>
-        ) : null}
-
-        {usingSplit && activeSplit ? (
-          <div className="rounded-lg border bg-secondary/30 p-3">
-            <div className="flex items-center justify-between">
-              <span className="font-medium">
-                {activeSplit.label ?? "Parte"}
-              </span>
-              <span className="font-semibold tabular-nums">
-                {money(payAmount)}
-              </span>
-            </div>
-            {activeSplit.pendingAmount > 0 ? (
-              <p className="mt-1 text-xs text-amber-600">
-                {money(activeSplit.pendingAmount)} por confirmar
-              </p>
-            ) : null}
-          </div>
-        ) : (
-          <div className="rounded-lg border">
-            {group.orders.map((order) => (
-              <div
-                key={order.id}
-                className="flex items-center justify-between border-b px-3 py-2 text-sm last:border-b-0"
-              >
-                <span>{accountTitle(order)}</span>
-                <span className="tabular-nums">
-                  {money(Number(order.balance))}
-                </span>
-              </div>
-            ))}
-            <div className="flex items-center justify-between bg-secondary/40 px-3 py-2 font-semibold">
-              <span>Total</span>
-              <span className="tabular-nums">{money(groupBalance)}</span>
-            </div>
-          </div>
-        )}
-
-        <div className="flex flex-col gap-2">
-          <Label htmlFor="group-tip">Propina</Label>
-          <Input
-            id="group-tip"
-            inputMode="decimal"
-            placeholder="0.00"
-            value={tipInput}
-            onChange={(event) =>
-              setTipInput(event.target.value.replace(/[^\d.]/g, ""))
-            }
-          />
-        </div>
-
-        <div className="grid grid-cols-2 gap-2">
-          {cards.map((card) => {
-            const active =
-              card.id === "CARD"
-                ? method === "CARD" ||
-                  (card.target === "POINT" &&
-                    method === "MERCADO_PAGO_POINT")
-                : method === card.id
-            const Icon = METHOD_ICONS[card.id]
-
-            return (
-              <Button
-                key={`${card.id}-${card.target ?? "default"}`}
-                type="button"
-                variant="outline"
-                className={cn(
-                  "h-auto justify-start gap-2 py-3",
-                  active && "border-primary bg-primary/10"
-                )}
-                onClick={() => {
-                  if (card.id === "CARD" && card.target) {
-                    chooseCardTarget(card.target)
-                  } else {
-                    setMethod(card.id)
-                  }
-                }}
-              >
-                <Icon />
-                <span className="text-left text-sm">
-                  {card.id === "CARD" && card.target === "POINT"
-                    ? "Terminal Point"
-                    : card.id === "CARD"
-                      ? "Tarjeta manual"
-                      : PAYMENT_METHOD_LABELS[card.id]}
-                </span>
-              </Button>
-            )
-          })}
-        </div>
-
-        {method === "CASH" ? (
-          <div className="grid grid-cols-2 gap-2">
-            <div className="flex flex-col gap-2">
-              <Label htmlFor="group-cash">Efectivo recibido</Label>
-              <Input
-                id="group-cash"
-                inputMode="decimal"
-                placeholder={charged.toFixed(2)}
-                value={cashInput}
-                onChange={(event) =>
-                  setCashInput(event.target.value.replace(/[^\d.]/g, ""))
-                }
-              />
-            </div>
-            <div className="flex flex-col gap-2">
-              <Label>Cambio</Label>
-              <div className="flex h-9 items-center rounded-md border px-3 text-sm tabular-nums">
-                {money(change)}
-              </div>
-            </div>
-          </div>
-        ) : null}
-
-        {method === "MERCADO_PAGO_POINT" ? (
-          <div className="flex flex-col gap-2">
-            <Label>Terminal</Label>
-            <Select
-              value={terminalId}
-              onValueChange={(value) => setTerminalId(value ?? "")}
-            >
-              <SelectTrigger>
-                <SelectValue placeholder="Selecciona una terminal" />
-              </SelectTrigger>
-              <SelectContent>
-                {terminals.map((terminal) => (
-                  <SelectItem key={terminal.id} value={terminal.id}>
-                    {terminal.name ?? `Terminal ${terminal.id.slice(-4)}`}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-        ) : null}
-
-        {method === "CARD" || method === "TRANSFER" ? (
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="group-reference">Referencia</Label>
-            <Input
-              id="group-reference"
-              value={referenceInput}
-              maxLength={120}
-              placeholder="Autorización o voucher"
-              onChange={(event) => setReferenceInput(event.target.value)}
-            />
-          </div>
-        ) : null}
-
-        <Separator />
-
-        <div className="flex items-center justify-between text-sm">
-          <span className="text-muted-foreground">Total con propina</span>
-          <span className="font-semibold tabular-nums">{money(charged)}</span>
-        </div>
-      </div>
+      <p className="rounded-lg border border-dashed p-4 text-center text-sm text-muted-foreground">
+        El cobro aún no está confirmado. Vuelve al paso de pago para
+        completarlo.
+      </p>
     )
   }
 
@@ -1101,108 +1119,153 @@ export function GroupChargeDialog({
         onClose()
       }}
     >
-        <DialogHeader className="border-b px-6 py-4">
-          <div className="flex items-center gap-2">
-            {view === "TOGETHER" ? (
+      <DialogHeader className="border-b px-6 py-4">
+        <div className="flex items-center gap-2">
+          {step !== "close" ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              aria-label={step === "review" ? "Volver al selector" : "Atrás"}
+              onClick={goBack}
+            >
+              <ArrowLeftIcon />
+            </Button>
+          ) : null}
+          <div className="min-w-0">
+            <DialogTitle>
+              {step === "review"
+                ? "Todo junto"
+                : step === "payment"
+                  ? "Pago · Todo junto"
+                  : "Cierre · Todo junto"}
+            </DialogTitle>
+            <DialogDescription className="truncate">
+              {step === "review"
+                ? `${group.label} · ${money(groupBalance)} pendientes`
+                : step === "payment"
+                  ? usingSplit
+                    ? `${activeSplit?.label ?? "Parte"} · ${money(payAmount)}`
+                    : `${group.label} · ${money(payAmount)}`
+                  : done
+                    ? "Grupo cobrado"
+                    : "Confirma el pago para cerrar el grupo."}
+            </DialogDescription>
+          </div>
+        </div>
+      </DialogHeader>
+
+      <div className="scroll-fade-y no-scrollbar min-h-0 flex-1 overflow-y-auto px-6 py-4">
+        <div className="flex flex-col gap-4">
+          <ChargeStepNav
+            steps={STEPS}
+            activeId={step}
+            onSelect={(id) => setStep(id as Step)}
+            canSelect={canEnterStep}
+            ariaLabel="Progreso del cobro del grupo"
+          />
+
+          {step === "review"
+            ? renderReview()
+            : step === "payment"
+              ? renderPayment()
+              : renderClose()}
+        </div>
+      </div>
+
+      <DialogFooter className="border-t px-6 py-4">
+        {step === "review" ? (
+          <>
+            <Button type="button" variant="outline" onClick={goBack}>
+              Atrás
+            </Button>
+            <Button
+              type="button"
+              disabled={splitsBusy}
+              onClick={() => {
+                if (allSplitsPaid || splitsFinished) {
+                  setStep("close")
+                  return
+                }
+
+                setStep("payment")
+              }}
+            >
+              {allSplitsPaid || splitsFinished ? "Ver cierre" : "Continuar"}
+            </Button>
+          </>
+        ) : step === "payment" ? (
+          <>
+            <Button type="button" variant="outline" onClick={goBack}>
+              Atrás
+            </Button>
+            {canConfirm && !isProviderMethod ? (
               <Button
                 type="button"
                 variant="ghost"
-                size="icon-sm"
-                aria-label="Volver al selector"
-                onClick={() => {
-                  if (remotePending || pendingManual) {
-                    toast.info(
-                      "Confirma o cancela el cobro antes de volver."
-                    )
-                    return
-                  }
-
-                  if (onBackToScope) {
-                    onBackToScope()
-                  } else {
-                    void backToSelector()
-                  }
-                }}
+                size="sm"
+                disabled={busy || payAmount <= 0}
+                onClick={() => void handleCharge(false)}
               >
-                <ArrowLeftRightIcon className="rotate-180" />
+                Solo registrar
               </Button>
             ) : null}
-            <div className="min-w-0">
-              <DialogTitle>
-                {view === "SELECTOR" ? "Cobrar" : "Todo junto"}
-              </DialogTitle>
-              <DialogDescription className="truncate">
-                {view === "SELECTOR"
-                  ? `${group.label} · ${money(groupBalance)} pendientes`
-                  : usingSplit
-                    ? `${activeSplit?.label ?? "Parte"} · ${money(payAmount)}`
-                    : `${group.label} · ${money(groupBalance)}`}
-              </DialogDescription>
-            </div>
-          </div>
-        </DialogHeader>
-
-        <div className="scroll-fade-y no-scrollbar min-h-0 flex-1 overflow-y-auto px-6 py-4">
-          {view === "SELECTOR" ? renderSelector() : renderTogether()}
-        </div>
-
-        <DialogFooter className="border-t px-6 py-4">
-          {view === "SELECTOR" ? (
-            <Button type="button" variant="outline" onClick={onClose}>
-              Cerrar
+            <Button
+              type="button"
+              disabled={busy || payAmount <= 0}
+              onClick={() => void handleCharge(canConfirm && !isProviderMethod)}
+            >
+              {busy ? <Loader2Icon className="animate-spin" /> : null}
+              {method === "MERCADO_PAGO_POINT"
+                ? "Enviar a terminal"
+                : method === "MERCADO_PAGO_LINK"
+                  ? "Generar link"
+                  : canConfirm
+                    ? "Cobrar"
+                    : "Registrar cobro"}
             </Button>
-          ) : done ? (
-            <Button type="button" onClick={onDone}>
-              Cerrar
+          </>
+        ) : done ? (
+          <Button type="button" onClick={onDone}>
+            Cerrar
+          </Button>
+        ) : pendingManual ? (
+          <>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={busy}
+              onClick={() => void handleCancelPending()}
+            >
+              Cancelar cobro
             </Button>
-          ) : pendingManual ? (
-            <p className="text-xs text-muted-foreground">
-              Confirma o cancela el cobro para continuar.
-            </p>
-          ) : remotePending ? (
-            <Button type="button" variant="outline" disabled>
-              Esperando cobro…
-            </Button>
-          ) : (
-            <>
-              <Button type="button" variant="outline" onClick={onClose}>
-                Cancelar
-              </Button>
-              {canConfirm &&
-              method !== "MERCADO_PAGO_POINT" &&
-              method !== "MERCADO_PAGO_LINK" ? (
-                <Button
-                  type="button"
-                  variant="outline"
-                  disabled={busy || payAmount <= 0}
-                  onClick={() => void handleCharge(false)}
-                >
-                  Solo registrar
-                </Button>
-              ) : null}
+            {canConfirm ? (
               <Button
                 type="button"
-                disabled={busy || payAmount <= 0}
-                onClick={() =>
-                  void handleCharge(
-                    canConfirm &&
-                      method !== "MERCADO_PAGO_POINT" &&
-                      method !== "MERCADO_PAGO_LINK"
-                  )
-                }
+                disabled={busy}
+                onClick={() => void handleConfirmBatch()}
               >
                 {busy ? <Loader2Icon className="animate-spin" /> : null}
-                {method === "MERCADO_PAGO_POINT"
-                  ? "Enviar a terminal"
-                  : method === "MERCADO_PAGO_LINK"
-                    ? "Generar link"
-                    : canConfirm
-                      ? "Cobrar"
-                      : "Registrar cobro"}
+                Confirmar cobro
               </Button>
-            </>
-          )}
-        </DialogFooter>
+            ) : null}
+          </>
+        ) : remotePending ? (
+          <Button
+            type="button"
+            variant="outline"
+            disabled={busy}
+            onClick={() => void handleCancelRemote()}
+          >
+            {busy ? <Loader2Icon className="animate-spin" /> : null}
+            Cancelar cobro
+          </Button>
+        ) : (
+          <Button type="button" onClick={() => setStep("payment")}>
+            Volver al pago
+          </Button>
+        )}
+      </DialogFooter>
     </DialogShell>
   )
 }
