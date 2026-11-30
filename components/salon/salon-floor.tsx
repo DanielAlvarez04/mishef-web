@@ -260,7 +260,9 @@ export function SalonFloor({
             ? false
             : mode === "separate"
               ? !currentTable
-              : currentTable || (occupied && mode !== "merge")
+              : mode === "merge"
+                ? currentTable
+                : occupied && !currentTable
 
         const fullStatus =
           mode === "edit" && !table.isActive

@@ -164,9 +164,9 @@ export function TablePicker({
       return
     }
 
-    if (isCurrent(table)) return
+    if (mode === "merge" && isCurrent(table)) return
 
-    if (isOccupied(table) && mode !== "merge") return
+    if (isOccupied(table) && mode !== "merge" && !isCurrent(table)) return
 
     toggle(table)
   }
@@ -317,8 +317,9 @@ export function TablePicker({
                             disabled={
                               mode === "separate"
                                 ? false
-                                : currentTable ||
-                                  (occupied && mode !== "merge")
+                                : mode === "merge"
+                                  ? currentTable
+                                  : occupied && !currentTable
                             }
                             onClick={() => chooseTable(table)}
                             title={title}
