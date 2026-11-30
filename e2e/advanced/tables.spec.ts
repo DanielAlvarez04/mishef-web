@@ -12,7 +12,9 @@ test.describe("mesas del salón", () => {
 
     const dialog = page.getByRole("dialog")
     await expect(dialog).toContainText("Elegir mesa")
-    await expect(dialog.getByText("Salón", { exact: true })).toBeVisible()
+    await expect(
+      dialog.getByRole("button", { name: /^Salón\b/ }).first()
+    ).toBeVisible()
 
     const free = dialog.getByRole("button", { name: /Libre/ }).first()
     await expect(free).toBeVisible()
@@ -24,7 +26,9 @@ test.describe("mesas del salón", () => {
     await expect(page.locator("#pos-table")).toContainText("Mesa")
 
     await openRoute(page, "/settings")
-    await page.getByRole("tab", { name: "Negocio", exact: true }).click()
-    await expect(page.getByText("Mesas", { exact: true }).first()).toBeVisible()
+    await page.getByRole("tab", { name: "Salón", exact: true }).click()
+    await expect(
+      page.getByText("Plano del salón", { exact: true }).first()
+    ).toBeVisible()
   })
 })

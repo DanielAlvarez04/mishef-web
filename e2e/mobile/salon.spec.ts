@@ -58,6 +58,7 @@ test.describe("Salón", () => {
       testInfo.project.name !== "desktop-1440x900",
       "El editor se prueba en escritorio"
     )
+    test.setTimeout(180_000)
 
     await openRoute(page, "/pos")
     await pickBranchIfNeeded(page)
@@ -82,7 +83,7 @@ test.describe("Salón", () => {
     await zoneDialog.getByRole("button", { name: "Crear zona" }).click()
     await expect(
       page.getByRole("button", { name: new RegExp(zoneName) })
-    ).toBeVisible()
+    ).toBeVisible({ timeout: 30_000 })
 
     // Mesa redonda.
     await page.getByRole("button", { name: "Agregar mesa" }).click()

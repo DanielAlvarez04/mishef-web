@@ -41,7 +41,7 @@ test.describe("shell móvil", () => {
     if (usesBottomNav(page)) {
       await expect(nav).toBeVisible()
       await expect(
-        nav.getByRole("link", { name: "Punto de venta", exact: true })
+        nav.getByRole("link", { name: "POS", exact: true })
       ).toBeVisible()
     } else {
       await expect(nav).toBeHidden()
@@ -61,10 +61,10 @@ test.describe("shell móvil", () => {
     await nav.getByRole("link", { name: "Menús", exact: true }).click()
     await expect(page).toHaveURL(/\/menus$/)
 
-    await nav.getByRole("link", { name: "Punto de venta", exact: true }).click()
+    await nav.getByRole("link", { name: "POS", exact: true }).click()
     await expect(page).toHaveURL(/\/pos$/)
     await expect(
-      nav.getByRole("link", { name: "Punto de venta", exact: true })
+      nav.getByRole("link", { name: "POS", exact: true })
     ).toHaveAttribute("aria-current", "page")
 
     await page
