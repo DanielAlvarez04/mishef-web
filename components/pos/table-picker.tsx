@@ -189,7 +189,7 @@ export function TablePicker({
               </DialogTitle>
               <DialogDescription>
                 {mode === "merge"
-                  ? "Junta mesas para ocuparlas juntas. Cada mesa conserva su propia cuenta. La mesa actual siempre forma parte del grupo."
+                  ? "Junta mesas para ocuparlas juntas. Cada mesa conserva su propia cuenta."
                   : mode === "separate"
                     ? "Quita las mesas que quieras liberar. El grupo se queda con las mesas seleccionadas."
                     : "Las mesas ocupadas no se pueden elegir para una cuenta nueva."}

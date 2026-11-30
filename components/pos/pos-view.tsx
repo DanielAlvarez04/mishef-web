@@ -4298,13 +4298,16 @@ export function PosView({
         const anchorTable =
           diningTables.find((table) => table.id === tableId) ??
           diningTables.find((table) => table.id === draftTableIds[0]) ??
-          primary
-        const tableIdsToJoin = [
-          ...new Set([...uniqueIds, anchorTable.id]),
-        ]
+          null
+        const anchorSelected = anchorTable
+          ? uniqueIds.includes(anchorTable.id)
+          : false
+        const nextPrimary = anchorSelected
+          ? anchorTable!
+          : selectedTables[0]
 
         void (async () => {
-          const result = await joinOrderGroup(tableIdsToJoin)
+          const result = await joinOrderGroup(uniqueIds)
 
           if (!result.ok) {
             toast.error(result.message ?? "No se pudieron juntar las mesas")
@@ -4321,9 +4324,9 @@ export function PosView({
             setGroupSummary(result.data)
           }
 
-          setDraftTableIds([anchorTable.id])
-          setTableId(anchorTable.id)
-          setTableNumber(anchorTable.number)
+          setDraftTableIds([nextPrimary.id])
+          setTableId(nextPrimary.id)
+          setTableNumber(nextPrimary.number)
           toast.success("Mesas juntadas")
         })()
         return
