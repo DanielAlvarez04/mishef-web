@@ -477,6 +477,7 @@ export interface OrderGroupSplitSummary {
 export interface OrderGroupOrderSummary {
   id: string
   tableNumber: string | null
+  ticketNumber: number | null
   status: OrderStatus
   partySize: number
   channel: OrderChannel

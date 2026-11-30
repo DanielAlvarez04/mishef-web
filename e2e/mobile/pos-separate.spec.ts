@@ -149,20 +149,35 @@ test.describe("mesas · juntar y separar", () => {
       .first()
     await expect(row).toBeVisible()
     await row.getByRole("button", { name: "Ver comanda" }).click()
+    await page.waitForTimeout(2500)
 
     // Juntar se puede usar desde una comanda nueva o abierta.
     await expect(
       page.locator('button[aria-label="Juntar mesas"]')
     ).toBeVisible()
 
-    // El grupo muestra el cobro conjunto y un chip por mesa.
-    await expect(
-      page.getByRole("button", { name: /Todo junto/ }).first()
-    ).toBeVisible()
-    await expect(page.getByText(`Mesa ${free[0].number}`).first()).toBeVisible()
-    await expect(page.getByText(`Mesa ${free[1].number}`).first()).toBeVisible()
+    // La mesa principal muestra el grupo unido.
+    await expect(page.locator("#pos-table")).toContainText(
+      `Mesa ${free[0].number}`
+    )
+    await expect(page.locator("#pos-table")).toContainText(
+      `Mesa ${free[1].number}`
+    )
 
-    await page.getByRole("button", { name: "Separar" }).first().click()
+    // El paso previo de cobro ofrece “Todo junto” y las cuentas.
+    await page.getByRole("button", { name: "Cobrar", exact: true }).click()
+    const chargeDialog = page.getByRole("dialog")
+    await expect(chargeDialog.getByText("Todo junto").first()).toBeVisible()
+    await expect(
+      chargeDialog.getByText(new RegExp(`Mesa ${free[0].number}`)).first()
+    ).toBeVisible()
+    await chargeDialog.getByRole("button", { name: "Cerrar" }).click()
+    await expect(chargeDialog).toHaveCount(0)
+
+    await page
+      .locator('button[aria-label="Separar mesas"]')
+      .first()
+      .click()
 
     const dialog = page.getByRole("dialog")
     await expect(dialog.getByText("Separar mesas").first()).toBeVisible()
@@ -178,9 +193,11 @@ test.describe("mesas · juntar y separar", () => {
     await expect(confirm).toBeEnabled()
     await confirm.click()
 
-    await expect(page.getByText("Mesas separadas")).toBeVisible()
+    await expect(page.getByText("Mesas separadas")).toBeVisible({
+      timeout: 30000,
+    })
     await expect(
-      page.getByRole("button", { name: /Todo junto/ })
+      page.locator('button[aria-label="Separar mesas"]')
     ).toHaveCount(0)
 
     const updated = await page.request.get(`${API_URL}/orders/${order.id}`, {

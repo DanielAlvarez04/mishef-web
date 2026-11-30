@@ -62,9 +62,57 @@ export async function getOrderGroupChargeSummary(
   )
 }
 
+export interface OrderGroupSplitSummary {
+  id: string
+  label: string | null
+  mode: "BY_GUEST" | "EQUAL"
+  status: string
+  orderId: string | null
+  guestId: string | null
+  guestName: string | null
+  tableNumber: string | null
+  expectedAmount: number
+  paidAmount: number
+  pendingAmount: number
+  remainingAmount: number
+  sortOrder: number
+}
+
+export async function getOrderGroupSplits(
+  groupId: string
+): Promise<ActionResult<OrderGroupSplitSummary[]>> {
+  return readApi<OrderGroupSplitSummary[]>(
+    `/order-groups/${groupId}/splits`
+  )
+}
+
+export async function createOrderGroupSplits(
+  groupId: string,
+  input: { mode: "BY_GUEST" | "EQUAL"; parts?: number }
+): Promise<ActionResult<OrderGroupSplitSummary[]>> {
+  return mutateApi<OrderGroupSplitSummary[]>(
+    `/order-groups/${groupId}/splits`,
+    "POST",
+    { ...input, replace: true },
+    GROUP_PATHS
+  )
+}
+
+export async function cancelOrderGroupSplits(
+  groupId: string
+): Promise<ActionResult<{ ok: boolean }>> {
+  return mutateApi<{ ok: boolean }>(
+    `/order-groups/${groupId}/splits`,
+    "DELETE",
+    undefined,
+    GROUP_PATHS
+  )
+}
+
 export interface GroupPaymentInput {
   method: PaymentMethod
   amount?: number
+  groupSplitId?: string
   tipAmount?: number
   tipPercent?: number | null
   tipSource?: TipSource
@@ -80,6 +128,7 @@ export interface GroupPaymentInput {
 export interface PaymentBatchSummary {
   id: string
   groupId: string
+  groupSplitId: string | null
   method: PaymentMethod
   amount: string
   tipAmount: string
@@ -162,6 +211,7 @@ export async function refundPaymentBatch(
 
 export interface GroupPointChargeInput {
   amount: number
+  groupSplitId?: string
   terminalId?: string
   idempotencyKey?: string
 }
@@ -202,6 +252,7 @@ export async function cancelGroupPointCharge(
 
 export interface GroupLinkInput {
   amount: number
+  groupSplitId?: string
   tipAmount?: number
   tipPercent?: number | null
   tipSource?: TipSource

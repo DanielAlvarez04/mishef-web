@@ -198,7 +198,6 @@ import {
 } from "@/components/ui/card"
 import { PosCatalog } from "@/components/pos/pos-catalog"
 import { PosRenderProfiler } from "@/components/pos/pos-render-profiler"
-import { PosGroupBar } from "@/components/pos/group-bar"
 import { GroupChargeDialog } from "@/components/pos/group-charge-dialog"
 import {
   getOrderGroup,
@@ -961,6 +960,9 @@ export function PosView({
   const [groupSummary, setGroupSummary] =
     React.useState<OrderGroupSummary | null>(null)
   const [groupChargeOpen, setGroupChargeOpen] = React.useState(false)
+  const [groupChargeSummary, setGroupChargeSummary] =
+    React.useState<OrderGroupSummary | null>(null)
+  const returnToGroupRef = React.useRef<string | null>(null)
   const [tablePickerOpen, setTablePickerOpen] = React.useState(false)
   const [tablePickerMode, setTablePickerMode] =
     React.useState<TablePickerMode>("select")
@@ -1273,6 +1275,7 @@ export function PosView({
         return {
           id: order.id,
           tableNumber: order.tableNumber,
+          ticketNumber: order.ticketNumber ?? null,
           status: order.status,
           partySize: order.partySize,
           channel: order.channel ?? "DINE_IN",
@@ -3598,35 +3601,6 @@ export function PosView({
 
                 {isDineIn ? (
                   <div className="flex flex-col gap-3">
-                    <PosGroupBar
-                      group={effectiveGroupSummary}
-                      activeOrderId={activeOrder?.id ?? ""}
-                      onSelectOrder={(id) => {
-                        selectOrder(id)
-                        setComandaOpen(true)
-                      }}
-                      onOpenTable={(tableId, number) => {
-                        if (cart.length > 0) {
-                          toast.info(
-                            "Envía o guarda la comanda actual antes de abrir otra mesa."
-                          )
-                          return
-                        }
-
-                        selectOrder("")
-                        setDraftGroupId(activeGroupId)
-                        setDraftGroupTableIds(currentGroupTableIds)
-                        setDraftTableIds([tableId])
-                        setTableId(tableId)
-                        setTableNumber(number)
-                        setComandaOpen(true)
-                      }}
-                      onChargeTogether={() => setGroupChargeOpen(true)}
-                      onSeparate={() => {
-                        setTablePickerMode("separate")
-                        setTablePickerOpen(true)
-                      }}
-                    />
                     <div className="grid grid-cols-2 items-end gap-2">
                       <div className="flex flex-col gap-2">
                         <Label htmlFor="pos-table">Mesa</Label>
@@ -3654,11 +3628,16 @@ export function PosView({
                           >
                             <span className="truncate">
                               {activeOrder
-                                ? activeOrder.tables?.length
-                                  ? activeOrder.tables
+                                ? activeOrder.group &&
+                                  activeOrder.group.tables.length > 1
+                                  ? activeOrder.group.tables
                                       .map((row) => `Mesa ${row.table.number}`)
                                       .join(" + ")
-                                  : `Mesa ${activeOrder.tableNumber ?? "—"}`
+                                  : activeOrder.tables?.length
+                                    ? activeOrder.tables
+                                        .map((row) => `Mesa ${row.table.number}`)
+                                        .join(" + ")
+                                    : `Mesa ${activeOrder.tableNumber ?? "—"}`
                                 : draftTableIds.length > 0
                                   ? draftTableIds
                                       .map(
@@ -4511,6 +4490,30 @@ export function PosView({
     setCharging(true)
   }
 
+  const openChargeForActiveOrder = () => {
+    if (!activeOrder) return
+
+    if (activeOrder.groupId && currentGroupTableIds.length > 1) {
+      const groupId = activeOrder.groupId
+
+      if (effectiveGroupSummary) {
+        setGroupChargeSummary(effectiveGroupSummary)
+        setGroupChargeOpen(true)
+      }
+
+      void getOrderGroup(groupId).then((result) => {
+        if (result.ok && result.data) {
+          setGroupChargeSummary(result.data)
+          setGroupChargeOpen(true)
+        }
+      })
+      return
+    }
+
+    setChargeOrder(activeOrder)
+    setCharging(true)
+  }
+
   const handlePayAndSend = () => {
     if (cart.length === 0) {
       if (pendingPaymentRound) {
@@ -4773,8 +4776,7 @@ export function PosView({
                         }
 
                         if (offline.isOnline) {
-                          setChargeOrder(activeOrder)
-                          setCharging(true)
+                          openChargeForActiveOrder()
                         } else {
                           setOfflineCharging(true)
                         }
@@ -4782,7 +4784,9 @@ export function PosView({
                     >
                       {offline.isOnline ? <CreditCardIcon /> : <BanknoteIcon />}
                       {offline.isOnline
-                        ? "Cobrar cuenta"
+                        ? hasActiveGroup
+                          ? "Cobrar"
+                          : "Cobrar cuenta"
                         : "Cobrar sin conexión"}
                     </Button>
                     {splitAccounts.length > 0 &&
@@ -5437,35 +5441,6 @@ export function PosView({
 
               {isDineIn ? (
                 <div className="flex flex-col gap-2">
-                  <PosGroupBar
-                    group={effectiveGroupSummary}
-                    activeOrderId={activeOrder?.id ?? ""}
-                    onSelectOrder={(id) => {
-                      selectOrder(id)
-                      setComandaOpen(true)
-                    }}
-                    onOpenTable={(tableId, number) => {
-                      if (cart.length > 0) {
-                        toast.info(
-                          "Envía o guarda la comanda actual antes de abrir otra mesa."
-                        )
-                        return
-                      }
-
-                      selectOrder("")
-                      setDraftGroupId(activeGroupId)
-                      setDraftGroupTableIds(currentGroupTableIds)
-                      setDraftTableIds([tableId])
-                      setTableId(tableId)
-                      setTableNumber(number)
-                      setComandaOpen(true)
-                    }}
-                    onChargeTogether={() => setGroupChargeOpen(true)}
-                    onSeparate={() => {
-                      setTablePickerMode("separate")
-                      setTablePickerOpen(true)
-                    }}
-                  />
                   <div className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-2">
                     <div className="flex flex-col gap-1">
                       <Label
@@ -5498,11 +5473,16 @@ export function PosView({
                         >
                           <span className="truncate">
                             {activeOrder
-                              ? activeOrder.tables?.length
-                                ? activeOrder.tables
+                              ? activeOrder.group &&
+                                activeOrder.group.tables.length > 1
+                                ? activeOrder.group.tables
                                     .map((row) => `M${row.table.number}`)
                                     .join("+")
-                                : `M${activeOrder.tableNumber ?? "—"}`
+                                : activeOrder.tables?.length
+                                  ? activeOrder.tables
+                                      .map((row) => `M${row.table.number}`)
+                                      .join("+")
+                                  : `M${activeOrder.tableNumber ?? "—"}`
                               : draftTableIds.length > 0
                                 ? draftTableIds
                                     .map(
@@ -6103,23 +6083,43 @@ export function PosView({
         </AlertDialogContent>
       </AlertDialog>
 
-      {groupChargeOpen && effectiveGroupSummary ? (
+      {groupChargeOpen && groupChargeSummary ? (
         <GroupChargeDialog
-          group={effectiveGroupSummary}
+          group={groupChargeSummary}
           mercadoPago={mercadoPago}
           canConfirm={canConfirm}
           open
-          onClose={() => setGroupChargeOpen(false)}
+          onChargeAccount={(orderId) => {
+            const order = selectOrders.find((entry) => entry.id === orderId)
+
+            if (!order) {
+              toast.error("La cuenta ya no está disponible")
+              return
+            }
+
+            returnToGroupRef.current = groupChargeSummary.id
+            setGroupChargeOpen(false)
+            setChargeOrder(order)
+            setCharging(true)
+          }}
+          onClose={() => {
+            returnToGroupRef.current = null
+            setGroupChargeOpen(false)
+            setGroupChargeSummary(null)
+          }}
           onRefresh={() => {
             void refreshOrders()
-            if (activeGroupId) {
-              void getOrderGroup(activeGroupId).then((result) => {
-                if (result.ok && result.data) setGroupSummary(result.data)
-              })
-            }
+            const groupId = groupChargeSummary.id
+            void getOrderGroup(groupId).then((result) => {
+              if (result.ok && result.data) {
+                setGroupChargeSummary(result.data)
+              }
+            })
           }}
           onDone={() => {
+            returnToGroupRef.current = null
             setGroupChargeOpen(false)
+            setGroupChargeSummary(null)
             void refreshOrders()
             void refreshServiceData()
           }}
@@ -6140,6 +6140,8 @@ export function PosView({
           onClose={() => {
             const fromQueue = queueChargeRef.current
             queueChargeRef.current = false
+            returnToGroupRef.current = null
+            setGroupChargeSummary(null)
 
             setCharging(false)
             setChargeOrder(null)
@@ -6152,6 +6154,8 @@ export function PosView({
           onDone={() => {
             const fromQueue = queueChargeRef.current
             queueChargeRef.current = false
+            const groupId = returnToGroupRef.current
+            returnToGroupRef.current = null
 
             setCharging(false)
             setChargeOrder(null)
@@ -6181,6 +6185,25 @@ export function PosView({
 
             void refreshOrders()
             void refreshServiceData()
+
+            if (groupId) {
+              void getOrderGroup(groupId).then((result) => {
+                if (
+                  result.ok &&
+                  result.data &&
+                  result.data.status === "OPEN" &&
+                  result.data.orders.some(
+                    (order) =>
+                      order.status === "OPEN" && Number(order.balance) > 0
+                  )
+                ) {
+                  setGroupChargeSummary(result.data)
+                  setGroupChargeOpen(true)
+                } else {
+                  setGroupChargeSummary(null)
+                }
+              })
+            }
           }}
         />
       ) : null}
