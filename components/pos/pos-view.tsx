@@ -965,6 +965,7 @@ export function PosView({
   const [tablePickerOpen, setTablePickerOpen] = React.useState(false)
   const [tablePickerMode, setTablePickerMode] =
     React.useState<TablePickerMode>("select")
+  const [separateGroupOpen, setSeparateGroupOpen] = React.useState(false)
   const [cancelSplitsOpen, setCancelSplitsOpen] = React.useState(false)
   const [customerName, setCustomerName] = React.useState("")
   const [customerSex, setCustomerSex] = React.useState<GuestSex | null>(null)
@@ -1242,6 +1243,9 @@ export function PosView({
     activeGroupTableIds.length > 0
       ? activeGroupTableIds
       : (activeOrder?.tables?.map((row) => row.table.id) ?? draftTableIds)
+  const separateGroupTableNumbers = currentGroupTableIds
+    .map((id) => diningTables.find((table) => table.id === id)?.number)
+    .filter((number): number is string => Boolean(number))
   const hasActiveGroup =
     Boolean(activeGroupId) && currentGroupTableIds.length > 1
   const fallbackGroupSummary =
@@ -3675,8 +3679,7 @@ export function PosView({
                               title="Separar mesas"
                               onClick={() => {
                                 posCapture.noteComandaInteraction()
-                                setTablePickerMode("separate")
-                                setTablePickerOpen(true)
+                                setSeparateGroupOpen(true)
                               }}
                             >
                               <UnlinkIcon />
@@ -4322,45 +4325,6 @@ export function PosView({
         return
       }
 
-      if (tablePickerMode === "separate") {
-        if (!draftGroupId) return
-
-        const remaining = new Set(uniqueIds)
-        const removed = currentGroupTableIds.filter((id) => !remaining.has(id))
-
-        void (async () => {
-          for (const tableId of removed) {
-            const result = await removeOrderGroupTable(draftGroupId, tableId)
-
-            if (!result.ok) {
-              toast.error(result.message ?? "No se pudo separar la mesa")
-              return
-            }
-
-            if (result.data && "closed" in result.data) break
-          }
-
-          const nextPrimary = selectedTables[0]
-
-          setDraftTableIds([nextPrimary.id])
-          setTableId(nextPrimary.id)
-          setTableNumber(nextPrimary.number)
-
-          if (remaining.size < 2) {
-            setDraftGroupId(null)
-            setDraftGroupTableIds([])
-            setGroupSummary(null)
-          } else {
-            setDraftGroupTableIds([...remaining])
-            const summary = await getOrderGroup(draftGroupId)
-            if (summary.ok && summary.data) setGroupSummary(summary.data)
-          }
-
-          toast.success("Mesas separadas")
-        })()
-        return
-      }
-
       if (draftGroupId) {
         toast.error(
           "Separa las mesas antes de cambiar la mesa principal del pedido."
@@ -4445,37 +4409,49 @@ export function PosView({
       })()
       return
     }
+  }
 
-    if (tablePickerMode === "separate") {
-      const groupId = activeOrder.groupId
+  /** Disuelve el grupo completo: cada mesa conserva su cuenta. */
+  const handleSeparateGroup = () => {
+    const groupId = activeOrder?.groupId ?? draftGroupId
+    const tableIds = [...currentGroupTableIds]
 
-      if (!groupId) {
-        toast.error("La cuenta no está unida a otras mesas")
-        return
-      }
+    setSeparateGroupOpen(false)
 
-      const remaining = new Set(uniqueIds)
-      const removed = currentGroupTableIds.filter(
-        (id) => !remaining.has(id)
-      )
+    if (!groupId || tableIds.length < 2) {
+      toast.error("No hay mesas juntas para separar")
+      return
+    }
 
-      void (async () => {
-        for (const tableId of removed) {
-          const result = await removeOrderGroupTable(groupId, tableId)
+    void (async () => {
+      for (const tableId of tableIds) {
+        const result = await removeOrderGroupTable(groupId, tableId)
 
-          if (!result.ok) {
-            toast.error(result.message ?? "No se pudo separar la mesa")
-            return
-          }
-
-          if (result.data && "closed" in result.data) break
+        if (!result.ok) {
+          toast.error(result.message ?? "No se pudieron separar las mesas")
+          return
         }
 
-        toast.success("Mesas separadas")
-        void refreshOrders()
-      })()
-    }
+        if (result.data && "closed" in result.data) break
+      }
+
+      for (const order of selectOrders) {
+        if (order.groupId === groupId) {
+          patchOrderLocal(order.id, { groupId: null, group: null })
+        }
+      }
+
+      if (!activeOrder) {
+        setDraftGroupId(null)
+        setDraftGroupTableIds([])
+      }
+
+      setGroupSummary(null)
+      toast.success("Mesas separadas")
+      void refreshOrders()
+    })()
   }
+
   const handleCancelSplits = () => {
     if (!activeOrder) return
 
@@ -5534,8 +5510,7 @@ export function PosView({
                             title="Separar mesas"
                             onClick={() => {
                               posCapture.noteComandaInteraction()
-                              setTablePickerMode("separate")
-                              setTablePickerOpen(true)
+                              setSeparateGroupOpen(true)
                             }}
                           >
                             <UnlinkIcon />
@@ -6089,6 +6064,31 @@ export function PosView({
             <AlertDialogCancel>Volver</AlertDialogCancel>
             <AlertDialogAction onClick={handleCancelSplits}>
               Cancelar división
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog open={separateGroupOpen} onOpenChange={setSeparateGroupOpen}>
+        <AlertDialogContent size="sm">
+          <AlertDialogHeader>
+            <AlertDialogMedia className="bg-amber-500/10 text-amber-600">
+              <UnlinkIcon />
+            </AlertDialogMedia>
+            <AlertDialogTitle>¿Separar todas las mesas?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {separateGroupTableNumbers.length > 0
+                ? `Se separarán las mesas ${separateGroupTableNumbers.join(
+                    ", "
+                  )}.`
+                : "Se separarán todas las mesas del grupo."}{" "}
+              El grupo se cerrará y cada cuenta conservará sus cargos.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction onClick={handleSeparateGroup}>
+              Separar todas
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

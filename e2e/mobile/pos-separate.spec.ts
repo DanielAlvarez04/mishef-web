@@ -169,19 +169,13 @@ test.describe("mesas · juntar y separar", () => {
       .first()
       .click()
 
-    const dialog = page.getByRole("dialog")
-    await expect(dialog.getByText("Separar mesas").first()).toBeVisible()
-
-    const canvas = dialog.getByRole("group", { name: "Plano del salón" })
-    const secondNode = canvas.getByRole("button", {
-      name: new RegExp(`^Mesa ${free[1].number}`),
-    })
-    await expect(secondNode).toBeVisible()
-    await secondNode.click()
-
-    const confirm = dialog.getByRole("button", { name: "Separar mesas" })
-    await expect(confirm).toBeEnabled()
-    await confirm.click()
+    const confirm = page.getByRole("alertdialog")
+    await expect(
+      confirm.getByText("¿Separar todas las mesas?").first()
+    ).toBeVisible()
+    await confirm
+      .getByRole("button", { name: "Separar todas" })
+      .click()
 
     await expect(page.getByText("Mesas separadas")).toBeVisible({
       timeout: 30000,
