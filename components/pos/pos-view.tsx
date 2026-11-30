@@ -30,6 +30,7 @@ import {
   SparklesIcon,
   Trash2Icon,
   Undo2Icon,
+  UnlinkIcon,
   WalletIcon,
   XIcon,
 } from "lucide-react"
@@ -950,6 +951,7 @@ export function PosView({
   const [mergeAccountOrderId, setMergeAccountOrderId] = React.useState<
     string | null
   >(null)
+  const [cancelSplitsOpen, setCancelSplitsOpen] = React.useState(false)
   const [customerName, setCustomerName] = React.useState("")
   const [customerSex, setCustomerSex] = React.useState<GuestSex | null>(null)
   const [customerAgeRange, setCustomerAgeRange] =
@@ -3440,20 +3442,38 @@ export function PosView({
                                   : `Mesa ${tableNumber}`}
                             </span>
                           </Button>
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="icon"
-                            aria-label="Juntar mesas"
-                            title="Juntar mesas"
-                            onClick={() => {
-                              posCapture.noteComandaInteraction()
-                              setTablePickerMode("merge")
-                              setTablePickerOpen(true)
-                            }}
-                          >
-                            <MergeIcon />
-                          </Button>
+                          {activeOrder ? (
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="icon"
+                              aria-label="Juntar mesas"
+                              title="Juntar mesas"
+                              onClick={() => {
+                                posCapture.noteComandaInteraction()
+                                setTablePickerMode("merge")
+                                setTablePickerOpen(true)
+                              }}
+                            >
+                              <MergeIcon />
+                            </Button>
+                          ) : null}
+                          {activeOrder && activeTableIds.length > 1 ? (
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="icon"
+                              aria-label="Separar mesas"
+                              title="Separar mesas"
+                              onClick={() => {
+                                posCapture.noteComandaInteraction()
+                                setTablePickerMode("separate")
+                                setTablePickerOpen(true)
+                              }}
+                            >
+                              <UnlinkIcon />
+                            </Button>
+                          ) : null}
                         </ButtonGroup>
                       </div>
 
@@ -4090,7 +4110,11 @@ export function PosView({
         setTableNumber(result.data.tableNumber ?? "1")
 
         toast.success(
-          tablePickerMode === "change" ? "Mesa cambiada" : "Mesas juntadas"
+          tablePickerMode === "change"
+            ? "Mesa cambiada"
+            : tablePickerMode === "separate"
+              ? "Mesas separadas"
+              : "Mesas juntadas"
         )
       } catch {
         patchOrderLocal(orderBeingChanged.id, {
@@ -4123,6 +4147,25 @@ export function PosView({
     toast.success("Cuentas juntadas · puedes cobrar todo o por cuenta")
     setMergeAccountOrderId(null)
     void refreshOrders()
+  }
+
+  const handleCancelSplits = () => {
+    if (!activeOrder) return
+
+    setCancelSplitsOpen(false)
+
+    void (async () => {
+      const result = await cancelOrderSplits(activeOrder.id)
+
+      if (!result.ok) {
+        toast.error(result.message ?? "No se pudo cancelar la división")
+        return
+      }
+
+      toast.success("División cancelada")
+      patchOrderLocal(activeOrder.id, { splits: [] })
+      void refreshOrders()
+    })()
   }
 
   const openPendingPayment = () => {
@@ -4440,6 +4483,19 @@ export function PosView({
                         onClick={() => void handleChargeAllMerged()}
                       >
                         Cobrar todo
+                      </Button>
+                    ) : null}
+                    {splitAccounts.length > 0 &&
+                    offline.isOnline &&
+                    !hasSplitPayments ? (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="text-xs"
+                        onClick={() => setCancelSplitsOpen(true)}
+                      >
+                        <UnlinkIcon />
+                        Cancelar división
                       </Button>
                     ) : null}
                     {canPrintAccount ? (
@@ -5124,21 +5180,40 @@ export function PosView({
                                 : `Mesa ${tableNumber}`}
                           </span>
                         </Button>
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="icon-sm"
-                          className="h-8"
-                          aria-label="Juntar mesas"
-                          title="Juntar mesas"
-                          onClick={() => {
-                            posCapture.noteComandaInteraction()
-                            setTablePickerMode("merge")
-                            setTablePickerOpen(true)
-                          }}
-                        >
-                          <MergeIcon />
-                        </Button>
+                        {activeOrder ? (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="icon-sm"
+                            className="h-8"
+                            aria-label="Juntar mesas"
+                            title="Juntar mesas"
+                            onClick={() => {
+                              posCapture.noteComandaInteraction()
+                              setTablePickerMode("merge")
+                              setTablePickerOpen(true)
+                            }}
+                          >
+                            <MergeIcon />
+                          </Button>
+                        ) : null}
+                        {activeOrder && activeTableIds.length > 1 ? (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="icon-sm"
+                            className="h-8"
+                            aria-label="Separar mesas"
+                            title="Separar mesas"
+                            onClick={() => {
+                              posCapture.noteComandaInteraction()
+                              setTablePickerMode("separate")
+                              setTablePickerOpen(true)
+                            }}
+                          >
+                            <UnlinkIcon />
+                          </Button>
+                        ) : null}
                       </ButtonGroup>
                     </div>
 
@@ -5689,6 +5764,30 @@ export function PosView({
               onClick={() => void confirmMergeAccount()}
             >
               Juntar cuentas
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog
+        open={cancelSplitsOpen}
+        onOpenChange={setCancelSplitsOpen}
+      >
+        <AlertDialogContent size="sm">
+          <AlertDialogHeader>
+            <AlertDialogMedia className="bg-amber-500/10 text-amber-600">
+              <UnlinkIcon />
+            </AlertDialogMedia>
+            <AlertDialogTitle>¿Cancelar la división?</AlertDialogTitle>
+            <AlertDialogDescription>
+              La cuenta volverá a cobrarse completa. Las partes sin pagos se
+              eliminarán.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Volver</AlertDialogCancel>
+            <AlertDialogAction onClick={handleCancelSplits}>
+              Cancelar división
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -6929,8 +7028,10 @@ function AddItemDialog({
       <Dialog open onOpenChange={(open) => !open && onClose()}>
         <DialogContent
           mobile="full"
-          className="max-h-[92dvh] grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden sm:max-w-lg"
+          className="flex max-h-[92dvh] flex-col gap-0 overflow-hidden p-0! sm:max-w-lg"
         >
+        <div className="scroll-fade-y no-scrollbar min-h-0 flex-1 overflow-y-auto p-6">
+        <div className="flex flex-col gap-6">
         <DialogHeader>
           <DialogTitle>{product.name}</DialogTitle>
           {product.description ? (
@@ -6940,7 +7041,7 @@ function AddItemDialog({
           ) : null}
         </DialogHeader>
 
-        <div className="@container flex min-h-0 flex-col gap-4 overflow-y-auto pr-1">
+        <div className="@container flex flex-col gap-4">
           {splitByGuest ? (
             <fieldset className="min-w-0 rounded-lg border border-dashed px-2 pt-1 pb-2">
               <legend className="px-1 text-[10px] font-medium text-muted-foreground">
@@ -7506,8 +7607,10 @@ function AddItemDialog({
             </span>
           </div>
         </div>
+        </div>
+        </div>
 
-        <DialogFooter>
+        <DialogFooter className="mx-0 mb-0 shrink-0 rounded-none">
           <Button type="button" variant="outline" onClick={onClose}>
             Cancelar
           </Button>

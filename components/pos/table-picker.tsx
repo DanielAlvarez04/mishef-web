@@ -1,7 +1,7 @@
 "use client"
 
 import * as React from "react"
-import { ArmchairIcon, Link2Icon, UsersIcon } from "lucide-react"
+import { Link2Icon } from "lucide-react"
 
 import { SalonFloor } from "@/components/salon/salon-floor"
 import { Badge } from "@/components/ui/badge"
@@ -14,7 +14,12 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
-import { groupTablesByZone, NO_ZONE_KEY } from "@/lib/salon"
+import {
+  groupTablesByZone,
+  NO_ZONE_KEY,
+  SALON_STATUS_LABELS,
+  tableStatus,
+} from "@/lib/salon"
 import {
   tableLabel,
   type DiningTable,
@@ -23,7 +28,7 @@ import {
 } from "@/lib/tables"
 import { cn } from "cn"
 
-export type TablePickerMode = "select" | "change" | "merge"
+export type TablePickerMode = "select" | "change" | "merge" | "separate"
 
 /**
  * Selector visual de mesas.
@@ -31,6 +36,7 @@ export type TablePickerMode = "select" | "change" | "merge"
  * - `select`: abre una cuenta en una mesa libre.
  * - `change`: mueve la cuenta actual a otra mesa libre.
  * - `merge`: agrega mesas libres a la cuenta actual o une otra cuenta abierta.
+ * - `separate`: quita mesas de la cuenta actual; las liberadas quedan libres.
  *
  * La vista (salón o tarjetas) viene de la configuración de la sucursal. En
  * teléfono siempre se usan tarjetas.
@@ -61,18 +67,24 @@ export function TablePicker({
   onMergeOrder?: (orderId: string) => void
 }) {
   const [selected, setSelected] = React.useState<string[]>(() =>
-    mode === "merge" ? [...(currentTableIds ?? [])] : []
+    mode === "merge" || mode === "separate"
+      ? [...(currentTableIds ?? [])]
+      : []
   )
   const current = React.useMemo(
     () => new Set(currentTableIds ?? []),
     [currentTableIds]
   )
   const hasNewSelection = selected.some((id) => !current.has(id))
+  const hasRemovedSelection = selected.length < current.size
 
-  const activeTables = React.useMemo(
-    () => tables.filter((table) => table.isActive),
-    [tables]
-  )
+  const activeTables = React.useMemo(() => {
+    const active = tables.filter((table) => table.isActive)
+
+    return mode === "separate"
+      ? active.filter((table) => current.has(table.id))
+      : active
+  }, [tables, mode, current])
 
   /** Completa zonas que falten a partir de la relación de cada mesa. */
   const allZones = React.useMemo(() => {
@@ -84,6 +96,8 @@ export function TablePicker({
           id: table.zone.id,
           name: table.zone.name,
           sortOrder: Number.MAX_SAFE_INTEGER,
+          canvasWidth: table.zone.canvasWidth,
+          canvasHeight: table.zone.canvasHeight,
           isActive: true,
         })
       }
@@ -97,16 +111,26 @@ export function TablePicker({
     [allZones, activeTables]
   )
 
-  const [activeZoneKey, setActiveZoneKey] = React.useState<string>(
-    () => groups[0]?.key ?? NO_ZONE_KEY
-  )
+  const [activeZoneKey, setActiveZoneKey] = React.useState<string>(() => {
+    if (mode === "separate") {
+      return (
+        groups.find((group) => group.tables.length > 0)?.key ??
+        groups[0]?.key ??
+        NO_ZONE_KEY
+      )
+    }
+
+    return groups[0]?.key ?? NO_ZONE_KEY
+  })
 
   const activeGroup =
     groups.find((group) => group.key === activeZoneKey) ?? groups[0] ?? null
   const effectiveView: TablePickerView = isPhone ? "CARDS" : view
 
   function isOccupied(table: DiningTable) {
-    return table.activeOrders.some((order) => order.id !== currentOrderId)
+    const status = tableStatus(table)
+
+    return status === "OCCUPIED" || status === "PREPARING"
   }
 
   function isCurrent(table: DiningTable) {
@@ -137,6 +161,17 @@ export function TablePicker({
   }
 
   function chooseTable(table: DiningTable) {
+    if (mode === "separate") {
+      if (!isCurrent(table)) return
+
+      setSelected((previous) =>
+        previous.includes(table.id)
+          ? previous.filter((id) => id !== table.id)
+          : [...previous, table.id]
+      )
+      return
+    }
+
     if (isCurrent(table)) return
 
     if (isOccupied(table)) {
@@ -166,18 +201,24 @@ export function TablePicker({
                   ? "Elegir mesa"
                   : mode === "change"
                     ? "Cambiar de mesa"
-                    : "Juntar mesas"}
+                    : mode === "separate"
+                      ? "Separar mesas"
+                      : "Juntar mesas"}
               </DialogTitle>
               <DialogDescription>
                 {mode === "merge"
                   ? "Agrega mesas libres a esta cuenta o une otra cuenta abierta."
-                  : "Las mesas ocupadas no se pueden elegir para una cuenta nueva."}
+                  : mode === "separate"
+                    ? "Quita las mesas que quieras liberar. La cuenta se queda con las mesas seleccionadas."
+                    : "Las mesas ocupadas no se pueden elegir para una cuenta nueva."}
               </DialogDescription>
             </DialogHeader>
 
             {activeTables.length === 0 ? (
               <p className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
-                No hay mesas configuradas. Créalas en Configuración → Salón.
+                {mode === "separate"
+                  ? "Esta cuenta no tiene mesas para separar."
+                  : "No hay mesas configuradas. Créalas en Configuración → Salón."}
               </p>
             ) : effectiveView === "SALON" ? (
               <div className="flex flex-col gap-4">
@@ -210,16 +251,29 @@ export function TablePicker({
                 <SalonFloor
                   tables={activeGroup?.tables ?? []}
                   mode={mode}
+                  canvas={
+                    activeGroup
+                      ? {
+                          width: activeGroup.canvasWidth,
+                          height: activeGroup.canvasHeight,
+                        }
+                      : undefined
+                  }
                   currentOrderId={currentOrderId}
                   currentTableIds={currentTableIds}
                   selectedIds={selected}
+                  showDetails={false}
                   onTableClick={chooseTable}
                 />
 
                 <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
                   <span className="flex items-center gap-1.5">
-                    <span className="size-2 rounded-full bg-emerald-500" />
+                    <span className="size-2 rounded-full bg-muted-foreground/50" />
                     Libre
+                  </span>
+                  <span className="flex items-center gap-1.5">
+                    <span className="size-2 rounded-full bg-violet-500" />
+                    Reservada
                   </span>
                   <span className="flex items-center gap-1.5">
                     <span className="size-2 rounded-full bg-amber-500" />
@@ -227,11 +281,7 @@ export function TablePicker({
                   </span>
                   <span className="flex items-center gap-1.5">
                     <span className="size-2 rounded-full bg-sky-500" />
-                    Actual
-                  </span>
-                  <span className="flex items-center gap-1.5">
-                    <span className="size-2 rounded-full bg-primary" />
-                    Elegida
+                    En preparación
                   </span>
                 </div>
               </div>
@@ -246,61 +296,65 @@ export function TablePicker({
                     </h3>
                     <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
                       {group.tables.map((table) => {
-                        const occupied = isOccupied(table)
+                        const status = tableStatus(table)
+                        const occupied =
+                          status === "OCCUPIED" || status === "PREPARING"
                         const selectedTable = selected.includes(table.id)
                         const currentTable = isCurrent(table)
                         const mergeTarget = otherOrder(table)
+                        const title = [
+                          tableLabel(table),
+                          `${table.seats} asiento${table.seats === 1 ? "" : "s"}`,
+                          SALON_STATUS_LABELS[status],
+                          currentTable ? "Actual" : null,
+                          table.reservation && !occupied
+                            ? table.reservation.customerName
+                            : null,
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")
 
                         return (
                           <button
                             key={table.id}
                             type="button"
                             disabled={
-                              currentTable ||
-                              (occupied && !(mode === "merge" && mergeTarget))
+                              mode === "separate"
+                                ? false
+                                : currentTable ||
+                                  (occupied &&
+                                    !(mode === "merge" && mergeTarget))
                             }
                             onClick={() => chooseTable(table)}
+                            title={title}
+                            aria-label={title}
+                            aria-pressed={
+                              mode === "select" || mode === "change"
+                                ? undefined
+                                : selectedTable
+                            }
                             className={cn(
-                              "flex min-h-20 flex-col items-start gap-1 rounded-lg border p-2.5 text-left transition-colors",
+                              "relative flex min-h-20 items-center justify-center rounded-lg border p-2.5 transition-colors",
                               "disabled:cursor-not-allowed",
                               selectedTable
                                 ? "border-primary bg-primary/10 ring-2 ring-primary/30"
                                 : currentTable
-                                  ? "border-sky-500/40 bg-sky-500/10"
-                                  : occupied
-                                    ? "border-amber-500/40 bg-amber-500/10 opacity-80"
-                                    : "border-border bg-card hover:bg-muted/50"
+                                  ? "border-primary/50 bg-primary/5 ring-1 ring-primary/30"
+                                  : status === "RESERVED"
+                                    ? "border-violet-500/50 bg-violet-500/10"
+                                    : status === "PREPARING"
+                                      ? "border-sky-500/50 bg-sky-500/10"
+                                      : status === "OCCUPIED"
+                                        ? "border-amber-500/50 bg-amber-500/10"
+                                        : "border-border bg-secondary/60 hover:bg-secondary"
                             )}
                           >
-                            <span className="flex w-full items-center justify-between gap-1">
-                              <span className="truncate font-semibold">
-                                {tableLabel(table)}
-                              </span>
-                              <span className="flex items-center gap-1 text-[10px] text-muted-foreground">
-                                <UsersIcon className="size-3" />
-                                {table.seats}
-                              </span>
+                            <span className="text-lg font-semibold tabular-nums">
+                              {table.number}
                             </span>
-                            <span className="text-[11px] text-muted-foreground">
-                              {currentTable
-                                ? "Actual"
-                                : occupied
-                                  ? mode === "merge" && mergeTarget
-                                    ? "Unir cuenta"
-                                    : "Ocupada"
-                                  : "Libre"}
-                            </span>
+
                             {occupied && mode === "merge" && mergeTarget ? (
-                              <Badge variant="outline" className="mt-1">
-                                <Link2Icon />
-                                Cuenta abierta
-                              </Badge>
-                            ) : null}
-                            {currentTable && current.size > 1 ? (
-                              <Badge variant="outline" className="mt-1">
-                                <ArmchairIcon />
-                                Juntada
-                              </Badge>
+                              <Link2Icon className="absolute top-1.5 right-1.5 size-3 text-muted-foreground" />
                             ) : null}
                           </button>
                         )
@@ -325,11 +379,18 @@ export function TablePicker({
             type="button"
             disabled={
               selected.length === 0 ||
-              (mode !== "merge" && selected.length !== 1) ||
-              (mode === "merge" && !hasNewSelection)
+              (mode !== "merge" &&
+                mode !== "separate" &&
+                selected.length !== 1) ||
+              (mode === "merge" && !hasNewSelection) ||
+              (mode === "separate" && !hasRemovedSelection)
             }
             onClick={() => {
-              onConfirm(mode === "merge" ? selected : selected.slice(0, 1))
+              onConfirm(
+                mode === "merge" || mode === "separate"
+                  ? selected
+                  : selected.slice(0, 1)
+              )
               onOpenChange(false)
             }}
           >
@@ -337,7 +398,9 @@ export function TablePicker({
               ? "Cambiar mesa"
               : mode === "merge"
                 ? "Juntar seleccionadas"
-                : "Usar mesa"}
+                : mode === "separate"
+                  ? "Separar mesas"
+                  : "Usar mesa"}
           </Button>
         </DialogFooter>
       </DialogContent>

@@ -35,7 +35,14 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
-import { firstFreePosition, NO_ZONE_KEY, sizePreset } from "@/lib/salon"
+import {
+  firstFreePosition,
+  NO_ZONE_KEY,
+  SALON_STATUS_LABELS,
+  rotateDimensions,
+  sizePreset,
+  tableStatus,
+} from "@/lib/salon"
 import type { ActionResult } from "@/lib/server-api"
 import {
   createDiningTable,
@@ -44,6 +51,7 @@ import {
   type DiningTableInput,
 } from "@/lib/table-actions"
 import {
+  SALON_CANVAS,
   tableLabel,
   type DiningTable,
   type DiningTableShape,
@@ -53,6 +61,7 @@ import {
 const SHAPE_LABELS: Record<DiningTableShape, string> = {
   ROUND: "Redonda",
   SQUARE: "Cuadrada",
+  RECT: "Rectangular",
   BAR: "Barra",
 }
 
@@ -128,10 +137,15 @@ export function DiningTablesCard({
       const zoneTables = tables.filter(
         (table) => (table.zoneId ?? null) === (zoneId ?? null)
       )
+      const zone = zones.find((entry) => entry.id === zoneId)
+      const canvas = zone
+        ? { width: zone.canvasWidth, height: zone.canvasHeight }
+        : SALON_CANVAS
       const position = firstFreePosition(
         zoneTables,
         dimensions.width,
-        dimensions.height
+        dimensions.height,
+        canvas
       )
 
       run(
@@ -155,7 +169,12 @@ export function DiningTablesCard({
     if (nextSeats !== editing.seats) changes.seats = nextSeats
 
     if (shape !== editing.shape) {
-      const dimensions = sizePreset(shape, "M")
+      const base = sizePreset(shape, "M")
+      const dimensions = rotateDimensions(
+        base.width,
+        base.height,
+        editing.rotation
+      )
       changes.shape = shape
       changes.width = dimensions.width
       changes.height = dimensions.height
@@ -315,9 +334,10 @@ export function DiningTablesCard({
                     {SHAPE_LABELS[table.shape]} ·{" "}
                     {table.zone?.name || "Sin zona"} · {table.seats} asiento
                     {table.seats === 1 ? "" : "s"} ·{" "}
-                    {table.activeOrders.length > 0
-                      ? `${table.activeOrders.length} cuenta(s) abierta(s)`
-                      : "Libre"}
+                    {SALON_STATUS_LABELS[tableStatus(table)]}
+                    {table.reservation
+                      ? ` · ${table.reservation.customerName}`
+                      : ""}
                   </span>
                 </span>
                 <Badge variant={table.isActive ? "secondary" : "outline"}>
@@ -379,7 +399,7 @@ export function DiningTablesCard({
             <AlertDialogTitle>¿Eliminar mesa?</AlertDialogTitle>
             <AlertDialogDescription>
               {deleting
-                ? `La mesa ${deleting.number} se eliminará. Si tiene cuentas asociadas, primero desactívala.`
+                ? `La mesa ${deleting.number} se eliminará. Si tiene cuentas abiertas, ciérralas antes de eliminarla.`
                 : ""}
             </AlertDialogDescription>
           </AlertDialogHeader>

@@ -3,6 +3,7 @@
 import { mutateApi, readApi, type ActionResult } from "@/lib/server-api"
 import type {
   DiningTable,
+  DiningTableReservation,
   DiningTableShape,
   DiningZone,
 } from "@/lib/tables"
@@ -14,6 +15,7 @@ export interface DiningTableInput {
   zoneId?: string | null
   shape?: DiningTableShape
   seats?: number
+  rotation?: number
   sortOrder?: number
   isActive?: boolean
   posX?: number
@@ -25,6 +27,8 @@ export interface DiningTableInput {
 export interface DiningZoneInput {
   name?: string
   sortOrder?: number
+  canvasWidth?: number
+  canvasHeight?: number
   isActive?: boolean
 }
 
@@ -32,6 +36,13 @@ export interface DiningLayoutItem {
   id: string
   posX: number
   posY: number
+}
+
+export interface TableReservationInput {
+  customerName?: string
+  partySize?: number
+  reservedFor?: string
+  notes?: string
 }
 
 export async function getDiningTables(): Promise<ActionResult<DiningTable[]>> {
@@ -59,6 +70,27 @@ export async function deleteDiningTable(
   id: string
 ): Promise<ActionResult<unknown>> {
   return mutateApi(`/tables/${id}`, "DELETE", undefined, PATHS)
+}
+
+export async function createTableReservation(
+  tableId: string,
+  input: TableReservationInput & {
+    customerName: string
+    reservedFor: string
+  }
+): Promise<ActionResult<DiningTableReservation>> {
+  return mutateApi<DiningTableReservation>(
+    `/tables/${tableId}/reservations`,
+    "POST",
+    input,
+    PATHS
+  )
+}
+
+export async function cancelTableReservation(
+  id: string
+): Promise<ActionResult<unknown>> {
+  return mutateApi(`/tables/reservations/${id}`, "DELETE", undefined, PATHS)
 }
 
 export async function createDiningZone(

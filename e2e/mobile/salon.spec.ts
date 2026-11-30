@@ -19,6 +19,20 @@ async function openSalonTab(page: Page) {
   ).toBeVisible()
 }
 
+async function setSalonView(page: Page, enabled: boolean) {
+  const viewSwitch = page.getByRole("switch", { name: "Vista de salón" })
+
+  await expect(viewSwitch).toBeEnabled()
+
+  const checked = (await viewSwitch.getAttribute("aria-checked")) === "true"
+
+  if (checked !== enabled) {
+    await viewSwitch.click()
+  }
+
+  await expect(viewSwitch).toHaveAttribute("aria-checked", String(enabled))
+}
+
 async function removeTable(page: Page, label: string) {
   const canvas = page.getByRole("group", { name: "Plano del salón" })
   const node = canvas.getByRole("button", { name: new RegExp(`^${label}`) })
@@ -85,6 +99,22 @@ test.describe("Salón", () => {
     })
     await expect(roundNode).toBeVisible()
 
+    // Reserva: la mesa cambia a estado reservado.
+    await roundNode.click()
+    const editDialog = page.getByRole("dialog")
+    await expect(editDialog).toBeVisible()
+    await editDialog
+      .getByRole("button", { name: "Reservar mesa", exact: true })
+      .click()
+
+    const reservationDialog = page.getByRole("dialog")
+    await expect(reservationDialog).toBeVisible()
+    await page.locator("#reservation-name").fill("Reserva E2E")
+    await reservationDialog
+      .getByRole("button", { name: "Reservar", exact: true })
+      .click()
+    await expect(roundNode).toHaveAttribute("aria-label", /Reservada/)
+
     // Barra con asientos.
     await page.getByRole("button", { name: "Agregar mesa" }).click()
     tableDialog = page.getByRole("dialog")
@@ -135,10 +165,7 @@ test.describe("Salón", () => {
     expect((reloadedBox?.x ?? 0) - (before?.x ?? 0)).toBeGreaterThan(50)
 
     // Cambiar a tarjetas desde Configuración.
-    await page.getByRole("button", { name: "Usar vista Tarjetas" }).click()
-    await expect(
-      page.getByRole("button", { name: "Usar vista Tarjetas" })
-    ).toHaveAttribute("aria-pressed", "true")
+    await setSalonView(page, false)
 
     await openRoute(page, "/pos")
     await page
@@ -156,10 +183,7 @@ test.describe("Salón", () => {
 
     // Volver a salón.
     await openSalonTab(page)
-    await page.getByRole("button", { name: "Usar vista Salón" }).click()
-    await expect(
-      page.getByRole("button", { name: "Usar vista Salón" })
-    ).toHaveAttribute("aria-pressed", "true")
+    await setSalonView(page, true)
 
     await openRoute(page, "/pos")
     await page

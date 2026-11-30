@@ -193,7 +193,8 @@ export async function updateOnboardingGoals(
 /** Paso final: fija el subdominio y marca el onboarding como completado. */
 export async function finishOnboarding(
   requestedSlug?: string,
-  branchName?: string
+  branchName?: string,
+  zones?: Array<{ name: string; tables: number }>
 ): Promise<ActionResult<{ redirectTo: string }>> {
   const completed = await mutateApi(
     "/auth/onboarding/complete",
@@ -201,6 +202,7 @@ export async function finishOnboarding(
     {
       slug: requestedSlug?.trim() || undefined,
       branchName: branchName?.trim() || undefined,
+      ...(zones?.length ? { zones } : {}),
     },
     ["/onboarding", "/dashboard"]
   )

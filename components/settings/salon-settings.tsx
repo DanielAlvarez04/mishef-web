@@ -3,15 +3,16 @@
 import * as React from "react"
 import { useRouter } from "next/navigation"
 import {
+  CalendarIcon,
   ChevronDownIcon,
   ChevronUpIcon,
   CircleIcon,
-  LayoutGridIcon,
   Loader2Icon,
-  MapIcon,
+  MoveHorizontalIcon,
   PencilIcon,
   PlusIcon,
   RectangleHorizontalIcon,
+  RotateCwIcon,
   SquareIcon,
   Trash2Icon,
 } from "lucide-react"
@@ -58,10 +59,13 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
+import { Textarea } from "@/components/ui/textarea"
 import type { Branch } from "@/lib/branches"
 import {
   createDiningTable,
   createDiningZone,
+  createTableReservation,
+  cancelTableReservation,
   deleteDiningTable,
   deleteDiningZone,
   reorderDiningZones,
@@ -75,38 +79,22 @@ import {
   groupTablesByZone,
   NO_ZONE_KEY,
   presetForTable,
+  rotateDimensions,
   sizePreset,
   type SalonSizePreset,
+  type SalonZoneGroup,
 } from "@/lib/salon"
-import type {
-  DiningTable,
-  DiningTableShape,
-  DiningZone,
-  TablePickerView,
+import {
+  SALON_CANVAS,
+  type TablePickerView,
+  tableLabel,
+  type DiningTable,
+  type DiningTableShape,
+  type DiningZone,
 } from "@/lib/tables"
 import { cn } from "cn"
 
 import { DiningTablesCard } from "./dining-tables-card"
-
-const VIEW_OPTIONS: Array<{
-  value: TablePickerView
-  label: string
-  description: string
-  icon: React.ComponentType<{ className?: string }>
-}> = [
-  {
-    value: "SALON",
-    label: "Salón",
-    description: "Plano con las mesas en su posición.",
-    icon: MapIcon,
-  },
-  {
-    value: "CARDS",
-    label: "Tarjetas",
-    description: "Cuadrícula agrupada por zona.",
-    icon: LayoutGridIcon,
-  },
-]
 
 const SHAPE_OPTIONS: Array<{
   value: DiningTableShape
@@ -115,7 +103,8 @@ const SHAPE_OPTIONS: Array<{
 }> = [
   { value: "ROUND", label: "Redonda", icon: CircleIcon },
   { value: "SQUARE", label: "Cuadrada", icon: SquareIcon },
-  { value: "BAR", label: "Barra", icon: RectangleHorizontalIcon },
+  { value: "RECT", label: "Rectangular", icon: RectangleHorizontalIcon },
+  { value: "BAR", label: "Barra", icon: MoveHorizontalIcon },
 ]
 
 const SIZE_OPTIONS: Array<{ value: SalonSizePreset; label: string }> = [
@@ -123,6 +112,20 @@ const SIZE_OPTIONS: Array<{ value: SalonSizePreset; label: string }> = [
   { value: "M", label: "M" },
   { value: "L", label: "L" },
 ]
+
+function reservationDefaultValue() {
+  const date = new Date(Date.now() + 60 * 60 * 1000)
+  const pad = (value: number) => String(value).padStart(2, "0")
+
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`
+}
+
+function formatReservation(value: string) {
+  return new Intl.DateTimeFormat("es-MX", {
+    dateStyle: "medium",
+    timeStyle: "short",
+  }).format(new Date(value))
+}
 
 export function SalonSettings({
   branch,
@@ -140,14 +143,24 @@ export function SalonSettings({
   const [moved, setMoved] = React.useState<
     Record<string, { posX: number; posY: number }>
   >({})
+  const [created, setCreated] = React.useState<DiningTable[]>([])
+  const [canvases, setCanvases] = React.useState<
+    Record<string, { width: number; height: number }>
+  >({})
 
-  const localTables = React.useMemo(
-    () =>
-      tables.map((table) =>
-        moved[table.id] ? { ...table, ...moved[table.id] } : table
-      ),
-    [tables, moved]
-  )
+  const localTables = React.useMemo(() => {
+    const applyMoved = (table: DiningTable) =>
+      moved[table.id] ? { ...table, ...moved[table.id] } : table
+    const base = tables.map(applyMoved)
+    const known = new Set(base.map((table) => table.id))
+
+    return [
+      ...base,
+      ...created
+        .map(applyMoved)
+        .filter((table) => !known.has(table.id)),
+    ]
+  }, [tables, moved, created])
 
   const groups = React.useMemo(
     () => groupTablesByZone(zones, localTables),
@@ -167,6 +180,19 @@ export function SalonSettings({
     ? zones.findIndex((zone) => zone.id === activeZone.id)
     : -1
 
+  function canvasFor(group?: SalonZoneGroup | null) {
+    if (!group) return { width: SALON_CANVAS.width, height: SALON_CANVAS.height }
+
+    return (
+      (group.id ? canvases[group.id] : undefined) ?? {
+        width: group.canvasWidth || SALON_CANVAS.width,
+        height: group.canvasHeight || SALON_CANVAS.height,
+      }
+    )
+  }
+
+  const activeCanvas = canvasFor(activeGroup)
+
   const view = branch?.tablePickerView ?? "SALON"
 
   const [zoneDialog, setZoneDialog] = React.useState<
@@ -185,9 +211,19 @@ export function SalonSettings({
   const [seats, setSeats] = React.useState("4")
   const [shape, setShape] = React.useState<DiningTableShape>("SQUARE")
   const [size, setSize] = React.useState<SalonSizePreset>("M")
+  const [rotation, setRotation] = React.useState(0)
   const [active, setActive] = React.useState(true)
   const [deletingTable, setDeletingTable] =
     React.useState<DiningTable | null>(null)
+
+  const [reservationTable, setReservationTable] =
+    React.useState<DiningTable | null>(null)
+  const [reservationName, setReservationName] = React.useState("")
+  const [reservationParty, setReservationParty] = React.useState("2")
+  const [reservationFor, setReservationFor] = React.useState(
+    reservationDefaultValue
+  )
+  const [reservationNotes, setReservationNotes] = React.useState("")
 
   function run(
     action: () => Promise<{ ok: boolean; message?: string }>,
@@ -291,13 +327,38 @@ export function SalonSettings({
     if (index < 0 || target < 0 || target >= order.length) return
 
     const next = [...order]
-    const [moved] = next.splice(index, 1)
-    next.splice(target, 0, moved)
+    const [movedZone] = next.splice(index, 1)
+    next.splice(target, 0, movedZone)
 
-    run(
-      () => reorderDiningZones(next),
-      "Orden de zonas actualizado"
-    )
+    run(() => reorderDiningZones(next), "Orden de zonas actualizado")
+  }
+
+  function resizeCanvas(
+    zone: DiningZone,
+    width: number,
+    height: number
+  ) {
+    setCanvases((previous) => ({
+      ...previous,
+      [zone.id]: { width, height },
+    }))
+
+    startTransition(async () => {
+      const result = await updateDiningZone(zone.id, {
+        canvasWidth: width,
+        canvasHeight: height,
+      })
+
+      if (!result.ok) {
+        setCanvases((previous) => {
+          const next = { ...previous }
+          delete next[zone.id]
+          return next
+        })
+        toast.error(result.message ?? "No se pudo redimensionar la zona")
+        router.refresh()
+      }
+    })
   }
 
   function openCreateTable() {
@@ -306,6 +367,7 @@ export function SalonSettings({
     setSeats("4")
     setShape("SQUARE")
     setSize("M")
+    setRotation(0)
     setActive(true)
     setTableDialog({ mode: "create" })
   }
@@ -316,8 +378,17 @@ export function SalonSettings({
     setSeats(String(table.seats))
     setShape(table.shape)
     setSize(presetForTable(table))
+    setRotation(table.rotation)
     setActive(table.isActive)
     setTableDialog({ mode: "edit", table })
+  }
+
+  function selectedCanvasFor(selectedZoneId: string | null) {
+    const group = groups.find(
+      (entry) => entry.key === (selectedZoneId ?? NO_ZONE_KEY)
+    )
+
+    return canvasFor(group)
   }
 
   function submitTable() {
@@ -334,7 +405,13 @@ export function SalonSettings({
       return
     }
 
-    const dimensions = sizePreset(shape, size)
+    const targetRotation = shape === "ROUND" ? 0 : rotation
+    const baseDimensions = sizePreset(shape, size)
+    const dimensions = rotateDimensions(
+      baseDimensions.width,
+      baseDimensions.height,
+      targetRotation
+    )
 
     if (tableDialog?.mode === "create") {
       const zoneTables = localTables.filter(
@@ -343,7 +420,8 @@ export function SalonSettings({
       const position = firstFreePosition(
         zoneTables,
         dimensions.width,
-        dimensions.height
+        dimensions.height,
+        selectedCanvasFor(zoneId)
       )
 
       startTransition(async () => {
@@ -352,6 +430,7 @@ export function SalonSettings({
           zoneId,
           seats: nextSeats,
           shape,
+          rotation: targetRotation,
           ...dimensions,
           ...position,
         })
@@ -364,6 +443,15 @@ export function SalonSettings({
         toast.success("Mesa creada")
         setTableDialog(null)
         setActiveZoneKey(zoneId ?? NO_ZONE_KEY)
+
+        if (result.data) {
+          const newTable = result.data
+          setCreated((previous) => [
+            ...previous.filter((table) => table.id !== newTable.id),
+            newTable,
+          ])
+        }
+
         router.refresh()
       })
       return
@@ -378,6 +466,9 @@ export function SalonSettings({
     if ((zoneId ?? null) !== table.zoneId) changes.zoneId = zoneId ?? null
     if (nextSeats !== table.seats) changes.seats = nextSeats
     if (active !== table.isActive) changes.isActive = active
+    if (targetRotation !== table.rotation) {
+      changes.rotation = targetRotation
+    }
 
     if (shape !== table.shape) {
       changes.shape = shape
@@ -397,21 +488,38 @@ export function SalonSettings({
       return
     }
 
-    run(
-      () => updateDiningTable(table.id, changes),
-      "Mesa actualizada",
-      () => {
-        setTableDialog(null)
-        if (changes.zoneId !== undefined) {
-          setActiveZoneKey(changes.zoneId ?? NO_ZONE_KEY)
-        }
-        setMoved((previous) => {
-          const next = { ...previous }
-          delete next[table.id]
-          return next
-        })
+    startTransition(async () => {
+      const result = await updateDiningTable(table.id, changes)
+
+      if (!result.ok) {
+        toast.error(result.message ?? "No se pudo actualizar la mesa")
+        return
       }
-    )
+
+      toast.success("Mesa actualizada")
+      setTableDialog(null)
+
+      if (changes.zoneId !== undefined) {
+        setActiveZoneKey(changes.zoneId ?? NO_ZONE_KEY)
+      }
+
+      setMoved((previous) => {
+        const next = { ...previous }
+        delete next[table.id]
+        return next
+      })
+
+      if (result.data) {
+        const updatedTable = result.data
+        setCreated((previous) =>
+          previous.map((entry) =>
+            entry.id === updatedTable.id ? updatedTable : entry
+          )
+        )
+      }
+
+      router.refresh()
+    })
   }
 
   function moveTable(tableId: string, posX: number, posY: number) {
@@ -435,57 +543,133 @@ export function SalonSettings({
     })
   }
 
+  function openReserve(table: DiningTable) {
+    setReservationTable(table)
+    setReservationName("")
+    setReservationParty("2")
+    setReservationFor(reservationDefaultValue())
+    setReservationNotes("")
+    setTableDialog(null)
+  }
+
+  function submitReservation() {
+    if (!reservationTable) return
+
+    const name = reservationName.trim()
+    const partySize = Number(reservationParty)
+    const reservedFor = new Date(reservationFor)
+
+    if (!name) {
+      toast.error("Escribe el nombre del cliente")
+      return
+    }
+
+    if (!Number.isInteger(partySize) || partySize < 1 || partySize > 50) {
+      toast.error("Las personas deben ser un entero entre 1 y 50")
+      return
+    }
+
+    if (Number.isNaN(reservedFor.getTime())) {
+      toast.error("Elige una fecha y hora válidas")
+      return
+    }
+
+    startTransition(async () => {
+      const result = await createTableReservation(reservationTable.id, {
+        customerName: name,
+        partySize,
+        reservedFor: reservedFor.toISOString(),
+        notes: reservationNotes.trim() || undefined,
+      })
+
+      if (!result.ok) {
+        toast.error(result.message ?? "No se pudo crear la reserva")
+        return
+      }
+
+      toast.success("Mesa reservada")
+
+      if (result.data) {
+        const reservation = result.data
+        setCreated((previous) =>
+          previous.map((table) =>
+            table.id === reservationTable.id
+              ? { ...table, reservation }
+              : table
+          )
+        )
+      }
+
+      setReservationTable(null)
+      router.refresh()
+    })
+  }
+
+  function cancelReservation(table: DiningTable) {
+    if (!table.reservation) return
+
+    run(
+      () => cancelTableReservation(table.reservation!.id),
+      "Reserva cancelada",
+      () => setTableDialog(null)
+    )
+  }
+
   return (
     <div className="flex flex-col gap-6">
       <Card>
         <CardHeader>
           <CardTitle>Vista del selector de mesas</CardTitle>
           <CardDescription>
-            Elige cómo se muestran las mesas al abrir una cuenta en el POS. En
-            teléfono siempre se usan tarjetas.
+            El plano se abre al elegir mesa en el POS. En teléfono siempre se
+            usan tarjetas.
           </CardDescription>
         </CardHeader>
-        <CardContent className="flex flex-col gap-3">
-          <div className="grid gap-2 sm:grid-cols-2">
-            {VIEW_OPTIONS.map((option) => {
-              const Icon = option.icon
-              const selected = view === option.value
+        <CardContent>
+          <div className="flex flex-wrap items-center justify-between gap-4 rounded-lg border p-4">
+            <div className="flex flex-col gap-0.5">
+              <span className="text-sm font-medium">Vista de salón</span>
+              <span className="text-xs text-muted-foreground">
+                {view === "SALON"
+                  ? "El selector muestra el plano con las mesas acomodadas."
+                  : "El selector muestra tarjetas agrupadas por zona."}
+              </span>
+            </div>
 
-              return (
-                <Button
-                  key={option.value}
-                  type="button"
-                  variant={selected ? "default" : "outline"}
-                  className={cn(
-                    "h-auto justify-start gap-3 px-4 py-3 text-left",
-                    !canManage && "opacity-60"
-                  )}
-                  disabled={!canManage || !branch || pending}
-                  aria-pressed={selected}
-                  aria-label={`Usar vista ${option.label}`}
-                  onClick={() => changeView(option.value)}
-                >
-                  <Icon className="size-5 shrink-0" />
-                  <span className="flex min-w-0 flex-col items-start gap-0.5">
-                    <span className="font-medium">{option.label}</span>
-                    <span
-                      className={cn(
-                        "text-xs font-normal",
-                        selected
-                          ? "text-primary-foreground/80"
-                          : "text-muted-foreground"
-                      )}
-                    >
-                      {option.description}
-                    </span>
-                  </span>
-                </Button>
-              )
-            })}
+            <div className="flex items-center gap-3">
+              <span
+                className={cn(
+                  "text-sm",
+                  view === "CARDS"
+                    ? "font-medium text-foreground"
+                    : "text-muted-foreground"
+                )}
+              >
+                Tarjetas
+              </span>
+              <Switch
+                checked={view === "SALON"}
+                onCheckedChange={(checked) =>
+                  changeView(checked ? "SALON" : "CARDS")
+                }
+                disabled={!canManage || !branch || pending}
+                aria-label="Vista de salón"
+              />
+              <span
+                className={cn(
+                  "text-sm",
+                  view === "SALON"
+                    ? "font-medium text-foreground"
+                    : "text-muted-foreground"
+                )}
+              >
+                Salón
+              </span>
+            </div>
           </div>
 
           {!branch ? (
-            <p className="text-xs text-muted-foreground">
+            <p className="mt-3 text-xs text-muted-foreground">
               Selecciona una sucursal en la barra lateral para configurar su
               salón.
             </p>
@@ -497,8 +681,10 @@ export function SalonSettings({
         <CardHeader>
           <CardTitle>Plano del salón</CardTitle>
           <CardDescription>
-            Crea zonas y acomoda mesas redondas, cuadradas o barras. Arrastra
-            una mesa para moverla; la posición se guarda al soltar.
+            Crea zonas y acomoda mesas redondas, cuadradas, rectangulares o
+            barras. Arrastra una mesa: se ajusta a la cuadrícula y la posición
+            se guarda al soltar. Usa el tirador de la esquina para cambiar el
+            tamaño del área.
           </CardDescription>
           <Badge variant="outline" className="w-fit">
             {localTables.filter((table) => table.isActive).length} mesas activas
@@ -594,6 +780,9 @@ export function SalonSettings({
                 <Trash2Icon />
                 Eliminar
               </Button>
+              <span className="ml-auto text-xs tabular-nums text-muted-foreground">
+                Área {activeCanvas.width} × {activeCanvas.height}
+              </span>
             </div>
           ) : null}
 
@@ -619,8 +808,15 @@ export function SalonSettings({
                   <SalonFloor
                     tables={activeGroup?.tables ?? []}
                     mode="edit"
+                    canvas={activeCanvas}
                     onTableClick={openEditTable}
                     onMoveTable={moveTable}
+                    onResizeCanvas={
+                      activeZone
+                        ? (width, height) =>
+                            resizeCanvas(activeZone, width, height)
+                        : undefined
+                    }
                   />
                 </div>
               </div>
@@ -628,16 +824,20 @@ export function SalonSettings({
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
                   <span className="flex items-center gap-1.5">
-                    <span className="size-2 rounded-full bg-emerald-500" />
+                    <span className="size-2 rounded-full bg-muted-foreground/50" />
                     Libre
+                  </span>
+                  <span className="flex items-center gap-1.5">
+                    <span className="size-2 rounded-full bg-violet-500" />
+                    Reservada
                   </span>
                   <span className="flex items-center gap-1.5">
                     <span className="size-2 rounded-full bg-amber-500" />
                     Ocupada
                   </span>
                   <span className="flex items-center gap-1.5">
-                    <span className="size-2 rounded-full bg-muted-foreground/50" />
-                    Inactiva
+                    <span className="size-2 rounded-full bg-sky-500" />
+                    En preparación
                   </span>
                 </div>
 
@@ -722,7 +922,7 @@ export function SalonSettings({
           <DialogHeader>
             <DialogTitle>
               {tableDialog?.mode === "edit"
-                ? `Editar ${tableDialog.table.shape === "BAR" ? "barra" : "mesa"} ${tableDialog.table.number}`
+                ? `Editar ${tableLabel(tableDialog.table)}`
                 : "Nueva mesa"}
             </DialogTitle>
             <DialogDescription>
@@ -789,7 +989,7 @@ export function SalonSettings({
 
             <div className="flex flex-col gap-2">
               <Label>Forma</Label>
-              <div className="grid grid-cols-3 gap-2">
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                 {SHAPE_OPTIONS.map((option) => {
                   const Icon = option.icon
                   const selected = shape === option.value
@@ -799,12 +999,15 @@ export function SalonSettings({
                       key={option.value}
                       type="button"
                       variant={selected ? "default" : "outline"}
-                      className="justify-center gap-1.5"
+                      className="justify-center gap-1.5 px-1.5"
                       aria-pressed={selected}
-                      onClick={() => setShape(option.value)}
+                      onClick={() => {
+                        setShape(option.value)
+                        if (option.value === "ROUND") setRotation(0)
+                      }}
                     >
-                      <Icon className="size-4" />
-                      {option.label}
+                      <Icon className="size-3.5 shrink-0" />
+                      <span className="truncate text-xs">{option.label}</span>
                     </Button>
                   )
                 })}
@@ -829,20 +1032,82 @@ export function SalonSettings({
               </div>
             </div>
 
-            {tableDialog?.mode === "edit" ? (
-              <div className="flex items-center justify-between gap-3 rounded-lg border p-3">
-                <div className="flex flex-col gap-0.5">
-                  <span className="text-sm font-medium">Mesa activa</span>
-                  <span className="text-xs text-muted-foreground">
-                    Las inactivas no aparecen en el POS.
-                  </span>
-                </div>
-                <Switch
-                  checked={active}
-                  onCheckedChange={setActive}
-                  aria-label="Mesa activa"
-                />
+            {shape !== "ROUND" ? (
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setRotation(rotation === 0 ? 90 : 0)}
+                >
+                  <RotateCwIcon />
+                  Rotar 90°
+                </Button>
+                <span className="text-xs text-muted-foreground">
+                  {rotation % 180 === 0 ? "Horizontal" : "Vertical"}
+                </span>
               </div>
+            ) : null}
+
+            {tableDialog?.mode === "edit" ? (
+              <>
+                <div className="flex items-center justify-between gap-3 rounded-lg border p-3">
+                  <div className="flex flex-col gap-0.5">
+                    <span className="text-sm font-medium">Mesa activa</span>
+                    <span className="text-xs text-muted-foreground">
+                      Las inactivas no aparecen en el POS.
+                    </span>
+                  </div>
+                  <Switch
+                    checked={active}
+                    onCheckedChange={setActive}
+                    aria-label="Mesa activa"
+                  />
+                </div>
+
+                <div className="flex flex-col gap-2 rounded-lg border p-3">
+                  <span className="text-sm font-medium">Reserva</span>
+
+                  {tableDialog.table.reservation ? (
+                    <>
+                      <p className="text-sm">
+                        {tableDialog.table.reservation.customerName} ·{" "}
+                        {tableDialog.table.reservation.partySize} persona
+                        {tableDialog.table.reservation.partySize === 1
+                          ? ""
+                          : "s"}
+                      </p>
+                      <p className="text-xs text-muted-foreground">
+                        {formatReservation(
+                          tableDialog.table.reservation.reservedFor
+                        )}
+                      </p>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="w-fit text-destructive hover:text-destructive"
+                        onClick={() => cancelReservation(tableDialog.table)}
+                        disabled={pending}
+                      >
+                        Cancelar reserva
+                      </Button>
+                    </>
+                  ) : (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="w-fit"
+                      onClick={() => openReserve(tableDialog.table)}
+                      disabled={pending}
+                    >
+                      <CalendarIcon />
+                      Reservar mesa
+                    </Button>
+                  )}
+                </div>
+              </>
             ) : null}
           </div>
 
@@ -883,6 +1148,97 @@ export function SalonSettings({
                 {tableDialog?.mode === "edit" ? "Guardar" : "Crear mesa"}
               </Button>
             </div>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={reservationTable !== null}
+        onOpenChange={(open) => !open && setReservationTable(null)}
+      >
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>
+              Reservar{" "}
+              {reservationTable ? tableLabel(reservationTable) : "mesa"}
+            </DialogTitle>
+            <DialogDescription>
+              La mesa se marcará como reservada en el salón y en el selector
+              del POS.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="flex flex-col gap-4">
+            <Field>
+              <FieldLabel htmlFor="reservation-name">Cliente</FieldLabel>
+              <Input
+                id="reservation-name"
+                value={reservationName}
+                onChange={(event) => setReservationName(event.target.value)}
+                placeholder="Nombre de la reserva"
+                maxLength={80}
+              />
+            </Field>
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field>
+                <FieldLabel htmlFor="reservation-party">Personas</FieldLabel>
+                <Input
+                  id="reservation-party"
+                  type="number"
+                  inputMode="numeric"
+                  min={1}
+                  max={50}
+                  value={reservationParty}
+                  onChange={(event) =>
+                    setReservationParty(event.target.value)
+                  }
+                />
+              </Field>
+
+              <Field>
+                <FieldLabel htmlFor="reservation-time">
+                  Fecha y hora
+                </FieldLabel>
+                <Input
+                  id="reservation-time"
+                  type="datetime-local"
+                  value={reservationFor}
+                  onChange={(event) => setReservationFor(event.target.value)}
+                />
+              </Field>
+            </div>
+
+            <Field>
+              <FieldLabel htmlFor="reservation-notes">Notas</FieldLabel>
+              <Textarea
+                id="reservation-notes"
+                value={reservationNotes}
+                onChange={(event) => setReservationNotes(event.target.value)}
+                placeholder="Opcional"
+                maxLength={300}
+                rows={2}
+              />
+            </Field>
+          </div>
+
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setReservationTable(null)}
+              disabled={pending}
+            >
+              Cancelar
+            </Button>
+            <Button
+              type="button"
+              onClick={submitReservation}
+              disabled={pending || !reservationName.trim()}
+            >
+              {pending ? <Loader2Icon className="animate-spin" /> : null}
+              Reservar
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -940,7 +1296,7 @@ export function SalonSettings({
             <AlertDialogTitle>¿Eliminar mesa?</AlertDialogTitle>
             <AlertDialogDescription>
               {deletingTable
-                ? `La mesa ${deletingTable.number} se eliminará. Si tiene cuentas asociadas, desactívala en su lugar.`
+                ? `La mesa ${deletingTable.number} se eliminará. Si tiene cuentas abiertas, ciérralas antes de eliminarla.`
                 : ""}
             </AlertDialogDescription>
           </AlertDialogHeader>
@@ -952,10 +1308,10 @@ export function SalonSettings({
                 if (!deletingTable) return
                 const table = deletingTable
                 setDeletingTable(null)
-                run(
-                  () => deleteDiningTable(table.id),
-                  "Mesa eliminada"
+                setCreated((previous) =>
+                  previous.filter((entry) => entry.id !== table.id)
                 )
+                run(() => deleteDiningTable(table.id), "Mesa eliminada")
               }}
             >
               Eliminar

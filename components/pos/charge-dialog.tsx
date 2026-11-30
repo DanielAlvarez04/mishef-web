@@ -54,6 +54,7 @@ import { Separator } from "@/components/ui/separator"
 import { useMoney } from "@/lib/currency"
 import { getChargeSummary } from "@/lib/order-actions"
 import {
+  cancelOrderSplits,
   createOrderSplits,
   getOrderSplits,
   replaceOrderSplits,
@@ -236,6 +237,7 @@ export function ChargeDialog({
     initialSummary?.splits ?? []
   )
   const [splitBusy, setSplitBusy] = React.useState(false)
+  const viewTouchedRef = React.useRef(false)
   const [viewMode, setViewMode] = React.useState<
     "COMBINED" | "BY_GUEST" | "EQUAL"
   >(
@@ -379,39 +381,44 @@ export function ChargeDialog({
       if (result.ok && result.data) {
         const summary = result.data
         setDetail(summary)
-        setSplits(summary.splits)
 
         const guestList = summary.guests ?? []
         const items = summary.rounds.flatMap((round) => round.items)
 
-        if (summary.splits.length > 0) {
-          const first =
-            summary.splits.find((split) => split.remainingAmount > 0) ??
-            summary.splits[0]
+        // El usuario pudo cambiar la vista antes de que llegara el resumen.
+        // En ese caso no se debe restaurar la división que ya se canceló.
+        if (!viewTouchedRef.current) {
+          setSplits(summary.splits)
 
-          setViewMode(first.mode === "EQUAL" ? "EQUAL" : "BY_GUEST")
+          if (summary.splits.length > 0) {
+            const first =
+              summary.splits.find((split) => split.remainingAmount > 0) ??
+              summary.splits[0]
 
-          if (first.remainingAmount > 0) {
-            setActiveSplitId(first.id)
-            setAmountInput(first.remainingAmount.toFixed(2))
-            setReviewFilter(first.guestId ?? "all")
-          }
-        } else {
-          setViewMode("COMBINED")
-          setActiveSplitId(null)
+            setViewMode(first.mode === "EQUAL" ? "EQUAL" : "BY_GUEST")
 
-          if (guestList.length === 1) {
-            const guest = guestList[0]
-            const hasGuestItems = items.some(
-              (item) => item.guestId === guest.id
-            )
-            const hasGeneralItems = items.some((item) => !item.guestId)
-
-            setReviewFilter(
-              hasGuestItems || !hasGeneralItems ? guest.id : "__general__"
-            )
+            if (first.remainingAmount > 0) {
+              setActiveSplitId(first.id)
+              setAmountInput(first.remainingAmount.toFixed(2))
+              setReviewFilter(first.guestId ?? "all")
+            }
           } else {
-            setReviewFilter("all")
+            setViewMode("COMBINED")
+            setActiveSplitId(null)
+
+            if (guestList.length === 1) {
+              const guest = guestList[0]
+              const hasGuestItems = items.some(
+                (item) => item.guestId === guest.id
+              )
+              const hasGeneralItems = items.some((item) => !item.guestId)
+
+              setReviewFilter(
+                hasGuestItems || !hasGeneralItems ? guest.id : "__general__"
+              )
+            } else {
+              setReviewFilter("all")
+            }
           }
         }
       } else {
@@ -471,6 +478,7 @@ export function ChargeDialog({
     parts?: number,
     replace = false
   ): Promise<OrderSplit[] | null> => {
+    viewTouchedRef.current = true
     setSplitBusy(true)
 
     try {
@@ -507,7 +515,49 @@ export function ChargeDialog({
     }
   }
 
-  const selectCombined = () => {
+  const selectCombined = async () => {
+    viewTouchedRef.current = true
+    setSplitBusy(true)
+
+    try {
+      // No confiar solo en el estado local: el resumen puede haberlo vaciado
+      // mientras la división sigue activa en la base.
+      const current = await getOrderSplits(order.id)
+      const currentSplits =
+        current.ok && current.data
+          ? current.data
+          : splits.length > 0
+            ? splits
+            : (order.splits ?? [])
+
+      if (
+        currentSplits.some(
+          (split) => split.paidAmount > 0 || split.pendingAmount > 0
+        )
+      ) {
+        toast.error(
+          "Ya hay pagos aplicados a las partes. Termina esas partes antes de volver a cuenta completa."
+        )
+        return
+      }
+
+      if (currentSplits.length > 0) {
+        const result = await cancelOrderSplits(order.id)
+
+        if (!result.ok) {
+          toast.error(result.message ?? "No se pudo cancelar la división")
+          return
+        }
+
+        setSplits([])
+        toast.success("División cancelada")
+      } else {
+        setSplits([])
+      }
+    } finally {
+      setSplitBusy(false)
+    }
+
     setViewMode("COMBINED")
     setActiveSplitId(null)
     setReviewFilter("all")
@@ -526,6 +576,8 @@ export function ChargeDialog({
    */
   const selectSplitMode = async (mode: "BY_GUEST" | "EQUAL") => {
     if (mode === "BY_GUEST" && reviewGuests.length <= 1) return
+
+    viewTouchedRef.current = true
 
     const currentMode =
       splits.find((split) => split.mode !== "CUSTOM")?.mode ??
@@ -1583,8 +1635,8 @@ export function ChargeDialog({
                   ? "border-chart-2/60 bg-chart-2/10 text-chart-2 hover:bg-chart-2/20 hover:text-chart-2"
                   : "border-muted-foreground/30 text-muted-foreground hover:bg-muted/50 hover:text-foreground"
               )}
-              onClick={selectCombined}
-              disabled={remotePending}
+              onClick={() => void selectCombined()}
+              disabled={splitBusy || remotePending}
             >
               Cuenta completa
             </Button>

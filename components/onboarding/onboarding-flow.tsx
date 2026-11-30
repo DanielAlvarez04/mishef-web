@@ -4,7 +4,13 @@ import * as React from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useState } from "react"
-import { ClockIcon, GalleryVerticalEndIcon, SparklesIcon } from "lucide-react"
+import {
+  ClockIcon,
+  GalleryVerticalEndIcon,
+  PlusIcon,
+  SparklesIcon,
+  Trash2Icon,
+} from "lucide-react"
 
 import {
   checkOnboardingSlug,
@@ -95,6 +101,7 @@ const GOALS = [
 const ONBOARDING_ITEMS = [
   { name: "businessType", required: true },
   { name: "business", required: true },
+  { name: "salon", required: false },
   { name: "address", required: true },
   { name: "currency", required: true },
   { name: "profile", required: true },
@@ -145,6 +152,8 @@ export function OnboardingFlow({
   initialOnboarded,
   initialBranchName,
   initialCurrency,
+  initialZones,
+  initialTableCount,
   currentUsername,
   tenantDomain,
 }: {
@@ -158,6 +167,10 @@ export function OnboardingFlow({
   initialBranchName: string
   /** Moneda configurada; MXN si la organización aún no eligió otra. */
   initialCurrency: string
+  /** Zonas existentes, si el asistente se repite. */
+  initialZones: Array<{ name: string; tables: number }>
+  /** Mesas ya configuradas; el asistente no las reemplaza. */
+  initialTableCount: number
   currentUsername: string | null
   tenantDomain: string
 }) {
@@ -184,6 +197,16 @@ export function OnboardingFlow({
   } | null>(null)
   const [hasBranches, setHasBranches] = useState(false)
   const [branchName, setBranchName] = useState(initialBranchName)
+
+  const [zones, setZones] = useState<Array<{ name: string; tables: string }>>(
+    () =>
+      initialZones.length > 0
+        ? initialZones.map((zone) => ({
+            name: zone.name,
+            tables: String(zone.tables),
+          }))
+        : [{ name: "Salón", tables: "4" }]
+  )
 
   const accountName = splitDisplayName(initialName)
   const [firstName, setFirstName] = useState(accountName.first)
@@ -291,6 +314,84 @@ export function OnboardingFlow({
     return businessForm.run(() => updateOnboardingBusiness(fd))
   }
 
+  const totalTables = zones.reduce(
+    (total, zone) => total + (Number(zone.tables) || 0),
+    0
+  )
+  const zonesValid =
+    zones.length > 0 &&
+    zones.every((zone) => {
+      const tables = Number(zone.tables)
+
+      return (
+        zone.name.trim().length > 0 &&
+        Number.isInteger(tables) &&
+        tables >= 1 &&
+        tables <= 100
+      )
+    })
+
+  const changeZoneCount = (raw: string) => {
+    const parsed = Number(raw)
+    const target = Math.min(
+      10,
+      Math.max(1, Number.isFinite(parsed) ? Math.round(parsed) : 1)
+    )
+
+    setZones((previous) => {
+      const next = [...previous]
+
+      while (next.length < target) {
+        next.push({
+          name: next.length === 0 ? "Salón" : `Piso ${next.length + 1}`,
+          tables: "4",
+        })
+      }
+
+      return next.slice(0, target)
+    })
+  }
+
+  const addZone = () => {
+    setZones((previous) =>
+      previous.length >= 10
+        ? previous
+        : [
+            ...previous,
+            {
+              name:
+                previous.length === 0 ? "Salón" : `Piso ${previous.length + 1}`,
+              tables: "4",
+            },
+          ]
+    )
+  }
+
+  const removeZone = (index: number) => {
+    setZones((previous) =>
+      previous.length <= 1
+        ? previous
+        : previous.filter((_, position) => position !== index)
+    )
+  }
+
+  const updateZone = (
+    index: number,
+    field: "name" | "tables",
+    value: string
+  ) => {
+    setZones((previous) =>
+      previous.map((zone, position) =>
+        position === index ? { ...zone, [field]: value } : zone
+      )
+    )
+  }
+
+  const handleSalonSubmit = () => {
+    if (initialTableCount > 0) return Promise.resolve(true)
+    return Promise.resolve(zonesValid)
+  }
+
   const handleAddressSubmit = () => {
     // La dirección se guarda hasta el paso final, cuando el nombre del negocio
     // ya está confirmado. Aquí solo se valida su disponibilidad.
@@ -332,7 +433,17 @@ export function OnboardingFlow({
   }
 
   const handleFinishSubmit = () => {
-    return finishForm.run(() => finishOnboarding(slug, branchName))
+    const salonZones =
+      initialTableCount === 0
+        ? zones.map((zone) => ({
+            name: zone.name.trim(),
+            tables: Number(zone.tables),
+          }))
+        : undefined
+
+    return finishForm.run(() =>
+      finishOnboarding(slug, branchName, salonZones)
+    )
   }
 
   const toggleServiceType = (value: string) => {
@@ -494,7 +605,153 @@ export function OnboardingFlow({
           </div>
         </QuestionnaireItem>
 
-        {/* Paso 3: Dirección del negocio */}
+        {/* Paso 3: Salón y mesas */}
+        <QuestionnaireItem name="salon" required={false}>
+          <div className="flex flex-col gap-6">
+            <QuestionnaireTitle>
+              ¿Cómo está organizado tu salón?
+            </QuestionnaireTitle>
+            <p className="text-center text-base text-muted-foreground">
+              Dinos cuántas zonas o pisos tienes y cuántas mesas hay en cada uno.
+              Podrás ajustar el plano después.
+            </p>
+
+            {initialTableCount > 0 ? (
+              <div className="flex flex-col gap-2 rounded-lg border bg-muted/40 p-4 text-sm">
+                <p className="font-medium">
+                  Tu sucursal ya tiene {initialTableCount} mesas.
+                </p>
+                <p className="text-muted-foreground">
+                  Este paso no reemplaza la distribución existente. Puedes
+                  ajustarla en Configuración → Salón.
+                </p>
+                {initialZones.length > 0 ? (
+                  <ul className="flex flex-wrap gap-x-4 gap-y-1 text-muted-foreground">
+                    {initialZones.map((zone) => (
+                      <li key={zone.name}>
+                        {zone.name}: {zone.tables}
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+              </div>
+            ) : (
+              <>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <Field>
+                    <FieldLabel htmlFor="salon-zone-count">
+                      Zonas o pisos
+                    </FieldLabel>
+                    <Input
+                      id="salon-zone-count"
+                      type="number"
+                      min={1}
+                      max={10}
+                      value={zones.length}
+                      onChange={(event) =>
+                        changeZoneCount(event.target.value)
+                      }
+                    />
+                    <FieldDescription>Máximo 10.</FieldDescription>
+                  </Field>
+
+                  <Field>
+                    <FieldLabel>Mesas en total</FieldLabel>
+                    <div className="flex h-10 items-center rounded-md border bg-muted/40 px-3 text-sm font-medium tabular-nums">
+                      {totalTables}
+                    </div>
+                    <FieldDescription>
+                      Puedes cambiarlas después en Configuración → Salón.
+                    </FieldDescription>
+                  </Field>
+                </div>
+
+                <div className="flex flex-col gap-3">
+                  {zones.map((zone, index) => (
+                    <div
+                      key={index}
+                      className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_7rem_auto] sm:items-end"
+                    >
+                      <Field>
+                        <FieldLabel htmlFor={`salon-zone-${index}`}>
+                          Zona {index + 1}
+                        </FieldLabel>
+                        <Input
+                          id={`salon-zone-${index}`}
+                          value={zone.name}
+                          onChange={(event) =>
+                            updateZone(index, "name", event.target.value)
+                          }
+                          placeholder={index === 0 ? "Salón" : "Terraza"}
+                          maxLength={40}
+                        />
+                      </Field>
+                      <Field>
+                        <FieldLabel htmlFor={`salon-tables-${index}`}>
+                          Mesas
+                        </FieldLabel>
+                        <Input
+                          id={`salon-tables-${index}`}
+                          type="number"
+                          min={1}
+                          max={100}
+                          value={zone.tables}
+                          onChange={(event) =>
+                            updateZone(index, "tables", event.target.value)
+                          }
+                        />
+                      </Field>
+                      {zones.length > 1 ? (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          onClick={() => removeZone(index)}
+                          aria-label={`Quitar zona ${index + 1}`}
+                        >
+                          <Trash2Icon />
+                        </Button>
+                      ) : (
+                        <span className="hidden sm:block" />
+                      )}
+                    </div>
+                  ))}
+
+                  {zones.length < 10 ? (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="w-fit"
+                      onClick={addZone}
+                    >
+                      <PlusIcon />
+                      Agregar zona
+                    </Button>
+                  ) : null}
+                </div>
+
+                {!zonesValid ? (
+                  <p className="text-sm text-destructive">
+                    Cada zona necesita un nombre y al menos una mesa (máximo
+                    100).
+                  </p>
+                ) : null}
+              </>
+            )}
+
+            <QuestionnaireActions>
+              <QuestionnairePrevious />
+              <QuestionnaireNext
+                onClick={handleSalonSubmit}
+                disabled={initialTableCount === 0 && !zonesValid}
+              >
+                Continuar
+              </QuestionnaireNext>
+            </QuestionnaireActions>
+          </div>
+        </QuestionnaireItem>
+
+        {/* Paso 4: Dirección del negocio */}
         <QuestionnaireItem name="address" required>
           <div className="flex flex-col gap-6">
             <QuestionnaireTitle>
@@ -826,6 +1083,22 @@ export function OnboardingFlow({
                   <dd className="font-medium">Sí</dd>
                 </div>
               )}
+              {initialTableCount > 0 ? (
+                <div className="flex items-center justify-center gap-4">
+                  <dt className="text-muted-foreground">Salón</dt>
+                  <dd className="font-medium">
+                    {initialTableCount} mesas configuradas
+                  </dd>
+                </div>
+              ) : totalTables > 0 ? (
+                <div className="flex items-center justify-center gap-4">
+                  <dt className="text-muted-foreground">Salón</dt>
+                  <dd className="font-medium">
+                    {zones.length} zona{zones.length === 1 ? "" : "s"} ·{" "}
+                    {totalTables} mesa{totalTables === 1 ? "" : "s"}
+                  </dd>
+                </div>
+              ) : null}
               {serviceTypes.length > 0 && (
                 <div className="flex flex-col items-center gap-2">
                   <dt className="text-muted-foreground">Tipo de servicio</dt>
