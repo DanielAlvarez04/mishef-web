@@ -185,82 +185,84 @@ export function GroupChargeFlow({
         />
       ) : (
         <>
-          <DialogHeader className="border-b px-6 py-4">
-            <DialogTitle>Cobrar</DialogTitle>
-            <DialogDescription className="truncate">
-              {group.label} · {money(groupBalance)} pendientes
-            </DialogDescription>
-          </DialogHeader>
+          <div className="scroll-fade-y no-scrollbar min-h-0 flex-1 overflow-y-auto p-6">
+            <div className="flex flex-col gap-4">
+              <DialogHeader>
+                <DialogTitle>Cobrar</DialogTitle>
+                <DialogDescription className="truncate">
+                  {group.label} · {money(groupBalance)} pendientes
+                </DialogDescription>
+              </DialogHeader>
 
-          <div className="scroll-fade-y no-scrollbar min-h-0 flex-1 overflow-y-auto px-6 py-4">
-            <div className="flex flex-col gap-3">
-              <Button
-                type="button"
-                variant="outline"
-                className="h-auto w-full justify-start gap-3 py-4 text-left"
-                disabled={groupBalance <= 0 || enteringAccount}
-                onClick={() => setView("TOGETHER")}
-              >
-                <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
-                  <Link2Icon />
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block font-semibold">Todo junto</span>
-                  <span className="block text-xs text-muted-foreground">
-                    {openOrders.length} cuenta
-                    {openOrders.length === 1 ? "" : "s"} ·{" "}
-                    {money(groupBalance)} pendientes
+              <div className="flex flex-col gap-3">
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="h-auto w-full justify-start gap-3 py-4 text-left"
+                  disabled={groupBalance <= 0 || enteringAccount}
+                  onClick={() => setView("TOGETHER")}
+                >
+                  <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
+                    <Link2Icon />
                   </span>
-                </span>
-              </Button>
+                  <span className="min-w-0 flex-1">
+                    <span className="block font-semibold">Todo junto</span>
+                    <span className="block text-xs text-muted-foreground">
+                      {openOrders.length} cuenta
+                      {openOrders.length === 1 ? "" : "s"} ·{" "}
+                      {money(groupBalance)} pendientes
+                    </span>
+                  </span>
+                </Button>
 
-              <div className="flex flex-col gap-2">
-                {group.orders.map((order) => {
-                  const balance = Number(order.balance)
-                  const paid =
-                    order.status === "CLOSED" || balance <= 0.004
-                  const cancelled = order.status === "CANCELLED"
-                  const diners = order.guests || order.partySize
+                <div className="flex flex-col gap-2">
+                  {group.orders.map((order) => {
+                    const balance = Number(order.balance)
+                    const paid =
+                      order.status === "CLOSED" || balance <= 0.004
+                    const cancelled = order.status === "CANCELLED"
+                    const diners = order.guests || order.partySize
 
-                  return (
-                    <Button
-                      key={order.id}
-                      type="button"
-                      variant="outline"
-                      className="h-auto w-full justify-start gap-3 py-3 text-left"
-                      disabled={
-                        paid ||
-                        cancelled ||
-                        order.status !== "OPEN" ||
-                        enteringAccount
-                      }
-                      onClick={() => void chargeAccount(order.id)}
-                    >
-                      <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-secondary text-muted-foreground">
-                        <ReceiptTextIcon />
-                      </span>
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate font-medium">
-                          {accountTitle(order)}
+                    return (
+                      <Button
+                        key={order.id}
+                        type="button"
+                        variant="outline"
+                        className="h-auto w-full justify-start gap-3 py-3 text-left"
+                        disabled={
+                          paid ||
+                          cancelled ||
+                          order.status !== "OPEN" ||
+                          enteringAccount
+                        }
+                        onClick={() => void chargeAccount(order.id)}
+                      >
+                        <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-secondary text-muted-foreground">
+                          <ReceiptTextIcon />
                         </span>
-                        <span className="block text-xs text-muted-foreground">
-                          {cancelled
-                            ? "Cancelada"
-                            : paid
-                              ? "Pagada"
-                              : `${diners} cliente${
-                                  diners === 1 ? "" : "s"
-                                } · ${money(balance)} pendientes`}
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate font-medium">
+                            {accountTitle(order)}
+                          </span>
+                          <span className="block text-xs text-muted-foreground">
+                            {cancelled
+                              ? "Cancelada"
+                              : paid
+                                ? "Pagada"
+                                : `${diners} cliente${
+                                    diners === 1 ? "" : "s"
+                                  } · ${money(balance)} pendientes`}
+                          </span>
                         </span>
-                      </span>
-                    </Button>
-                  )
-                })}
+                      </Button>
+                    )
+                  })}
+                </div>
               </div>
             </div>
           </div>
 
-          <DialogFooter className="border-t px-6 py-4">
+          <DialogFooter className="mx-0 mb-0 shrink-0 rounded-none">
             <Button type="button" variant="outline" onClick={onClose}>
               Cerrar
             </Button>

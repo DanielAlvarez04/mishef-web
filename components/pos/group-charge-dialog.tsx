@@ -1119,44 +1119,46 @@ export function GroupChargeDialog({
         onClose()
       }}
     >
-      <DialogHeader className="border-b px-6 py-4">
-        <div className="flex items-center gap-2">
-          {step !== "close" ? (
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              aria-label={step === "review" ? "Volver al selector" : "Atrás"}
-              onClick={goBack}
-            >
-              <ArrowLeftIcon />
-            </Button>
-          ) : null}
-          <div className="min-w-0">
-            <DialogTitle>
-              {step === "review"
-                ? "Todo junto"
-                : step === "payment"
-                  ? "Pago · Todo junto"
-                  : "Cierre · Todo junto"}
-            </DialogTitle>
-            <DialogDescription className="truncate">
-              {step === "review"
-                ? `${group.label} · ${money(groupBalance)} pendientes`
-                : step === "payment"
-                  ? usingSplit
-                    ? `${activeSplit?.label ?? "Parte"} · ${money(payAmount)}`
-                    : `${group.label} · ${money(payAmount)}`
-                  : done
-                    ? "Grupo cobrado"
-                    : "Confirma el pago para cerrar el grupo."}
-            </DialogDescription>
-          </div>
-        </div>
-      </DialogHeader>
+      <div className="scroll-fade-y no-scrollbar min-h-0 flex-1 overflow-y-auto p-6">
+        <div className="flex flex-col gap-6">
+          <DialogHeader>
+            <div className="flex items-center gap-2">
+              {step !== "close" ? (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={
+                    step === "review" ? "Volver al selector" : "Atrás"
+                  }
+                  onClick={goBack}
+                >
+                  <ArrowLeftIcon />
+                </Button>
+              ) : null}
+              <div className="min-w-0">
+                <DialogTitle>
+                  {step === "review"
+                    ? "Todo junto"
+                    : step === "payment"
+                      ? "Pago · Todo junto"
+                      : "Cierre · Todo junto"}
+                </DialogTitle>
+                <DialogDescription className="truncate">
+                  {step === "review"
+                    ? `${group.label} · ${money(groupBalance)} pendientes`
+                    : step === "payment"
+                      ? usingSplit
+                        ? `${activeSplit?.label ?? "Parte"} · ${money(payAmount)}`
+                        : `${group.label} · ${money(payAmount)}`
+                      : done
+                        ? "Grupo cobrado"
+                        : "Confirma el pago para cerrar el grupo."}
+                </DialogDescription>
+              </div>
+            </div>
+          </DialogHeader>
 
-      <div className="scroll-fade-y no-scrollbar min-h-0 flex-1 overflow-y-auto px-6 py-4">
-        <div className="flex flex-col gap-4">
           <ChargeStepNav
             steps={STEPS}
             activeId={step}
@@ -1173,7 +1175,7 @@ export function GroupChargeDialog({
         </div>
       </div>
 
-      <DialogFooter className="border-t px-6 py-4">
+      <DialogFooter className="mx-0 mb-0 shrink-0 flex-wrap rounded-none">
         {step === "review" ? (
           <>
             <Button type="button" variant="outline" onClick={goBack}>
