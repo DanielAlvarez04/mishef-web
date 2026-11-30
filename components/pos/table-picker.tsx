@@ -52,7 +52,6 @@ export function TablePicker({
   currentOrderId,
   currentTableIds,
   onConfirm,
-  onMergeOrder,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -64,7 +63,6 @@ export function TablePicker({
   currentOrderId?: string | null
   currentTableIds?: string[]
   onConfirm: (tableIds: string[]) => void
-  onMergeOrder?: (orderId: string) => void
 }) {
   const [selected, setSelected] = React.useState<string[]>(() =>
     mode === "merge" || mode === "separate"
@@ -137,14 +135,8 @@ export function TablePicker({
     return current.has(table.id)
   }
 
-  function otherOrder(table: DiningTable) {
-    return (
-      table.activeOrders.find((order) => order.id !== currentOrderId) ?? null
-    )
-  }
-
   function toggle(table: DiningTable) {
-    if (isOccupied(table)) return
+    if (mode !== "merge" && isOccupied(table)) return
 
     if (mode === "select" || mode === "change") {
       setSelected([table.id])
@@ -174,13 +166,7 @@ export function TablePicker({
 
     if (isCurrent(table)) return
 
-    if (isOccupied(table)) {
-      if (mode === "merge") {
-        const target = otherOrder(table)
-        if (target) onMergeOrder?.(target.id)
-      }
-      return
-    }
+    if (isOccupied(table) && mode !== "merge") return
 
     toggle(table)
   }
@@ -207,9 +193,9 @@ export function TablePicker({
               </DialogTitle>
               <DialogDescription>
                 {mode === "merge"
-                  ? "Agrega mesas libres a esta cuenta o une otra cuenta abierta."
+                  ? "Junta mesas para ocuparlas juntas. Cada mesa conserva su propia cuenta."
                   : mode === "separate"
-                    ? "Quita las mesas que quieras liberar. La cuenta se queda con las mesas seleccionadas."
+                    ? "Quita las mesas que quieras liberar. El grupo se queda con las mesas seleccionadas."
                     : "Las mesas ocupadas no se pueden elegir para una cuenta nueva."}
               </DialogDescription>
             </DialogHeader>
@@ -301,12 +287,17 @@ export function TablePicker({
                           status === "OCCUPIED" || status === "PREPARING"
                         const selectedTable = selected.includes(table.id)
                         const currentTable = isCurrent(table)
-                        const mergeTarget = otherOrder(table)
                         const title = [
                           tableLabel(table),
                           `${table.seats} asiento${table.seats === 1 ? "" : "s"}`,
                           SALON_STATUS_LABELS[status],
                           currentTable ? "Actual" : null,
+                          table.activeGroup
+                            ? `Junto a ${table.activeGroup.tables
+                                .filter((row) => row.table.id !== table.id)
+                                .map((row) => `Mesa ${row.table.number}`)
+                                .join(", ")}`
+                            : null,
                           table.reservation && !occupied
                             ? table.reservation.customerName
                             : null,
@@ -322,8 +313,7 @@ export function TablePicker({
                               mode === "separate"
                                 ? false
                                 : currentTable ||
-                                  (occupied &&
-                                    !(mode === "merge" && mergeTarget))
+                                  (occupied && mode !== "merge")
                             }
                             onClick={() => chooseTable(table)}
                             title={title}
@@ -353,7 +343,10 @@ export function TablePicker({
                               {table.number}
                             </span>
 
-                            {occupied && mode === "merge" && mergeTarget ? (
+                            {table.activeGroup ? (
+                              <Link2Icon className="absolute top-1.5 left-1.5 size-3 text-primary" />
+                            ) : null}
+                            {occupied && mode === "merge" && !currentTable ? (
                               <Link2Icon className="absolute top-1.5 right-1.5 size-3 text-muted-foreground" />
                             ) : null}
                           </button>
@@ -397,7 +390,7 @@ export function TablePicker({
             {mode === "change"
               ? "Cambiar mesa"
               : mode === "merge"
-                ? "Juntar seleccionadas"
+                ? "Juntar mesas"
                 : mode === "separate"
                   ? "Separar mesas"
                   : "Usar mesa"}

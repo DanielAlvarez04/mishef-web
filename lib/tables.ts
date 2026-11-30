@@ -67,6 +67,14 @@ export interface DiningTable {
     /** Rondas que siguen en cocina (disparadas, preparando o listas). */
     rounds?: Array<{ id: string }>
   }>
+  /** Grupo de mesas activo al que pertenece esta mesa. */
+  activeGroup?: {
+    id: string
+    label: string | null
+    status: string
+    tables: Array<{ table: { id: string; number: string } }>
+    orders: Array<{ id: string }>
+  } | null
   reservation?: DiningTableReservation | null
 }
 

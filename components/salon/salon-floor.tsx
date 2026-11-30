@@ -252,13 +252,12 @@ export function SalonFloor({
           null
         const occupied =
           status === "OCCUPIED" || status === "PREPARING"
-        const canMerge = mode === "merge" && Boolean(otherOrder)
         const disabled =
           mode === "edit"
             ? false
             : mode === "separate"
               ? !currentTable
-              : currentTable || (occupied && !canMerge)
+              : currentTable || (occupied && mode !== "merge")
 
         const fullStatus =
           mode === "edit" && !table.isActive
@@ -272,6 +271,12 @@ export function SalonFloor({
           `${table.seats} asiento${table.seats === 1 ? "" : "s"}`,
           fullStatus,
           currentTable ? "Actual" : null,
+          table.activeGroup
+            ? `Junto a ${table.activeGroup.tables
+                .filter((row) => row.table.id !== table.id)
+                .map((row) => `Mesa ${row.table.number}`)
+                .join(", ")}`
+            : null,
           otherOrder?.customerName ?? table.reservation?.customerName ?? null,
         ]
           .filter(Boolean)

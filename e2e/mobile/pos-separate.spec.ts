@@ -36,21 +36,21 @@ async function findOrCreateProduct(page: import("@playwright/test").Page) {
   return ((await created.json()) as { id: string }).id
 }
 
-test.describe("mesas · separar", () => {
+test.describe("mesas · juntar y separar", () => {
   let orderId: string | null = null
   let branchHeaders: Record<string, string> = headers
 
   test.afterEach(async ({ page }) => {
-    if (!orderId) return
-
-    await page.request.patch(`${API_URL}/orders/${orderId}/cancel`, {
-      headers: branchHeaders,
-      data: { reason: "Limpieza E2E de separar mesas" },
-    })
-    orderId = null
+    if (orderId) {
+      await page.request.patch(`${API_URL}/orders/${orderId}/cancel`, {
+        headers: branchHeaders,
+        data: { reason: "Limpieza E2E de juntar y separar mesas" },
+      })
+      orderId = null
+    }
   })
 
-  test("solo muestra juntar con cuenta abierta y permite separar", async ({
+  test("junta desde la comanda y separa sin fusionar cuentas", async ({
     page,
   }, testInfo) => {
     test.skip(
@@ -79,8 +79,6 @@ test.describe("mesas · separar", () => {
       },
     ])
 
-    await openRoute(page, "/pos")
-
     const tablesResponse = await page.request.get(`${API_URL}/tables`, {
       headers: branchHeaders,
     })
@@ -97,15 +95,15 @@ test.describe("mesas · separar", () => {
 
     expect(free.length).toBe(2)
 
-    const customerName = `E2E Separar ${Date.now()}`
+    const customerName = `E2E Grupo ${Date.now()}`
     const created = await page.request.post(`${API_URL}/orders`, {
       headers: branchHeaders,
       data: {
         channel: "DINE_IN",
-        tableIds: free.map((table) => table.id),
+        tableIds: [free[0].id],
         customerName,
         partySize: 2,
-        idempotencyKey: `e2e-separate-${Date.now()}`,
+        idempotencyKey: `e2e-group-${Date.now()}`,
       },
     })
 
@@ -120,18 +118,25 @@ test.describe("mesas · separar", () => {
         headers: branchHeaders,
         data: {
           items: [{ itemId: productId, quantity: 1 }],
-          idempotencyKey: `e2e-separate-round-${Date.now()}`,
+          idempotencyKey: `e2e-group-round-${Date.now()}`,
         },
       }
     )
     expect(round.ok()).toBeTruthy()
 
+    const joined = await page.request.post(`${API_URL}/order-groups/join`, {
+      headers: branchHeaders,
+      data: {
+        tableIds: [free[0].id, free[1].id],
+        orderId: order.id,
+      },
+    })
+    expect(joined.ok()).toBeTruthy()
+
     await openRoute(page, "/pos")
 
-    // Sin una cuenta abierta seleccionada no hay acción de juntar.
-    await expect(
-      page.getByRole("button", { name: "Juntar mesas" })
-    ).toHaveCount(0)
+    const dismiss = page.getByRole("button", { name: "Entendido" })
+    if (await dismiss.count()) await dismiss.click()
 
     await page
       .getByRole("button", { name: /Cuentas pendientes/ })
@@ -145,24 +150,29 @@ test.describe("mesas · separar", () => {
     await expect(row).toBeVisible()
     await row.getByRole("button", { name: "Ver comanda" }).click()
 
+    // Juntar se puede usar desde una comanda nueva o abierta.
     await expect(
-      page.getByRole("button", { name: "Juntar mesas" })
-    ).toBeVisible()
-    await expect(
-      page.getByRole("button", { name: "Separar mesas" })
+      page.locator('button[aria-label="Juntar mesas"]')
     ).toBeVisible()
 
-    await page.getByRole("button", { name: "Separar mesas" }).click()
+    // El grupo muestra el cobro conjunto y un chip por mesa.
+    await expect(
+      page.getByRole("button", { name: /Todo junto/ }).first()
+    ).toBeVisible()
+    await expect(page.getByText(`Mesa ${free[0].number}`).first()).toBeVisible()
+    await expect(page.getByText(`Mesa ${free[1].number}`).first()).toBeVisible()
+
+    await page.getByRole("button", { name: "Separar" }).first().click()
 
     const dialog = page.getByRole("dialog")
     await expect(dialog.getByText("Separar mesas").first()).toBeVisible()
 
     const canvas = dialog.getByRole("group", { name: "Plano del salón" })
-    const firstNode = canvas.getByRole("button", {
-      name: new RegExp(`^Mesa ${free[0].number}`),
+    const secondNode = canvas.getByRole("button", {
+      name: new RegExp(`^Mesa ${free[1].number}`),
     })
-    await expect(firstNode).toBeVisible()
-    await firstNode.click()
+    await expect(secondNode).toBeVisible()
+    await secondNode.click()
 
     const confirm = dialog.getByRole("button", { name: "Separar mesas" })
     await expect(confirm).toBeEnabled()
@@ -170,20 +180,19 @@ test.describe("mesas · separar", () => {
 
     await expect(page.getByText("Mesas separadas")).toBeVisible()
     await expect(
-      page.getByRole("button", { name: "Separar mesas" })
+      page.getByRole("button", { name: /Todo junto/ })
     ).toHaveCount(0)
-    await expect(
-      page.getByRole("button", { name: "Juntar mesas" })
-    ).toBeVisible()
 
     const updated = await page.request.get(`${API_URL}/orders/${order.id}`, {
       headers: branchHeaders,
     })
     expect(updated.ok()).toBeTruthy()
     const updatedOrder = (await updated.json()) as {
+      groupId: string | null
       tables: Array<{ tableId: string }>
     }
+    expect(updatedOrder.groupId).toBeNull()
     expect(updatedOrder.tables).toHaveLength(1)
-    expect(updatedOrder.tables[0]?.tableId).toBe(free[1].id)
+    expect(updatedOrder.tables[0]?.tableId).toBe(free[0].id)
   })
 })

@@ -434,8 +434,79 @@ export interface Order {
     }
   }>
   splits?: OrderSplit[]
+  /** Grupo de mesas al que pertenece la cuenta. */
+  groupId?: string | null
+  group?: OrderGroupBrief | null
   paidTotal?: string
   balance?: string
+}
+
+export type OrderGroupStatus = "OPEN" | "CLOSED" | "CANCELLED"
+
+export interface OrderGroupBrief {
+  id: string
+  label: string | null
+  status: OrderGroupStatus
+  tables: Array<{
+    tableId: string
+    table: { id: string; number: string }
+  }>
+}
+
+export interface OrderGroupTableSummary {
+  id: string
+  number: string
+  seats: number
+  zoneId: string | null
+  zoneName: string | null
+  orderId: string | null
+}
+
+export interface OrderGroupSplitSummary {
+  id: string
+  label: string | null
+  mode: SplitMode
+  guestId: string | null
+  expectedAmount: string
+  paidAmount: string
+  pendingAmount: string
+  remainingAmount: string
+  sortOrder: number
+}
+
+export interface OrderGroupOrderSummary {
+  id: string
+  tableNumber: string | null
+  status: OrderStatus
+  partySize: number
+  channel: OrderChannel
+  customerName: string | null
+  total: string
+  paidTotal: string
+  pendingTotal: string
+  balance: string
+  guests: number
+  rounds: number
+  tables: Array<{ id: string; number: string }>
+  splits: OrderGroupSplitSummary[]
+}
+
+export interface OrderGroupSummary {
+  id: string
+  organizationId: string
+  branchId: string
+  label: string
+  status: OrderGroupStatus
+  createdAt: string
+  closedAt: string | null
+  tables: OrderGroupTableSummary[]
+  orders: OrderGroupOrderSummary[]
+  totals: {
+    total: string
+    paid: string
+    pending: string
+    balance: string
+  }
 }
 
 /** Cuenta cerrada que aún puede recibir propina (ventana de 5 minutos). */

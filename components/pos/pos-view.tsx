@@ -13,7 +13,6 @@ import {
   CreditCardIcon,
   GroupIcon,
   LayoutGridIcon,
-  Link2Icon,
   Loader2Icon,
   LockIcon,
   MergeIcon,
@@ -133,7 +132,6 @@ import {
   listOpenOrders,
   listPendingTipOrders,
   deliverKitchenItem,
-  mergeOrders,
   prioritizeRound,
   releasePaymentRound,
   removeOrderGuest,
@@ -175,6 +173,7 @@ import {
   type KitchenDeliveryPolicy,
   type Order,
   type OrderChannel,
+  type OrderGroupSummary,
   type OrderGuest,
   type OrderRound,
   type PendingTipOrder,
@@ -199,6 +198,13 @@ import {
 } from "@/components/ui/card"
 import { PosCatalog } from "@/components/pos/pos-catalog"
 import { PosRenderProfiler } from "@/components/pos/pos-render-profiler"
+import { PosGroupBar } from "@/components/pos/group-bar"
+import { GroupChargeDialog } from "@/components/pos/group-charge-dialog"
+import {
+  getOrderGroup,
+  joinOrderGroup,
+  removeOrderGroupTable,
+} from "@/lib/order-groups"
 
 import { CashSessionActions, CashSessionDialog, type CashSessionAction } from "./cash-session"
 import { ChargeDialog } from "./charge-dialog"
@@ -306,6 +312,9 @@ interface OrderDraft {
   cart: CartLine[]
   channel: OrderChannel
   tableNumber: string
+  /** Grupo de mesas del borrador, si se juntó desde la comanda nueva. */
+  groupId: string | null
+  groupTableIds: string[]
   customerName: string
   customerSex: GuestSex | null
   customerAgeRange: GuestAgeRange | null
@@ -945,12 +954,16 @@ export function PosView({
   const [draftTableIds, setDraftTableIds] = React.useState<string[]>(
     initialFreeTable ? [initialFreeTable.id] : []
   )
+  const [draftGroupId, setDraftGroupId] = React.useState<string | null>(null)
+  const [draftGroupTableIds, setDraftGroupTableIds] = React.useState<string[]>(
+    []
+  )
+  const [groupSummary, setGroupSummary] =
+    React.useState<OrderGroupSummary | null>(null)
+  const [groupChargeOpen, setGroupChargeOpen] = React.useState(false)
   const [tablePickerOpen, setTablePickerOpen] = React.useState(false)
   const [tablePickerMode, setTablePickerMode] =
     React.useState<TablePickerMode>("select")
-  const [mergeAccountOrderId, setMergeAccountOrderId] = React.useState<
-    string | null
-  >(null)
   const [cancelSplitsOpen, setCancelSplitsOpen] = React.useState(false)
   const [customerName, setCustomerName] = React.useState("")
   const [customerSex, setCustomerSex] = React.useState<GuestSex | null>(null)
@@ -1087,11 +1100,56 @@ export function PosView({
     return [pendingOrder, ...liveOrders]
   }, [liveOrders, pendingOrder])
 
-  /** Ocupación local: se actualiza al mover mesas sin esperar al servidor. */
+  /** Ocupación local: se actualiza al juntar o mover mesas sin esperar al servidor. */
+  const groupedTables = React.useMemo(() => {
+    const map = new Map<string, NonNullable<DiningTable["activeGroup"]>>()
+
+    for (const order of selectOrders) {
+      if (!order.groupId || !order.group) continue
+
+      for (const row of order.group.tables) {
+        map.set(row.tableId, {
+          id: order.group.id,
+          label: order.group.label,
+          status: order.group.status,
+          tables: order.group.tables.map((entry) => ({
+            table: entry.table,
+          })),
+          orders: selectOrders
+            .filter((entry) => entry.groupId === order.groupId)
+            .map((entry) => ({ id: entry.id })),
+        })
+      }
+    }
+
+    if (
+      groupSummary &&
+      (groupSummary.id === draftGroupId ||
+        selectOrders.some((order) => order.groupId === groupSummary.id))
+    ) {
+      for (const table of groupSummary.tables) {
+        map.set(table.id, {
+          id: groupSummary.id,
+          label: groupSummary.label,
+          status: groupSummary.status,
+          tables: groupSummary.tables.map((entry) => ({
+            table: { id: entry.id, number: entry.number },
+          })),
+          orders: groupSummary.orders
+            .filter((order) => order.status === "OPEN")
+            .map((order) => ({ id: order.id })),
+        })
+      }
+    }
+
+    return map
+  }, [selectOrders, groupSummary, draftGroupId])
+
   const tablePickerTables = React.useMemo(
     () =>
       diningTables.map((table) => ({
         ...table,
+        activeGroup: groupedTables.get(table.id) ?? table.activeGroup ?? null,
         activeOrders: selectOrders
           .filter(
             (order) =>
@@ -1109,7 +1167,7 @@ export function PosView({
             createdAt: order.createdAt,
           })),
       })),
-    [diningTables, offlinePaidOrderIds, selectOrders]
+    [diningTables, groupedTables, offlinePaidOrderIds, selectOrders]
   )
 
   /* eslint-disable react-hooks/set-state-in-effect */
@@ -1166,6 +1224,122 @@ export function PosView({
   const activeConfirmedCount = activePayments.filter(
     (payment) => payment.status === "CONFIRMED"
   ).length
+
+  const splitAccounts = activeOrder?.splits ?? []
+  const hasSplitPayments = splitAccounts.some(
+    (split) => split.paidAmount > 0 || split.pendingAmount > 0
+  )
+  const activeGroupId = activeOrder?.groupId ?? draftGroupId
+  const resolvedDraftGroupTableIds =
+    groupSummary?.id === draftGroupId
+      ? groupSummary.tables.map((table) => table.id)
+      : draftGroupTableIds
+  const activeGroupTableIds =
+    activeOrder?.group?.tables?.map((row) => row.tableId) ??
+    resolvedDraftGroupTableIds
+  const currentGroupTableIds =
+    activeGroupTableIds.length > 0
+      ? activeGroupTableIds
+      : (activeOrder?.tables?.map((row) => row.table.id) ?? draftTableIds)
+  const hasActiveGroup =
+    Boolean(activeGroupId) && currentGroupTableIds.length > 1
+  const fallbackGroupSummary =
+    React.useMemo<OrderGroupSummary | null>(() => {
+      if (!activeOrder?.groupId || !activeOrder.group) return null
+
+      const groupOrders = selectOrders.filter(
+        (order) => order.groupId === activeOrder.groupId
+      )
+      const tables = activeOrder.group.tables.map((row) => {
+        const order = groupOrders.find((entry) =>
+          (entry.tables ?? []).some(
+            (table) => table.id === row.table.id
+          )
+        )
+
+        return {
+          id: row.table.id,
+          number: row.table.number,
+          seats: 0,
+          zoneId: null,
+          zoneName: null,
+          orderId: order?.id ?? null,
+        }
+      })
+      const orders = groupOrders.map((order) => {
+        const total = Number(order.total)
+        const paid = Number(order.paidTotal ?? 0)
+
+        return {
+          id: order.id,
+          tableNumber: order.tableNumber,
+          status: order.status,
+          partySize: order.partySize,
+          channel: order.channel ?? "DINE_IN",
+          customerName: order.customerName ?? null,
+          total: total.toFixed(2),
+          paidTotal: paid.toFixed(2),
+          pendingTotal: "0.00",
+          balance: Math.max(0, total - paid).toFixed(2),
+          guests: order.guests?.length ?? 0,
+          rounds: order.rounds?.length ?? 0,
+          tables: (order.tables ?? []).map((row) => ({
+            id: row.table.id,
+            number: row.table.number,
+          })),
+          splits: [],
+        }
+      })
+      const totals = orders.reduce(
+        (acc, order) => ({
+          total: acc.total + Number(order.total),
+          paid: acc.paid + Number(order.paidTotal),
+          pending: acc.pending + Number(order.pendingTotal),
+          balance: acc.balance + Number(order.balance),
+        }),
+        { total: 0, paid: 0, pending: 0, balance: 0 }
+      )
+
+      return {
+        id: activeOrder.groupId,
+        organizationId: "",
+        branchId: "",
+        label:
+          activeOrder.group.label ??
+          `Mesas ${tables.map((table) => table.number).join(" y ")}`,
+        status: activeOrder.group.status,
+        createdAt: activeOrder.createdAt,
+        closedAt: null,
+        tables,
+        orders,
+        totals: {
+          total: totals.total.toFixed(2),
+          paid: totals.paid.toFixed(2),
+          pending: totals.pending.toFixed(2),
+          balance: totals.balance.toFixed(2),
+        },
+      }
+    }, [activeOrder, selectOrders])
+  const effectiveGroupSummary =
+    activeGroupId && groupSummary?.id === activeGroupId
+      ? groupSummary
+      : fallbackGroupSummary
+
+  React.useEffect(() => {
+    if (!activeGroupId) return
+
+    let cancelled = false
+
+    getOrderGroup(activeGroupId).then((result) => {
+      if (!cancelled && result.ok && result.data) {
+        setGroupSummary(result.data)
+      }
+    })
+
+    return () => {
+      cancelled = true
+    }
+  }, [activeGroupId, activeOrder?.updatedAt, liveOrders.length])
 
   // Precarga el resumen de cobro al seleccionar una cuenta: el diálogo abre
   // con datos y, si el usuario espera, se refresca en segundo plano.
@@ -2110,6 +2284,8 @@ export function PosView({
       cart,
       channel,
       tableNumber,
+      groupId: draftGroupId,
+      groupTableIds: resolvedDraftGroupTableIds,
       customerName,
       customerSex,
       customerAgeRange,
@@ -2147,11 +2323,13 @@ export function PosView({
     setActiveGuestKey(draft?.activeGuestKey ?? null)
 
     if (draft) {
-      // La comanda vuelve tal como se dejó: carrito, clientes y canal.
+      // La comanda vuelve tal como se dejó: carrito, clientes, canal y grupo.
       restoringRef.current = value || "__new__"
       setCart(draft.cart)
       setChannel(draft.channel)
       setTableNumber(draft.tableNumber)
+      setDraftGroupId(draft.groupId)
+      setDraftGroupTableIds(draft.groupTableIds)
       setCustomerName(draft.customerName)
       setCustomerSex(draft.customerSex)
       setCustomerAgeRange(draft.customerAgeRange)
@@ -2177,6 +2355,9 @@ export function PosView({
       setTableNumber("1")
       setTableId("")
       setDraftTableIds([])
+      setDraftGroupId(null)
+      setDraftGroupTableIds([])
+      setGroupSummary(null)
       setCustomerName("")
       setCustomerSex(null)
       setCustomerAgeRange(null)
@@ -2208,6 +2389,9 @@ export function PosView({
     setTableNumber("1")
     setTableId("")
     setDraftTableIds([])
+    setDraftGroupId(null)
+    setDraftGroupTableIds([])
+    setGroupSummary(null)
     setCustomerName("")
     setCustomerSex(null)
     setCustomerAgeRange(null)
@@ -2421,6 +2605,9 @@ export function PosView({
     setTableNumber("1")
     setTableId("")
     setDraftTableIds([])
+    setDraftGroupId(null)
+    setDraftGroupTableIds([])
+    setGroupSummary(null)
     setCustomerName("")
     setCustomerSex(null)
     setCustomerAgeRange(null)
@@ -2485,6 +2672,7 @@ export function PosView({
     try {
       const result = await createPosDraft({
         orderId: orderId || undefined,
+        groupId: draftGroupId ?? undefined,
         channel,
         tableNumber:
           channel === "DINE_IN" ? tableNumber.trim() || undefined : undefined,
@@ -2548,6 +2736,9 @@ export function PosView({
     setTableNumber(draft.tableNumber ?? "1")
     setTableId(draft.tableId ?? "")
     setDraftTableIds(draft.tableId ? [draft.tableId] : [])
+    setDraftGroupId(draft.groupId)
+    setDraftGroupTableIds([])
+    setGroupSummary(null)
     setCustomerName(draft.customerName ?? "")
     setCustomerSex(draft.customerSex)
     setCustomerAgeRange(draft.customerAgeRange)
@@ -2700,6 +2891,10 @@ export function PosView({
       if (!targetId) {
         const created = await createOrder({
           channel,
+          groupId:
+            channel === "DINE_IN" && draftGroupId
+              ? draftGroupId
+              : undefined,
           tableNumber:
             channel === "DINE_IN"
               ? tableNumber.trim() || "1"
@@ -3403,6 +3598,35 @@ export function PosView({
 
                 {isDineIn ? (
                   <div className="flex flex-col gap-3">
+                    <PosGroupBar
+                      group={effectiveGroupSummary}
+                      activeOrderId={activeOrder?.id ?? ""}
+                      onSelectOrder={(id) => {
+                        selectOrder(id)
+                        setComandaOpen(true)
+                      }}
+                      onOpenTable={(tableId, number) => {
+                        if (cart.length > 0) {
+                          toast.info(
+                            "Envía o guarda la comanda actual antes de abrir otra mesa."
+                          )
+                          return
+                        }
+
+                        selectOrder("")
+                        setDraftGroupId(activeGroupId)
+                        setDraftGroupTableIds(currentGroupTableIds)
+                        setDraftTableIds([tableId])
+                        setTableId(tableId)
+                        setTableNumber(number)
+                        setComandaOpen(true)
+                      }}
+                      onChargeTogether={() => setGroupChargeOpen(true)}
+                      onSeparate={() => {
+                        setTablePickerMode("separate")
+                        setTablePickerOpen(true)
+                      }}
+                    />
                     <div className="grid grid-cols-2 items-end gap-2">
                       <div className="flex flex-col gap-2">
                         <Label htmlFor="pos-table">Mesa</Label>
@@ -3415,6 +3639,12 @@ export function PosView({
                             onClick={() => {
                               if (activeOrder && activeTableIds.length === 0) {
                                 toast.error("La cuenta no tiene mesas asignadas")
+                                return
+                              }
+                              if (activeOrder?.groupId || (!activeOrder && draftGroupId)) {
+                                toast.info(
+                                  "Separa la mesa del grupo antes de cambiarla de mesa."
+                                )
                                 return
                               }
                               posCapture.noteComandaInteraction()
@@ -3442,23 +3672,23 @@ export function PosView({
                                   : `Mesa ${tableNumber}`}
                             </span>
                           </Button>
-                          {activeOrder ? (
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="icon"
-                              aria-label="Juntar mesas"
-                              title="Juntar mesas"
-                              onClick={() => {
-                                posCapture.noteComandaInteraction()
-                                setTablePickerMode("merge")
-                                setTablePickerOpen(true)
-                              }}
-                            >
-                              <MergeIcon />
-                            </Button>
-                          ) : null}
-                          {activeOrder && activeTableIds.length > 1 ? (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="icon"
+                            aria-label="Juntar mesas"
+                            title="Juntar mesas"
+                            disabled={!activeOrder && !tableId}
+                            onClick={() => {
+                              posCapture.noteComandaInteraction()
+                              setTablePickerMode("merge")
+                              setTablePickerOpen(true)
+                            }}
+                          >
+                            <MergeIcon />
+                          </Button>
+                          {hasActiveGroup ||
+                          (activeOrder && activeTableIds.length > 1) ? (
                             <Button
                               type="button"
                               variant="outline"
@@ -4051,104 +4281,200 @@ export function PosView({
   const handleTableConfirm = (ids: string[]) => {
     if (ids.length === 0) return
 
+    const uniqueIds = [...new Set(ids)]
+    const selectedTables = diningTables.filter((table) =>
+      uniqueIds.includes(table.id)
+    )
+
+    if (selectedTables.length === 0) return
+
+    const primary =
+      selectedTables.find((table) => table.id === draftTableIds[0]) ??
+      selectedTables[0]
+
+    // Pedido nuevo: juntar crea el grupo de inmediato, sin abrir cuentas.
     if (!activeOrder) {
-      const nextIds = tablePickerMode === "merge" ? ids : ids.slice(0, 1)
-      const table = diningTables.find((entry) => entry.id === nextIds[0])
-      if (!table) return
-      setDraftTableIds(nextIds)
-      setTableId(table.id)
-      setTableNumber(table.number)
+      if (tablePickerMode === "merge") {
+        void (async () => {
+          const result = await joinOrderGroup(uniqueIds)
+
+          if (!result.ok) {
+            toast.error(result.message ?? "No se pudieron juntar las mesas")
+            return
+          }
+
+          if (!result.data) {
+            setDraftGroupId(null)
+            setDraftGroupTableIds([])
+            setGroupSummary(null)
+          } else {
+            setDraftGroupId(result.data.id)
+            setDraftGroupTableIds(result.data.tables.map((table) => table.id))
+            setGroupSummary(result.data)
+          }
+
+          setDraftTableIds([primary.id])
+          setTableId(primary.id)
+          setTableNumber(primary.number)
+          toast.success("Mesas juntadas")
+        })()
+        return
+      }
+
+      if (tablePickerMode === "separate") {
+        if (!draftGroupId) return
+
+        const remaining = new Set(uniqueIds)
+        const removed = currentGroupTableIds.filter((id) => !remaining.has(id))
+
+        void (async () => {
+          for (const tableId of removed) {
+            const result = await removeOrderGroupTable(draftGroupId, tableId)
+
+            if (!result.ok) {
+              toast.error(result.message ?? "No se pudo separar la mesa")
+              return
+            }
+
+            if (result.data && "closed" in result.data) break
+          }
+
+          const nextPrimary = selectedTables[0]
+
+          setDraftTableIds([nextPrimary.id])
+          setTableId(nextPrimary.id)
+          setTableNumber(nextPrimary.number)
+
+          if (remaining.size < 2) {
+            setDraftGroupId(null)
+            setDraftGroupTableIds([])
+            setGroupSummary(null)
+          } else {
+            setDraftGroupTableIds([...remaining])
+            const summary = await getOrderGroup(draftGroupId)
+            if (summary.ok && summary.data) setGroupSummary(summary.data)
+          }
+
+          toast.success("Mesas separadas")
+        })()
+        return
+      }
+
+      if (draftGroupId) {
+        toast.error(
+          "Separa las mesas antes de cambiar la mesa principal del pedido."
+        )
+        return
+      }
+
+      setDraftTableIds([primary.id])
+      setTableId(primary.id)
+      setTableNumber(primary.number)
       return
     }
 
-    const nextIds = tablePickerMode === "change" ? ids.slice(0, 1) : ids
-    const selectedTables = diningTables.filter((table) =>
-      nextIds.includes(table.id)
-    )
-    const primary = selectedTables[0]
+    if (tablePickerMode === "change") {
+      if (activeOrder.groupId) {
+        toast.error("Separa la mesa del grupo antes de cambiarla de mesa.")
+        return
+      }
 
-    if (!primary) return
+      const orderBeingChanged = activeOrder
+      const previousNumber = orderBeingChanged.tableNumber
+      const previousTables = orderBeingChanged.tables
+      const endLocalPerf = startPosPerf("table-change.local")
 
-    const orderBeingChanged = activeOrder
-    const previousNumber = orderBeingChanged.tableNumber
-    const previousTables = orderBeingChanged.tables
-    const endLocalPerf = startPosPerf("table-change.local")
+      patchOrderLocal(orderBeingChanged.id, {
+        tableNumber: primary.number,
+        tables: [
+          {
+            id: `local-${primary.id}`,
+            isPrimary: true,
+            table: primary,
+          },
+        ],
+      })
+      setTableNumber(primary.number)
+      endLocalPerf({ tables: 1 })
 
-    // La cabecera y el deck cambian al instante; la API confirma después.
-    patchOrderLocal(orderBeingChanged.id, {
-      tableNumber: primary.number,
-      tables: selectedTables.map((table, index) => ({
-        id: `local-${table.id}`,
-        isPrimary: index === 0,
-        table,
-      })),
-    })
-    setTableNumber(primary.number)
-    endLocalPerf({ tables: selectedTables.length })
+      void (async () => {
+        const endApiPerf = startPosPerf("table-change.api")
 
-    void (async () => {
-      const endApiPerf = startPosPerf("table-change.api")
+        try {
+          const result = await updateOrderTables(orderBeingChanged.id, [
+            primary.id,
+          ])
 
-      try {
-        const result = await updateOrderTables(orderBeingChanged.id, nextIds)
+          if (!result.ok || !result.data) {
+            patchOrderLocal(orderBeingChanged.id, {
+              tableNumber: previousNumber,
+              tables: previousTables,
+            })
+            setTableNumber(previousNumber ?? "1")
+            toast.error(result.message ?? "No se pudo cambiar la mesa")
+            return
+          }
+
+          patchOrderLocal(orderBeingChanged.id, {
+            tableNumber: result.data.tableNumber,
+            tables: result.data.tables,
+            updatedAt: result.data.updatedAt,
+          })
+          setTableNumber(result.data.tableNumber ?? "1")
+          toast.success("Mesa cambiada")
+        } finally {
+          endApiPerf({ tables: 1 })
+        }
+      })()
+      return
+    }
+
+    if (tablePickerMode === "merge") {
+      void (async () => {
+        const result = await joinOrderGroup(uniqueIds, activeOrder.id)
 
         if (!result.ok || !result.data) {
-          patchOrderLocal(orderBeingChanged.id, {
-            tableNumber: previousNumber,
-            tables: previousTables,
-          })
-          setTableNumber(previousNumber ?? "1")
-          toast.error(result.message ?? "No se pudieron actualizar las mesas")
+          toast.error(result.message ?? "No se pudieron juntar las mesas")
           return
         }
 
-        patchOrderLocal(orderBeingChanged.id, {
-          tableNumber: result.data.tableNumber,
-          tables: result.data.tables,
-          updatedAt: result.data.updatedAt,
-        })
-        setTableNumber(result.data.tableNumber ?? "1")
-
-        toast.success(
-          tablePickerMode === "change"
-            ? "Mesa cambiada"
-            : tablePickerMode === "separate"
-              ? "Mesas separadas"
-              : "Mesas juntadas"
-        )
-      } catch {
-        patchOrderLocal(orderBeingChanged.id, {
-          tableNumber: previousNumber,
-          tables: previousTables,
-        })
-        setTableNumber(previousNumber ?? "1")
-        toast.error("No se pudieron actualizar las mesas")
-      } finally {
-        endApiPerf({ tables: nextIds.length })
-      }
-    })()
-  }
-
-  const handleMergeOrder = (sourceOrderId: string) => {
-    setTablePickerOpen(false)
-    setMergeAccountOrderId(sourceOrderId)
-  }
-
-  const confirmMergeAccount = async () => {
-    if (!activeOrder || !mergeAccountOrderId) return
-
-    const result = await mergeOrders(activeOrder.id, mergeAccountOrderId)
-
-    if (!result.ok) {
-      toast.error(result.message ?? "No se pudieron juntar las cuentas")
+        setGroupSummary(result.data)
+        toast.success("Mesas juntadas")
+        void refreshOrders()
+      })()
       return
     }
 
-    toast.success("Cuentas juntadas · puedes cobrar todo o por cuenta")
-    setMergeAccountOrderId(null)
-    void refreshOrders()
-  }
+    if (tablePickerMode === "separate") {
+      const groupId = activeOrder.groupId
 
+      if (!groupId) {
+        toast.error("La cuenta no está unida a otras mesas")
+        return
+      }
+
+      const remaining = new Set(uniqueIds)
+      const removed = currentGroupTableIds.filter(
+        (id) => !remaining.has(id)
+      )
+
+      void (async () => {
+        for (const tableId of removed) {
+          const result = await removeOrderGroupTable(groupId, tableId)
+
+          if (!result.ok) {
+            toast.error(result.message ?? "No se pudo separar la mesa")
+            return
+          }
+
+          if (result.data && "closed" in result.data) break
+        }
+
+        toast.success("Mesas separadas")
+        void refreshOrders()
+      })()
+    }
+  }
   const handleCancelSplits = () => {
     if (!activeOrder) return
 
@@ -4223,28 +4549,6 @@ export function PosView({
     void refreshServiceData()
   }
 
-  const handleChargeAllMerged = async () => {
-    if (!activeOrder) return
-
-    if (cart.length > 0) {
-      toast.info("Envía la nueva ronda antes de cobrar.", {
-        description:
-          "El cobro se genera con los artículos ya guardados en la cuenta.",
-      })
-      return
-    }
-
-    const result = await cancelOrderSplits(activeOrder.id)
-
-    if (!result.ok) {
-      toast.error(result.message ?? "No se pudo unir la cuenta para cobrar")
-      return
-    }
-
-    setChargeOrder({ ...activeOrder, splits: [] })
-    setCharging(true)
-  }
-
   const handlePrintAccount = async () => {
     if (!activeOrder) return
 
@@ -4274,11 +4578,6 @@ export function PosView({
 
   const hasConfirmedPayments = (activeOrder?.payments ?? []).some(
     (payment) => payment.status === "CONFIRMED"
-  )
-  const splitAccounts = activeOrder?.splits ?? []
-  const hasMergedAccounts = splitAccounts.length > 1
-  const hasSplitPayments = splitAccounts.some(
-    (split) => split.paidAmount > 0 || split.pendingAmount > 0
   )
   const isTableServiceOrder =
     !activeOrder?.isTakeaway &&
@@ -4472,19 +4771,9 @@ export function PosView({
                     >
                       {offline.isOnline ? <CreditCardIcon /> : <BanknoteIcon />}
                       {offline.isOnline
-                        ? hasMergedAccounts
-                          ? "Cobrar por cuenta"
-                          : "Cobrar cuenta"
+                        ? "Cobrar cuenta"
                         : "Cobrar sin conexión"}
                     </Button>
-                    {hasMergedAccounts && offline.isOnline && !hasSplitPayments ? (
-                      <Button
-                        variant="outline"
-                        onClick={() => void handleChargeAllMerged()}
-                      >
-                        Cobrar todo
-                      </Button>
-                    ) : null}
                     {splitAccounts.length > 0 &&
                     offline.isOnline &&
                     !hasSplitPayments ? (
@@ -5136,7 +5425,37 @@ export function PosView({
               </div>
 
               {isDineIn ? (
-                <div className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-2">
+                <div className="flex flex-col gap-2">
+                  <PosGroupBar
+                    group={effectiveGroupSummary}
+                    activeOrderId={activeOrder?.id ?? ""}
+                    onSelectOrder={(id) => {
+                      selectOrder(id)
+                      setComandaOpen(true)
+                    }}
+                    onOpenTable={(tableId, number) => {
+                      if (cart.length > 0) {
+                        toast.info(
+                          "Envía o guarda la comanda actual antes de abrir otra mesa."
+                        )
+                        return
+                      }
+
+                      selectOrder("")
+                      setDraftGroupId(activeGroupId)
+                      setDraftGroupTableIds(currentGroupTableIds)
+                      setDraftTableIds([tableId])
+                      setTableId(tableId)
+                      setTableNumber(number)
+                      setComandaOpen(true)
+                    }}
+                    onChargeTogether={() => setGroupChargeOpen(true)}
+                    onSeparate={() => {
+                      setTablePickerMode("separate")
+                      setTablePickerOpen(true)
+                    }}
+                  />
+                  <div className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-2">
                     <div className="flex flex-col gap-1">
                       <Label
                         htmlFor="mobile-pos-table"
@@ -5153,6 +5472,12 @@ export function PosView({
                           onClick={() => {
                             if (activeOrder && activeTableIds.length === 0) {
                               toast.error("La cuenta no tiene mesas asignadas")
+                              return
+                            }
+                            if (activeOrder?.groupId) {
+                              toast.info(
+                                "Separa la mesa del grupo antes de cambiarla de mesa."
+                              )
                               return
                             }
                             posCapture.noteComandaInteraction()
@@ -5180,24 +5505,24 @@ export function PosView({
                                 : `Mesa ${tableNumber}`}
                           </span>
                         </Button>
-                        {activeOrder ? (
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="icon-sm"
-                            className="h-8"
-                            aria-label="Juntar mesas"
-                            title="Juntar mesas"
-                            onClick={() => {
-                              posCapture.noteComandaInteraction()
-                              setTablePickerMode("merge")
-                              setTablePickerOpen(true)
-                            }}
-                          >
-                            <MergeIcon />
-                          </Button>
-                        ) : null}
-                        {activeOrder && activeTableIds.length > 1 ? (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="icon-sm"
+                          className="h-8"
+                          aria-label="Juntar mesas"
+                          title="Juntar mesas"
+                          disabled={!activeOrder && !tableId}
+                          onClick={() => {
+                            posCapture.noteComandaInteraction()
+                            setTablePickerMode("merge")
+                            setTablePickerOpen(true)
+                          }}
+                        >
+                          <MergeIcon />
+                        </Button>
+                        {hasActiveGroup ||
+                        (activeOrder && activeTableIds.length > 1) ? (
                           <Button
                             type="button"
                             variant="outline"
@@ -5269,6 +5594,7 @@ export function PosView({
                       </ButtonGroup>
                     </div>
                   </div>
+                </div>
               ) : displayChannel === "COUNTER" || displayChannel === "PHONE" ? (
                 activeOrder ? (
                   <p className="text-xs text-muted-foreground">
@@ -5676,7 +6002,7 @@ export function PosView({
       </AlertDialog>
 
       <TablePicker
-        key={`${tablePickerMode}-${tablePickerOpen ? "open" : "closed"}-${activeTableIds.join("|")}`}
+        key={`${tablePickerMode}-${tablePickerOpen ? "open" : "closed"}-${currentGroupTableIds.join("|")}`}
         open={tablePickerOpen}
         onOpenChange={setTablePickerOpen}
         tables={tablePickerTables}
@@ -5685,9 +6011,8 @@ export function PosView({
         isPhone={isPhone}
         mode={tablePickerMode}
         currentOrderId={activeOrder?.id ?? null}
-        currentTableIds={activeTableIds}
+        currentTableIds={currentGroupTableIds}
         onConfirm={handleTableConfirm}
-        onMergeOrder={handleMergeOrder}
       />
 
       <PosDraftsSheet
@@ -5744,32 +6069,6 @@ export function PosView({
       />
 
       <AlertDialog
-        open={Boolean(mergeAccountOrderId)}
-        onOpenChange={(open) => !open && setMergeAccountOrderId(null)}
-      >
-        <AlertDialogContent size="sm">
-          <AlertDialogHeader>
-            <AlertDialogMedia>
-              <Link2Icon />
-            </AlertDialogMedia>
-            <AlertDialogTitle>¿Juntar las cuentas?</AlertDialogTitle>
-            <AlertDialogDescription>
-              Las rondas y clientes de la otra cuenta se moverán a esta. Podrás
-              cobrar todo junto o por cuenta desde el diálogo de cobro.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancelar</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={() => void confirmMergeAccount()}
-            >
-              Juntar cuentas
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-
-      <AlertDialog
         open={cancelSplitsOpen}
         onOpenChange={setCancelSplitsOpen}
       >
@@ -5792,6 +6091,29 @@ export function PosView({
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      {groupChargeOpen && effectiveGroupSummary ? (
+        <GroupChargeDialog
+          group={effectiveGroupSummary}
+          mercadoPago={mercadoPago}
+          canConfirm={canConfirm}
+          open
+          onClose={() => setGroupChargeOpen(false)}
+          onRefresh={() => {
+            void refreshOrders()
+            if (activeGroupId) {
+              void getOrderGroup(activeGroupId).then((result) => {
+                if (result.ok && result.data) setGroupSummary(result.data)
+              })
+            }
+          }}
+          onDone={() => {
+            setGroupChargeOpen(false)
+            void refreshOrders()
+            void refreshServiceData()
+          }}
+        />
+      ) : null}
 
       {charging && dialogOrder ? (
         <ChargeDialog

@@ -91,7 +91,7 @@ export function tableStatus(table: DiningTable): SalonTableStatus {
     return "PREPARING"
   }
 
-  if (table.activeOrders.length > 0) return "OCCUPIED"
+  if (table.activeOrders.length > 0 || table.activeGroup) return "OCCUPIED"
 
   if (table.reservation) return "RESERVED"
 

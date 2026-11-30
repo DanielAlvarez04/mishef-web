@@ -59,6 +59,8 @@ export interface CreateOrderGuestInput {
 export interface CreateOrderInput {
   tableNumber?: string
   tableIds?: string[]
+  /** Grupo de mesas al que pertenece la cuenta. */
+  groupId?: string
   partySize?: number
   isTakeaway?: boolean
   channel?: OrderChannel
@@ -218,19 +220,6 @@ export async function updateOrderTables(
     `/orders/${orderId}/tables`,
     "PATCH",
     { tableIds },
-    KITCHEN_PATHS
-  )
-}
-
-/** Junta dos cuentas abiertas de mesa. */
-export async function mergeOrders(
-  targetOrderId: string,
-  sourceOrderId: string
-): Promise<ActionResult<Order>> {
-  return mutateApi<Order>(
-    `/orders/${targetOrderId}/merge`,
-    "POST",
-    { sourceOrderId },
     KITCHEN_PATHS
   )
 }

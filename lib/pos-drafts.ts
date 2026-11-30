@@ -12,6 +12,7 @@ import type { GuestAgeRange, GuestSex, OrderChannel } from "@/lib/orders"
 export interface PosDraft {
   id: string
   orderId: string | null
+  groupId: string | null
   channel: OrderChannel
   tableNumber: string | null
   tableId: string | null
@@ -35,6 +36,7 @@ export interface PosDraft {
 
 export interface CreatePosDraftInput {
   orderId?: string
+  groupId?: string
   channel?: OrderChannel
   tableNumber?: string
   tableId?: string
