@@ -4,8 +4,8 @@ import * as React from "react"
 import { Link2Icon } from "lucide-react"
 
 import { SalonFloor } from "@/components/salon/salon-floor"
-import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { jalapenoChipClass } from "@/lib/chips"
 import {
   Dialog,
   DialogContent,
@@ -144,11 +144,9 @@ export function TablePicker({
     }
 
     setSelected((previous) =>
-      isCurrent(table)
-        ? previous
-        : previous.includes(table.id)
-          ? previous.filter((id) => id !== table.id)
-          : [...previous, table.id]
+      previous.includes(table.id)
+        ? previous.filter((id) => id !== table.id)
+        : [...previous, table.id]
     )
   }
 
@@ -163,8 +161,6 @@ export function TablePicker({
       )
       return
     }
-
-    if (mode === "merge" && isCurrent(table)) return
 
     if (isOccupied(table) && mode !== "merge" && !isCurrent(table)) return
 
@@ -193,7 +189,7 @@ export function TablePicker({
               </DialogTitle>
               <DialogDescription>
                 {mode === "merge"
-                  ? "Junta mesas para ocuparlas juntas. Cada mesa conserva su propia cuenta."
+                  ? "Junta mesas para ocuparlas juntas. Cada mesa conserva su propia cuenta. La mesa actual siempre forma parte del grupo."
                   : mode === "separate"
                     ? "Quita las mesas que quieras liberar. El grupo se queda con las mesas seleccionadas."
                     : "Las mesas ocupadas no se pueden elegir para una cuenta nueva."}
@@ -214,22 +210,17 @@ export function TablePicker({
                       key={group.key}
                       type="button"
                       size="sm"
-                      variant={
-                        group.key === activeGroup?.key ? "default" : "outline"
-                      }
+                      variant="outline"
+                      className={jalapenoChipClass(
+                        group.key === activeGroup?.key
+                      )}
                       aria-pressed={group.key === activeGroup?.key}
                       onClick={() => setActiveZoneKey(group.key)}
                     >
                       {group.name}
-                      <Badge
-                        variant={
-                          group.key === activeGroup?.key
-                            ? "secondary"
-                            : "outline"
-                        }
-                      >
+                      <span className="rounded-full bg-background/70 px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-foreground/70 dark:bg-background/30 dark:text-foreground/80">
                         {group.tables.length}
-                      </Badge>
+                      </span>
                     </Button>
                   ))}
                 </div>
@@ -289,9 +280,9 @@ export function TablePicker({
                         const currentTable = isCurrent(table)
                         const showCurrent =
                           currentTable &&
-                          (mode === "merge" ||
-                            mode === "separate" ||
-                            selected.length === 0)
+                          (mode === "merge" || mode === "separate"
+                            ? selectedTable
+                            : selected.length === 0)
                         const title = [
                           tableLabel(table),
                           `${table.seats} asiento${table.seats === 1 ? "" : "s"}`,
@@ -315,11 +306,9 @@ export function TablePicker({
                             key={table.id}
                             type="button"
                             disabled={
-                              mode === "separate"
+                              mode === "separate" || mode === "merge"
                                 ? false
-                                : mode === "merge"
-                                  ? currentTable
-                                  : occupied && !currentTable
+                                : occupied && !currentTable
                             }
                             onClick={() => chooseTable(table)}
                             title={title}

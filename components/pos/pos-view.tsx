@@ -4295,8 +4295,16 @@ export function PosView({
     // Pedido nuevo: juntar crea el grupo de inmediato, sin abrir cuentas.
     if (!activeOrder) {
       if (tablePickerMode === "merge") {
+        const anchorTable =
+          diningTables.find((table) => table.id === tableId) ??
+          diningTables.find((table) => table.id === draftTableIds[0]) ??
+          primary
+        const tableIdsToJoin = [
+          ...new Set([...uniqueIds, anchorTable.id]),
+        ]
+
         void (async () => {
-          const result = await joinOrderGroup(uniqueIds)
+          const result = await joinOrderGroup(tableIdsToJoin)
 
           if (!result.ok) {
             toast.error(result.message ?? "No se pudieron juntar las mesas")
@@ -4313,9 +4321,9 @@ export function PosView({
             setGroupSummary(result.data)
           }
 
-          setDraftTableIds([primary.id])
-          setTableId(primary.id)
-          setTableNumber(primary.number)
+          setDraftTableIds([anchorTable.id])
+          setTableId(anchorTable.id)
+          setTableNumber(anchorTable.number)
           toast.success("Mesas juntadas")
         })()
         return

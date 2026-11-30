@@ -249,7 +249,9 @@ export function SalonFloor({
         const selectedTable = selected.has(table.id)
         const showCurrent =
           currentTable &&
-          (mode === "merge" || mode === "separate" || selected.size === 0)
+          (mode === "merge" || mode === "separate"
+            ? selectedTable
+            : selected.size === 0)
         const otherOrder =
           table.activeOrders.find((order) => order.id !== currentOrderId) ??
           null
@@ -258,11 +260,9 @@ export function SalonFloor({
         const disabled =
           mode === "edit"
             ? false
-            : mode === "separate"
-              ? !currentTable
-              : mode === "merge"
-                ? currentTable
-                : occupied && !currentTable
+            : mode === "separate" || mode === "merge"
+              ? false
+              : occupied && !currentTable
 
         const fullStatus =
           mode === "edit" && !table.isActive
