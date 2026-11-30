@@ -287,11 +287,16 @@ export function TablePicker({
                           status === "OCCUPIED" || status === "PREPARING"
                         const selectedTable = selected.includes(table.id)
                         const currentTable = isCurrent(table)
+                        const showCurrent =
+                          currentTable &&
+                          (mode === "merge" ||
+                            mode === "separate" ||
+                            selected.length === 0)
                         const title = [
                           tableLabel(table),
                           `${table.seats} asiento${table.seats === 1 ? "" : "s"}`,
                           SALON_STATUS_LABELS[status],
-                          currentTable ? "Actual" : null,
+                          showCurrent ? "Actual" : null,
                           table.activeGroup
                             ? `Junto a ${table.activeGroup.tables
                                 .filter((row) => row.table.id !== table.id)
@@ -328,7 +333,7 @@ export function TablePicker({
                               "disabled:cursor-not-allowed",
                               selectedTable
                                 ? "border-primary bg-primary/10 ring-2 ring-primary/30"
-                                : currentTable
+                                : showCurrent
                                   ? "border-primary/50 bg-primary/5 ring-1 ring-primary/30"
                                   : status === "RESERVED"
                                     ? "border-violet-500/50 bg-violet-500/10"
@@ -346,7 +351,7 @@ export function TablePicker({
                             {table.activeGroup ? (
                               <Link2Icon className="absolute top-1.5 left-1.5 size-3 text-primary" />
                             ) : null}
-                            {occupied && mode === "merge" && !currentTable ? (
+                            {occupied && mode === "merge" && !showCurrent ? (
                               <Link2Icon className="absolute top-1.5 right-1.5 size-3 text-muted-foreground" />
                             ) : null}
                           </button>

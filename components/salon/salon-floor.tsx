@@ -247,6 +247,9 @@ export function SalonFloor({
           mode === "edit" && !table.isActive ? null : tableStatus(table)
         const currentTable = current.has(table.id)
         const selectedTable = selected.has(table.id)
+        const showCurrent =
+          currentTable &&
+          (mode === "merge" || mode === "separate" || selected.size === 0)
         const otherOrder =
           table.activeOrders.find((order) => order.id !== currentOrderId) ??
           null
@@ -270,7 +273,7 @@ export function SalonFloor({
           `${table.shape === "BAR" ? "Barra" : "Mesa"} ${table.number}`,
           `${table.seats} asiento${table.seats === 1 ? "" : "s"}`,
           fullStatus,
-          currentTable ? "Actual" : null,
+          showCurrent ? "Actual" : null,
           table.activeGroup
             ? `Junto a ${table.activeGroup.tables
                 .filter((row) => row.table.id !== table.id)
@@ -290,7 +293,7 @@ export function SalonFloor({
             canvas={activeCanvas}
             disabled={disabled}
             selected={selectedTable}
-            current={currentTable}
+            current={showCurrent}
             status={status}
             showDetails={showDetails}
             title={title}
