@@ -2489,6 +2489,7 @@ export function PosView({
     void refreshServiceData()
 
     if (mode !== "pending") {
+      setServiceRoundsLoading(true)
       void refreshFullServiceRounds()
     }
   }

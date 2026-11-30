@@ -710,13 +710,7 @@ export function PosServiceQueueSheet({
       new Date(order.closedAt).getTime() > now - 5 * 60 * 1000
   )
   const readyItemRows =
-    mode === "ready"
-      ? readyItems.filter(
-          (item) =>
-            deliveryPolicy === "PER_ITEM" ||
-            !visibleRounds.some((round) => round.id === item.roundId)
-        )
-      : []
+    mode === "ready" && deliveryPolicy === "PER_ITEM" ? readyItems : []
   const pendingRows: PendingRow[] =
     mode === "pending"
       ? [
