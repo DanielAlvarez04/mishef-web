@@ -124,6 +124,20 @@ export function TablePicker({
   const activeGroup =
     groups.find((group) => group.key === activeZoneKey) ?? groups[0] ?? null
   const effectiveView: TablePickerView = isPhone ? "CARDS" : view
+  const selectedTable =
+    tables.find((table) => table.id === selected[0]) ?? null
+  const selectedOpensAccount =
+    mode === "select" &&
+    selectedTable !== null &&
+    (selectedTable.activeOrders.length > 0 ||
+      (selectedTable.activeGroup?.orders.length ?? 0) > 0)
+
+  function hasOpenAccount(table: DiningTable) {
+    return (
+      table.activeOrders.length > 0 ||
+      (table.activeGroup?.orders.length ?? 0) > 0
+    )
+  }
 
   function isOccupied(table: DiningTable) {
     const status = tableStatus(table)
@@ -162,6 +176,14 @@ export function TablePicker({
       return
     }
 
+    if (mode === "select") {
+      if (!table.isActive) return
+      if (isOccupied(table) && !hasOpenAccount(table)) return
+
+      setSelected([table.id])
+      return
+    }
+
     if (isOccupied(table) && mode !== "merge" && !isCurrent(table)) return
 
     toggle(table)
@@ -192,7 +214,9 @@ export function TablePicker({
                   ? "Junta mesas para ocuparlas juntas. Cada mesa conserva su propia cuenta."
                   : mode === "separate"
                     ? "Quita las mesas que quieras liberar. El grupo se queda con las mesas seleccionadas."
-                    : "Las mesas ocupadas no se pueden elegir para una cuenta nueva."}
+                    : mode === "select"
+                      ? "Elige una mesa libre para una cuenta nueva o una mesa ocupada para abrir su comanda."
+                      : "Solo puedes mover la cuenta a una mesa libre."}
               </DialogDescription>
             </DialogHeader>
 
@@ -288,6 +312,11 @@ export function TablePicker({
                           `${table.seats} asiento${table.seats === 1 ? "" : "s"}`,
                           SALON_STATUS_LABELS[status],
                           showCurrent ? "Actual" : null,
+                          mode === "select" &&
+                          occupied &&
+                          hasOpenAccount(table)
+                            ? "Abre su cuenta"
+                            : null,
                           table.activeGroup
                             ? `Junto a ${table.activeGroup.tables
                                 .filter((row) => row.table.id !== table.id)
@@ -308,7 +337,9 @@ export function TablePicker({
                             disabled={
                               mode === "separate" || mode === "merge"
                                 ? false
-                                : occupied && !currentTable
+                                : mode === "select"
+                                  ? occupied && !hasOpenAccount(table)
+                                  : occupied && !currentTable
                             }
                             onClick={() => chooseTable(table)}
                             title={title}
@@ -388,7 +419,9 @@ export function TablePicker({
                 ? "Juntar mesas"
                 : mode === "separate"
                   ? "Separar mesas"
-                  : "Usar mesa"}
+                  : selectedOpensAccount
+                    ? "Abrir cuenta"
+                    : "Usar mesa"}
           </Button>
         </DialogFooter>
       </DialogContent>

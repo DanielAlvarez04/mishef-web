@@ -150,7 +150,12 @@ import { cancelOrderSplits } from "@/lib/split-actions"
 import type { MercadoPagoPointConfig } from "@/lib/mercadopago"
 import { isPdvTerminal } from "@/lib/mercadopago"
 import type { PosDisplayInfo, PosDisplayState } from "@/lib/pos-display"
-import type { DiningTable, DiningZone, TablePickerView } from "@/lib/tables"
+import {
+  suggestAvailableTable,
+  type DiningTable,
+  type DiningZone,
+  type TablePickerView,
+} from "@/lib/tables"
 import {
   GUEST_AGE_RANGES,
   GUEST_AGE_RANGE_LABELS,
@@ -943,15 +948,16 @@ export function PosView({
     },
     [setPreferredChannel]
   )
-  const initialFreeTable = diningTables.find(
-    (table) => table.isActive && table.activeOrders.length === 0
-  )
+  const initialSuggestedTable = suggestAvailableTable(diningTables, 1)
   const [tableNumber, setTableNumber] = React.useState(
-    initialFreeTable?.number ?? "1"
+    initialSuggestedTable?.number ?? ""
   )
-  const [tableId, setTableId] = React.useState(initialFreeTable?.id ?? "")
+  const [tableId, setTableId] = React.useState(initialSuggestedTable?.id ?? "")
   const [draftTableIds, setDraftTableIds] = React.useState<string[]>(
-    initialFreeTable ? [initialFreeTable.id] : []
+    initialSuggestedTable ? [initialSuggestedTable.id] : []
+  )
+  const autoTableIdRef = React.useRef<string | null>(
+    initialSuggestedTable?.id ?? null
   )
   const [draftGroupId, setDraftGroupId] = React.useState<string | null>(null)
   const [draftGroupTableIds, setDraftGroupTableIds] = React.useState<string[]>(
@@ -1170,6 +1176,26 @@ export function PosView({
           })),
       })),
     [diningTables, groupedTables, offlinePaidOrderIds, selectOrders]
+  )
+
+  /**
+   * Aplica la mesa sugerida a la captura nueva. Las mesas que se acaban de
+   * ocupar pueden excluirse mientras el refresco del POS termina de llegar.
+   */
+  const applySuggestedTable = React.useCallback(
+    (size: number, excludeTableIds?: Iterable<string>) => {
+      const suggestion = suggestAvailableTable(tablePickerTables, size, {
+        excludeIds: excludeTableIds,
+      })
+
+      autoTableIdRef.current = suggestion?.id ?? null
+      setTableId(suggestion?.id ?? "")
+      setTableNumber(suggestion?.number ?? "")
+      setDraftTableIds(suggestion ? [suggestion.id] : [])
+
+      return suggestion
+    },
+    [tablePickerTables]
   )
 
   /* eslint-disable react-hooks/set-state-in-effect */
@@ -1669,7 +1695,7 @@ export function PosView({
     setPendingOrder((current) => (current?.id === orderId ? null : current))
     setCart([])
     resetChannel()
-    setTableNumber("1")
+    applySuggestedTable(1)
     setCustomerName("")
     setCustomerSex(null)
     setCustomerAgeRange(null)
@@ -1683,7 +1709,7 @@ export function PosView({
     setPendingProductId(null)
     dismissComboNotice()
     setComboConflict(null)
-  }, [liveOrders, orderId, resetChannel])
+  }, [applySuggestedTable, liveOrders, orderId, resetChannel])
 
   // Sin «General»: en mesa siempre hay un cliente activo. Si el cliente
   // seleccionado desaparece, se toma el primero de la lista. En mostrador no
@@ -2284,6 +2310,10 @@ export function PosView({
   const selectOrder = (value: string) => {
     if (value === orderId) return
 
+    // Una cuenta abierta o un borrador restaurado conservan su mesa; no se
+    // reemplazan por la sugerencia automática.
+    if (value) autoTableIdRef.current = null
+
     // Guarda lo capturado en la comanda actual antes de cambiar. El borrador
     // de «Nueva cuenta» usa la clave vacía.
     draftsRef.current.set(orderId, {
@@ -2358,9 +2388,7 @@ export function PosView({
       setGuests([{ key: newGuestKey(), name: "", savedName: "", sex: null, ageRange: null }])
       setPartySize(1)
       resetChannel()
-      setTableNumber("1")
-      setTableId("")
-      setDraftTableIds([])
+      applySuggestedTable(1)
       setDraftGroupId(null)
       setDraftGroupTableIds([])
       setGroupSummary(null)
@@ -2374,7 +2402,7 @@ export function PosView({
   }
 
   /** Deja limpia la comanda nueva (borrador `""`). */
-  function resetNewDraft() {
+  function resetNewDraft(excludeTableIds?: Iterable<string>) {
     draftsRef.current.delete("")
     posCapture.discard()
     setOrderId("")
@@ -2392,9 +2420,7 @@ export function PosView({
     setPartySizeDraft("1")
     setActiveGuestKey(null)
     resetChannel()
-    setTableNumber("1")
-    setTableId("")
-    setDraftTableIds([])
+    applySuggestedTable(1, excludeTableIds)
     setDraftGroupId(null)
     setDraftGroupTableIds([])
     setGroupSummary(null)
@@ -2553,7 +2579,7 @@ export function PosView({
     setServiceQueueMode(null)
 
     if (orderId === round.order.id) {
-      resetNewDraft()
+      resetNewDraft(currentGroupTableIds)
       setPendingOrder(null)
       setComandaOpen(false)
     }
@@ -2605,12 +2631,10 @@ export function PosView({
   })
 
   /** Deja limpia la captura para atender al siguiente comensal. */
-  const clearDraftCapture = () => {
+  const clearDraftCapture = (excludeTableIds?: Iterable<string>) => {
     setCart([])
     resetChannel()
-    setTableNumber("1")
-    setTableId("")
-    setDraftTableIds([])
+    applySuggestedTable(1, excludeTableIds)
     setDraftGroupId(null)
     setDraftGroupTableIds([])
     setGroupSummary(null)
@@ -2798,7 +2822,7 @@ export function PosView({
     }
 
     if (channel === "DINE_IN" && !tableNumber.trim()) {
-      toast.error("Escribe el número de mesa")
+      toast.error("Selecciona una mesa libre")
       return
     }
 
@@ -2877,7 +2901,7 @@ export function PosView({
       })
       setOrderId("")
       setPendingOrder(null)
-      clearDraftCapture()
+      clearDraftCapture(currentGroupTableIds)
       setComandaOpen(false)
     }
 
@@ -3090,7 +3114,7 @@ export function PosView({
       draftsRef.current.delete("")
       setOrderId("")
       setPendingOrder(null)
-      clearDraftCapture()
+      clearDraftCapture(currentGroupTableIds)
       setComandaOpen(false)
 
       // En cobro anticipado el diálogo refresca al cerrarse; no competir con
@@ -3399,6 +3423,15 @@ export function PosView({
     setPartySizeDraft(String(target))
     endLocalPerf({ target, guests: guests.length })
 
+    if (
+      !orderId &&
+      !draftGroupId &&
+      autoTableIdRef.current !== null &&
+      autoTableIdRef.current === tableId
+    ) {
+      applySuggestedTable(target)
+    }
+
     if (!orderId) return
 
     const endBatchPerf = startPosPerf("party-size.batch")
@@ -3487,6 +3520,15 @@ export function PosView({
       )
       setPartySize(nextPartySize)
       setPartySizeDraft(String(nextPartySize))
+
+      if (
+        !orderId &&
+        !draftGroupId &&
+        autoTableIdRef.current !== null &&
+        autoTableIdRef.current === tableId
+      ) {
+        applySuggestedTable(nextPartySize)
+      }
 
       if (activeGuestKey === removedKey) setActiveGuestKey(fallbackGuestKey)
 
@@ -3651,7 +3693,9 @@ export function PosView({
                                           }`
                                       )
                                       .join(" + ")
-                                  : `Mesa ${tableNumber}`}
+                                  : tableNumber
+                                    ? `Mesa ${tableNumber}`
+                                    : "Sin mesa"}
                             </span>
                           </Button>
                           <Button
@@ -4281,12 +4325,32 @@ export function PosView({
 
     if (selectedTables.length === 0) return
 
+    // Al elegir una mesa manualmente, la sugerencia automática deja de moverla.
+    autoTableIdRef.current = null
+
     const primary =
       selectedTables.find((table) => table.id === draftTableIds[0]) ??
       selectedTables[0]
 
     // Pedido nuevo: juntar crea el grupo de inmediato, sin abrir cuentas.
     if (!activeOrder) {
+      if (tablePickerMode === "select") {
+        const enriched = tablePickerTables.find(
+          (table) => table.id === primary.id
+        )
+        const raw = diningTables.find((table) => table.id === primary.id)
+        const targetOrderId =
+          enriched?.activeOrders[0]?.id ??
+          raw?.activeOrders[0]?.id ??
+          enriched?.activeGroup?.orders[0]?.id ??
+          null
+
+        if (targetOrderId) {
+          selectOrder(targetOrderId)
+          return
+        }
+      }
+
       if (tablePickerMode === "merge") {
         const anchorTable =
           diningTables.find((table) => table.id === tableId) ??
@@ -5480,7 +5544,9 @@ export function PosView({
                                         }`
                                     )
                                     .join("+")
-                                : `Mesa ${tableNumber}`}
+                                : tableNumber
+                                  ? `Mesa ${tableNumber}`
+                                  : "Sin mesa"}
                           </span>
                         </Button>
                         <Button
@@ -6162,9 +6228,7 @@ export function PosView({
               setGuests([{ key: newGuestKey(), name: "", savedName: "", sex: null, ageRange: null }])
               setPartySize(1)
               setActiveGuestKey(null)
-              setTableNumber("1")
-              setTableId("")
-              setDraftTableIds([])
+              applySuggestedTable(1)
               resetChannel()
               setCustomerName("")
               setCustomerSex(null)

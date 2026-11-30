@@ -257,12 +257,17 @@ export function SalonFloor({
           null
         const occupied =
           status === "OCCUPIED" || status === "PREPARING"
+        const hasOpenAccount =
+          table.activeOrders.length > 0 ||
+          (table.activeGroup?.orders.length ?? 0) > 0
         const disabled =
           mode === "edit"
             ? false
             : mode === "separate" || mode === "merge"
               ? false
-              : occupied && !currentTable
+              : mode === "select"
+                ? occupied && !hasOpenAccount
+                : occupied && !currentTable
 
         const fullStatus =
           mode === "edit" && !table.isActive
@@ -276,6 +281,9 @@ export function SalonFloor({
           `${table.seats} asiento${table.seats === 1 ? "" : "s"}`,
           fullStatus,
           showCurrent ? "Actual" : null,
+          mode === "select" && occupied && hasOpenAccount
+            ? "Abre su cuenta"
+            : null,
           table.activeGroup
             ? `Junto a ${table.activeGroup.tables
                 .filter((row) => row.table.id !== table.id)
