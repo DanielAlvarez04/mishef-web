@@ -9,7 +9,6 @@ import {
   CircleAlertIcon,
   CopyIcon,
   CreditCardIcon,
-  HandCoinsIcon,
   LinkIcon,
   Loader2Icon,
   LockIcon,
@@ -112,7 +111,7 @@ const METHOD_ICONS: Record<PaymentMethod, typeof BanknoteIcon> = {
   MERCADO_PAGO_LINK: LinkIcon,
 }
 
-type ChargeStep = "review" | "payment" | "terminal" | "tip" | "close"
+type ChargeStep = "review" | "payment" | "terminal" | "close"
 
 /** Hora local de un cobro, para la lista de pendientes. */
 function paymentTime(value: string): string {
@@ -147,7 +146,6 @@ const STEP_META: Record<
   review: { label: "Repaso", icon: ReceiptTextIcon },
   payment: { label: "Pago", icon: CreditCardIcon },
   terminal: { label: "Terminal", icon: SmartphoneIcon },
-  tip: { label: "Propina", icon: HandCoinsIcon },
   close: { label: "Cierre", icon: LockIcon },
 }
 
@@ -279,11 +277,6 @@ export function ChargeDialog({
   const pointTotal = pointPayment
     ? Number(pointPayment.amount) + Number(pointPayment.tipAmount ?? 0)
     : 0
-  const pointBase = pointPayment ? Number(pointPayment.amount) : 0
-  const pointTip = pointPayment ? Number(pointPayment.tipAmount ?? 0) : 0
-  const pointSplitLabel = pointPayment?.splitId
-    ? (splits.find((split) => split.id === pointPayment.splitId)?.label ?? null)
-    : null
   const linkTotal = linkPayment
     ? Number(linkPayment.amount) + Number(linkPayment.tipAmount ?? 0)
     : 0
@@ -659,6 +652,10 @@ export function ChargeDialog({
   const chargeTotal = Math.round((saleAmount + tip) * 100) / 100
   const cashReceived = Math.max(Number(cashInput) || 0, 0)
   const change = Math.round((cashReceived - chargeTotal) * 100) / 100
+  const cashChangeBeforeTip = Math.max(
+    0,
+    Math.round((cashReceived - saleAmount) * 100) / 100
+  )
   const canClose = balance <= 0.004
   const pendingDeliveryRounds = countPendingDeliveryRounds(order)
   const pointMinAmount = mercadoPago.minAmount ?? 5
@@ -1440,6 +1437,15 @@ export function ChargeDialog({
     }
   }
 
+  /** Usa todo el efectivo que sobra del importe como propina. */
+  const useCashChangeAsTip = () => {
+    if (method !== "CASH" || cashChangeBeforeTip <= 0) return
+
+    setTipInput(cashChangeBeforeTip.toFixed(2))
+    setTipPercentValue(null)
+    setTipSource("CUSTOM")
+  }
+
   const chooseCardTarget = (target: "POINT" | "MANUAL") => {
     if (remotePending) {
       toast.info("Cancela el cobro en la terminal antes de cambiar de método.")
@@ -1608,11 +1614,7 @@ export function ChargeDialog({
                 ? "Elige el método y el importe."
                 : step === "terminal"
                   ? "Envía el cobro a la terminal y espera la confirmación."
-                  : step === "tip"
-                    ? method === "MERCADO_PAGO_POINT"
-                      ? "Propina capturada por la terminal."
-                      : "Agrega propina si el cliente la deja."
-                    : "Confirma el pago y cierra la cuenta."}
+                  : "Confirma el pago y cierra la cuenta."}
           </DialogDescription>
         </DialogHeader>
 
@@ -2396,6 +2398,117 @@ export function ChargeDialog({
                 </div>
               )}
 
+              {method !== "MERCADO_PAGO_POINT" ? (
+                <div className="flex flex-col gap-3">
+                  <div className="flex items-end gap-2">
+                    <div className="flex min-w-0 flex-1 flex-col gap-2">
+                      <Label htmlFor="payment-tip">Propina</Label>
+                      <Input
+                        id="payment-tip"
+                        type="number"
+                        inputMode="decimal"
+                        min="0"
+                        value={tipInput}
+                        onChange={(event) => {
+                          setTipInput(event.target.value)
+                          setTipPercentValue(null)
+                          setTipSource(
+                            event.target.value.trim() === ""
+                              ? "NONE"
+                              : "CUSTOM"
+                          )
+                        }}
+                        placeholder="0.00"
+                      />
+                    </div>
+                    {method === "CASH" ? (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className="shrink-0"
+                        disabled={cashChangeBeforeTip <= 0}
+                        onClick={useCashChangeAsTip}
+                      >
+                        <span className="sm:hidden">Usar cambio</span>
+                        <span className="hidden sm:inline">
+                          Usar cambio como propina
+                        </span>
+                      </Button>
+                    ) : null}
+                  </div>
+
+                  <div className="grid grid-cols-4 gap-2">
+                    {[0, 10, 15, 20].map((percent) => {
+                      const suggested =
+                        percent === 0
+                          ? 0
+                          : Math.round(saleAmount * percent) / 100
+                      const active =
+                        percent === 0
+                          ? tip === 0
+                          : Math.abs(tip - suggested) < 0.005
+
+                      return (
+                        <button
+                          key={percent}
+                          type="button"
+                          aria-pressed={active}
+                          disabled={saleAmount <= 0}
+                          onClick={() => {
+                            setTipInput(
+                              percent === 0 ? "" : suggested.toFixed(2)
+                            )
+                            setTipPercentValue(
+                              percent === 0 ? null : percent
+                            )
+                            setTipSource(
+                              percent === 0 ? "NONE" : "SUGGESTED"
+                            )
+                          }}
+                          className={cn(
+                            "flex flex-col items-center justify-center gap-0.5 rounded-lg border px-1 py-1.5 text-xs transition-colors disabled:cursor-not-allowed disabled:opacity-50",
+                            active
+                              ? "border-primary bg-primary/10 ring-1 ring-primary/40"
+                              : "bg-card hover:bg-muted/50"
+                          )}
+                        >
+                          <span className="font-medium">
+                            {percent === 0 ? "Sin propina" : `${percent}%`}
+                          </span>
+                          {percent > 0 ? (
+                            <span className="text-[10px] text-muted-foreground tabular-nums">
+                              {money(suggested)}
+                            </span>
+                          ) : null}
+                        </button>
+                      )
+                    })}
+                  </div>
+
+                  <div className="flex items-center justify-between rounded-lg border bg-secondary/30 px-3 py-2 text-sm">
+                    <span className="text-muted-foreground">
+                      Total a cobrar
+                    </span>
+                    <span className="font-semibold tabular-nums">
+                      {money(chargeTotal)}
+                    </span>
+                  </div>
+
+                  {tip > 0 ? (
+                    <p className="text-xs text-muted-foreground">
+                      Importe {money(saleAmount)} + propina {money(tip)}.
+                    </p>
+                  ) : null}
+
+                  {displayTipPercent && displayTipPercent > 0 ? (
+                    <p className="text-xs text-muted-foreground">
+                      Propina elegida por el cliente en la pantalla (
+                      {displayTipPercent}%).
+                    </p>
+                  ) : null}
+                </div>
+              ) : null}
+
               {method === "MERCADO_PAGO_POINT" ? (
                 <div className="flex flex-col gap-2">
                   <Label htmlFor="point-terminal">Terminal</Label>
@@ -2481,134 +2594,6 @@ export function ChargeDialog({
           )}
 
             </>
-          ) : null}
-
-          {step === "tip" ? (
-            method === "MERCADO_PAGO_POINT" ? (
-              <div className="flex flex-col gap-3 rounded-lg border p-4">
-                <div className="flex items-center gap-2 text-sm font-medium">
-                  <SmartphoneIcon className="size-4 text-primary" />
-                  {terminalTipSupport === false
-                    ? "Esta terminal no captura propina"
-                    : "Propina capturada en la terminal"}
-                </div>
-                {terminalTipSupport !== true ? (
-                  <p className="rounded-md border border-amber-500/40 bg-amber-500/10 px-2.5 py-2 text-xs text-amber-700 dark:text-amber-300">
-                    {terminalTipSupport === false
-                      ? "Point Smart 1 y Point Air 2 no permiten propina desde la terminal. El cobro se registra únicamente por la venta."
-                      : "No has indicado el modelo de la terminal. Solo Point Smart 2 captura propina; si es Smart 1, el monto será $0. Puedes configurarlo en Configuración → Pagos."}
-                  </p>
-                ) : null}
-                {pointPayment?.status === "CONFIRMED" ? (
-                  <>
-                    {pointSplitLabel ? (
-                      <p className="text-xs text-muted-foreground">
-                        Parte: {pointSplitLabel}
-                      </p>
-                    ) : null}
-                    <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
-                      <dt className="text-muted-foreground">Venta</dt>
-                      <dd className="text-right tabular-nums">
-                        {money(pointBase)}
-                      </dd>
-                      <dt className="text-muted-foreground">Propina</dt>
-                      <dd className="text-right font-medium tabular-nums">
-                        {money(pointTip)}
-                      </dd>
-                      <dt className="font-medium">Total cobrado</dt>
-                      <dd className="text-right font-medium tabular-nums">
-                        {money(pointBase + pointTip)}
-                      </dd>
-                    </dl>
-                    <p className="text-xs text-muted-foreground">
-                      {pointTip > 0
-                        ? "La propina la eligió el cliente en la terminal Point."
-                        : terminalTipSupport === false
-                          ? "Esta terminal no captura propina."
-                          : "El cliente no dejó propina en la terminal."}
-                    </p>
-                  </>
-                ) : (
-                  <p className="text-sm text-muted-foreground">
-                    Primero envía el cobro a la terminal. Cuando el cliente
-                    pague, aquí verás la propina que dejó.
-                  </p>
-                )}
-              </div>
-            ) : (
-              <div className="flex flex-col gap-3">
-                <div className="grid grid-cols-2 gap-2 min-[420px]:grid-cols-4">
-                  {[0, 10, 15, 20].map((percent) => {
-                    const suggested =
-                      percent === 0
-                        ? 0
-                        : Math.round(saleAmount * percent) / 100
-                    const active =
-                      percent === 0
-                        ? tip === 0
-                        : Math.abs(tip - suggested) < 0.005
-
-                    return (
-                      <button
-                        key={percent}
-                        type="button"
-                        aria-pressed={active}
-                        onClick={() => {
-                          setTipInput(
-                            percent === 0 ? "" : suggested.toFixed(2)
-                          )
-                          setTipPercentValue(percent === 0 ? null : percent)
-                          setTipSource(percent === 0 ? "NONE" : "SUGGESTED")
-                        }}
-                        className={cn(
-                          "flex flex-col items-center justify-center gap-0.5 rounded-lg border p-3 text-center text-sm transition-colors",
-                          active
-                            ? "border-primary bg-primary/10 ring-1 ring-primary/40"
-                            : "bg-card hover:bg-muted/50"
-                        )}
-                      >
-                        <span className="font-medium">
-                          {percent === 0 ? "Sin propina" : `${percent}%`}
-                        </span>
-                        <span className="text-[10px] text-muted-foreground tabular-nums">
-                          {money(suggested)}
-                        </span>
-                      </button>
-                    )
-                  })}
-                </div>
-                <div className="flex flex-col gap-2">
-                  <Label htmlFor="payment-tip">Propina</Label>
-                  <Input
-                    id="payment-tip"
-                    type="number"
-                    inputMode="decimal"
-                    min="0"
-                    value={tipInput}
-                    onChange={(event) => {
-                      setTipInput(event.target.value)
-                      setTipPercentValue(null)
-                      setTipSource(
-                        event.target.value.trim() === "" ? "NONE" : "CUSTOM"
-                      )
-                    }}
-                    placeholder="0.00"
-                  />
-                </div>
-                {displayTipPercent && displayTipPercent > 0 ? (
-                  <p className="text-xs text-muted-foreground">
-                    Propina elegida por el cliente en la pantalla (
-                    {displayTipPercent}%).
-                  </p>
-                ) : null}
-                {!canConfirm ? (
-                  <p className="text-xs text-muted-foreground">
-                    Tu rol puede registrar pagos; caja o administración los
-                    confirma.
-                  </p>
-                ) : null}
-              </div>
-            )
           ) : null}
 
           {step === "close" ? (
@@ -2774,79 +2759,6 @@ export function ChargeDialog({
                     <SmartphoneIcon />
                   )}
                   Enviar cobro a terminal
-                </Button>
-              )
-            ) : null}
-
-            {step === "tip" ? (
-              method === "MERCADO_PAGO_POINT" ? (
-                <Button
-                  type="button"
-                  onClick={() => {
-                    // Ya se mostró la propina; se limpia el panel para que un
-                    // cobro posterior no reutilice esta order confirmada.
-                    setPointPayment(null)
-                    pointKey.current = null
-                    setStep(
-                      canClose
-                        ? "close"
-                        : activeSplitId
-                          ? "review"
-                          : "payment"
-                    )
-                  }}
-                  disabled={
-                    pending !== null ||
-                    pointPayment?.status !== "CONFIRMED"
-                  }
-                >
-                  Continuar
-                </Button>
-              ) : method === "MERCADO_PAGO_LINK" ? (
-                <Button
-                  type="button"
-                  onClick={() => void handleSendLink()}
-                  disabled={pending !== null || saleAmount <= 0}
-                >
-                  {pending === "link" ? (
-                    <Loader2Icon className="animate-spin" />
-                  ) : (
-                    <LinkIcon />
-                  )}
-                  Generar link de pago
-                </Button>
-              ) : canConfirm ? (
-                <>
-                  <Button
-                    type="button"
-                    onClick={() => void handleRegister(true)}
-                    disabled={pending !== null || saleAmount <= 0}
-                  >
-                    {pending === "register" ? (
-                      <Loader2Icon className="animate-spin" />
-                    ) : null}
-                    Cobrar y confirmar
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => void handleRegister(false)}
-                    disabled={pending !== null || saleAmount <= 0}
-                  >
-                    Solo registrar
-                  </Button>
-                </>
-              ) : (
-                <Button
-                  type="button"
-                  onClick={() => void handleRegister(false)}
-                  disabled={pending !== null || saleAmount <= 0}
-                >
-                  {pending === "register" ? (
-                    <Loader2Icon className="animate-spin" />
-                  ) : null}
-                  Registrar pago
                 </Button>
               )
             ) : null}

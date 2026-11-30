@@ -13,6 +13,7 @@ function Input({
   className,
   type,
   step,
+  inputMode,
   onKeyDown,
   ...props
 }: React.ComponentProps<"input">) {
@@ -22,6 +23,9 @@ function Input({
     <InputPrimitive
       type={type}
       step={isNumber ? (step ?? "0.0001") : step}
+      // En móvil un `type="number"` no siempre abre el teclado numérico; el
+      // `inputMode` explícito sí. Los campos que ya lo definen lo conservan.
+      inputMode={inputMode ?? (isNumber ? "decimal" : undefined)}
       onKeyDown={(event) => {
         if (isNumber && (event.key === "ArrowUp" || event.key === "ArrowDown")) {
           event.preventDefault()

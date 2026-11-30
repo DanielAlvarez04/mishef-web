@@ -36,6 +36,91 @@ async function findOrCreateProduct(page: Page): Promise<string> {
   return ((await created.json()) as { id: string }).id
 }
 
+test("propina cobrada con el pago no queda pendiente", async ({ page }) => {
+  test.setTimeout(120_000)
+  test.skip(
+    test.info().project.name !== "desktop-1440x900",
+    "Flujo completo una sola vez"
+  )
+
+  const productId = await findOrCreateProduct(page)
+  const customerName = `E2E Propina Pago ${Date.now()}`
+  const created = await page.request.post(`${API_URL}/orders`, {
+    headers,
+    data: {
+      channel: "COUNTER",
+      isTakeaway: true,
+      customerName,
+      idempotencyKey: `e2e-tip-payment-order-${Date.now()}`,
+    },
+  })
+
+  expect(created.ok()).toBeTruthy()
+  const order = (await created.json()) as { id: string }
+
+  const roundResponse = await page.request.post(
+    `${API_URL}/orders/${order.id}/rounds`,
+    {
+      headers,
+      data: {
+        items: [{ itemId: productId, quantity: 1 }],
+        idempotencyKey: `e2e-tip-payment-round-${Date.now()}`,
+      },
+    }
+  )
+  expect(roundResponse.ok()).toBeTruthy()
+  const round = (await roundResponse.json()) as { id: string }
+
+  for (const status of ["PREPARING", "READY", "DELIVERED"]) {
+    const transition = await page.request.patch(
+      `${API_URL}/orders/${order.id}/rounds/${round.id}/status`,
+      { headers, data: { status } }
+    )
+    expect(transition.ok()).toBeTruthy()
+  }
+
+  const current = await page.request.get(`${API_URL}/orders/${order.id}`, {
+    headers,
+  })
+  const currentOrder = (await current.json()) as { total: string }
+  const total = Number(currentOrder.total)
+
+  const payment = await page.request.post(
+    `${API_URL}/orders/${order.id}/payments`,
+    {
+      headers,
+      data: {
+        method: "CASH",
+        amount: total,
+        tipAmount: 10,
+        cashReceived: total + 10,
+        confirm: true,
+        idempotencyKey: `e2e-tip-payment-${Date.now()}`,
+      },
+    }
+  )
+  expect(payment.ok()).toBeTruthy()
+
+  const afterPayment = await page.request.get(
+    `${API_URL}/orders/${order.id}`,
+    { headers }
+  )
+  const paidOrder = (await afterPayment.json()) as {
+    status: string
+    payments: Array<{ amount: string; tipAmount: string }>
+  }
+  expect(paidOrder.status).toBe("CLOSED")
+  expect(Number(paidOrder.payments[0]?.tipAmount)).toBe(10)
+  expect(Number(paidOrder.payments[0]?.amount)).toBe(total)
+
+  const pending = await page.request.get(`${API_URL}/orders/pending-tips`, {
+    headers,
+  })
+  expect(pending.ok()).toBeTruthy()
+  const pendingList = (await pending.json()) as Array<{ id: string }>
+  expect(pendingList.some((entry) => entry.id === order.id)).toBe(false)
+})
+
 test("propina posterior al cierre", async ({ page }) => {
   test.setTimeout(120_000)
   test.skip(

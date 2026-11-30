@@ -162,6 +162,30 @@ input[type=number] {
 }
 
 /*
+ * Teclado virtual en teléfono y tablet.
+ *
+ * `MobileKeyboardGuard` publica el alto visible (`--app-vvh`) y el
+ * desplazamiento del `visualViewport` (`--app-vv-top`). Mientras hay un campo
+ * enfocado, los diálogos se ajustan para no quedar detrás del teclado.
+ */
+@media (max-width: 1024px) {
+  html[data-keyboard-open] [data-slot="dialog-content"],
+  html[data-keyboard-open] [data-slot="alert-dialog-content"] {
+    top: calc(var(--app-vv-top, 0px) + var(--app-vvh, 100dvh) / 2);
+    max-height: calc(var(--app-vvh, 100dvh) - 0.75rem);
+  }
+}
+
+@media (max-width: 767px) {
+  html[data-keyboard-open] [data-slot="dialog-content"][data-mobile="full"] {
+    top: var(--app-vv-top, 0px);
+    bottom: auto;
+    height: var(--app-vvh, 100dvh);
+    max-height: var(--app-vvh, 100dvh);
+  }
+}
+
+/*
  * Oculta la barra de desplazamiento sin desactivar el scroll.
  * Se usa en el contenedor principal de la app y en los diálogos altos
  * (artículo, receta, importaciones) para que el contenido se desplace sin el

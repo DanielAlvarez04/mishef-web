@@ -34,7 +34,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import { Separator } from "@/components/ui/separator"
 import { ChargeStepNav } from "@/components/pos/charge-step-nav"
 import { jalapenoChipClass } from "@/lib/chips"
 import { useMoney } from "@/lib/currency"
@@ -186,10 +185,15 @@ export function GroupChargeDialog({
     )
   const splitsFinished =
     splitView !== "COMBINED" && splits.length > 0 && !activeSplit
-  const tip = Number(tipInput) || 0
+  const tip = Math.max(Number(tipInput) || 0, 0)
   const charged = payAmount + tip
-  const cashReceived = Number(cashInput) || charged
+  const cashEntered = Math.max(Number(cashInput) || 0, 0)
+  const cashReceived = cashEntered || charged
   const change = Math.max(0, cashReceived - charged)
+  const cashChangeBeforeTip = Math.max(
+    0,
+    Math.round((cashEntered - payAmount) * 100) / 100
+  )
   const isProviderMethod =
     method === "MERCADO_PAGO_POINT" || method === "MERCADO_PAGO_LINK"
   const remotePending =
@@ -399,11 +403,23 @@ export function GroupChargeDialog({
   }
 
   const chooseCardTarget = (target: "POINT" | "MANUAL") => {
-    setMethod(
+    const next =
       target === "POINT" && terminals.length > 0
         ? "MERCADO_PAGO_POINT"
         : "CARD"
-    )
+
+    if (next === "MERCADO_PAGO_POINT") {
+      // La propina se captura en la terminal, no en la app.
+      setTipInput("")
+    }
+
+    setMethod(next)
+  }
+
+  const useCashChangeAsTip = () => {
+    if (method !== "CASH" || cashChangeBeforeTip <= 0) return
+
+    setTipInput(cashChangeBeforeTip.toFixed(2))
   }
 
   const goBack = () => {
@@ -867,26 +883,6 @@ export function GroupChargeDialog({
         </div>
       ) : null}
 
-      <div className="flex items-center justify-between rounded-lg border bg-secondary/30 px-3 py-2 text-sm">
-        <span className="text-muted-foreground">Total a cobrar</span>
-        <span className="font-semibold tabular-nums">{money(payAmount)}</span>
-      </div>
-
-      <div className="flex flex-col gap-2">
-        <Label htmlFor="group-tip">Propina</Label>
-        <Input
-          id="group-tip"
-          inputMode="decimal"
-          placeholder="0.00"
-          value={tipInput}
-          onChange={(event) =>
-            setTipInput(event.target.value.replace(/[^\d.]/g, ""))
-          }
-        />
-      </div>
-
-      <Separator />
-
       <div className="grid grid-cols-2 gap-2">
         {cards.map((card) => {
           const active =
@@ -935,12 +931,20 @@ export function GroupChargeDialog({
       </div>
 
       {method === "CASH" ? (
-        <div className="grid grid-cols-2 gap-2">
+        <div className="grid grid-cols-2 gap-2 min-[420px]:grid-cols-3">
+          <div className="flex flex-col gap-2">
+            <Label>Importe</Label>
+            <div className="flex h-9 items-center rounded-md border bg-muted/30 px-3 text-sm tabular-nums">
+              {money(payAmount)}
+            </div>
+          </div>
           <div className="flex flex-col gap-2">
             <Label htmlFor="group-cash">Efectivo recibido</Label>
             <Input
               id="group-cash"
+              type="number"
               inputMode="decimal"
+              min="0"
               placeholder={charged.toFixed(2)}
               value={cashInput}
               onChange={(event) =>
@@ -948,14 +952,121 @@ export function GroupChargeDialog({
               }
             />
           </div>
-          <div className="flex flex-col gap-2">
+          <div className="col-span-2 flex flex-col gap-2 min-[420px]:col-span-1">
             <Label>Cambio</Label>
             <div className="flex h-9 items-center rounded-md border px-3 text-sm tabular-nums">
-              {money(change)}
+              {cashInput
+                ? cashEntered >= charged
+                  ? money(change)
+                  : "Falta efectivo"
+                : "—"}
             </div>
           </div>
         </div>
-      ) : null}
+      ) : (
+        <div className="flex flex-col gap-2">
+          <Label>Importe</Label>
+          <div className="flex h-9 items-center rounded-md border bg-muted/30 px-3 text-sm tabular-nums">
+            {money(payAmount)}
+          </div>
+        </div>
+      )}
+
+      {method !== "MERCADO_PAGO_POINT" ? (
+        <div className="flex flex-col gap-3">
+          <div className="flex items-end gap-2">
+            <div className="flex min-w-0 flex-1 flex-col gap-2">
+              <Label htmlFor="group-tip">Propina</Label>
+              <Input
+                id="group-tip"
+                type="number"
+                inputMode="decimal"
+                min="0"
+                placeholder="0.00"
+                value={tipInput}
+                onChange={(event) =>
+                  setTipInput(event.target.value.replace(/[^\d.]/g, ""))
+                }
+              />
+            </div>
+            {method === "CASH" ? (
+              <Button
+                type="button"
+                variant="outline"
+                className="shrink-0"
+                disabled={cashChangeBeforeTip <= 0}
+                onClick={useCashChangeAsTip}
+              >
+                <span className="sm:hidden">Usar cambio</span>
+                <span className="hidden sm:inline">
+                  Usar cambio como propina
+                </span>
+              </Button>
+            ) : null}
+          </div>
+
+          <div className="grid grid-cols-4 gap-2">
+            {[0, 10, 15, 20].map((percent) => {
+              const suggested =
+                percent === 0 ? 0 : Math.round(payAmount * percent) / 100
+              const active =
+                percent === 0
+                  ? tip === 0
+                  : Math.abs(tip - suggested) < 0.005
+
+              return (
+                <button
+                  key={percent}
+                  type="button"
+                  aria-pressed={active}
+                  disabled={payAmount <= 0}
+                  onClick={() =>
+                    setTipInput(percent === 0 ? "" : suggested.toFixed(2))
+                  }
+                  className={cn(
+                    "flex flex-col items-center justify-center gap-0.5 rounded-lg border px-1 py-1.5 text-xs transition-colors disabled:cursor-not-allowed disabled:opacity-50",
+                    active
+                      ? "border-primary bg-primary/10 ring-1 ring-primary/40"
+                      : "bg-card hover:bg-muted/50"
+                  )}
+                >
+                  <span className="font-medium">
+                    {percent === 0 ? "Sin propina" : `${percent}%`}
+                  </span>
+                  {percent > 0 ? (
+                    <span className="text-[10px] text-muted-foreground tabular-nums">
+                      {money(suggested)}
+                    </span>
+                  ) : null}
+                </button>
+              )
+            })}
+          </div>
+
+          <div className="flex items-center justify-between rounded-lg border bg-secondary/30 px-3 py-2 text-sm">
+            <span className="text-muted-foreground">Total a cobrar</span>
+            <span className="font-semibold tabular-nums">{money(charged)}</span>
+          </div>
+
+          {tip > 0 ? (
+            <p className="text-xs text-muted-foreground">
+              Importe {money(payAmount)} + propina {money(tip)}.
+            </p>
+          ) : null}
+        </div>
+      ) : (
+        <>
+          <div className="flex items-center justify-between rounded-lg border bg-secondary/30 px-3 py-2 text-sm">
+            <span className="text-muted-foreground">Total a cobrar</span>
+            <span className="font-semibold tabular-nums">
+              {money(payAmount)}
+            </span>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            La propina se captura en la terminal.
+          </p>
+        </>
+      )}
 
       {method === "MERCADO_PAGO_POINT" ? (
         <div className="flex flex-col gap-2">
@@ -1000,13 +1111,6 @@ export function GroupChargeDialog({
           Tu rol puede registrar pagos; caja o administración los confirma.
         </p>
       ) : null}
-
-      <Separator />
-
-      <div className="flex items-center justify-between text-sm">
-        <span className="text-muted-foreground">Total con propina</span>
-        <span className="font-semibold tabular-nums">{money(charged)}</span>
-      </div>
     </div>
   )
 
