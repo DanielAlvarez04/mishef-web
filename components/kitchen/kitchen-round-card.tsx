@@ -95,12 +95,14 @@ function itemHasDetails(item: OrderItem) {
 
 function GroupCheckbox({
   items,
+  label,
   column,
   canWork,
   busy,
   onToggle,
 }: {
   items: OrderItem[]
+  label: string
   column: KitchenBoardCard["column"]
   canWork: boolean
   busy: boolean
@@ -120,8 +122,8 @@ function GroupCheckbox({
       checked={allChecked}
       indeterminate={indeterminate}
       disabled={busy || pending.length === 0}
-      aria-label={`Marcar ${units} unidad(es) sin opciones como listas`}
-      title={`Marcar ${units} unidad(es) sin opciones como listas`}
+      aria-label={`Marcar ${units} unidad(es) de ${label} como listas`}
+      title={`Marcar ${units} unidad(es) de ${label} como listas`}
       onCheckedChange={() => {
         if (pending.length > 0) onToggle(pending)
       }}
@@ -129,52 +131,8 @@ function GroupCheckbox({
   )
 }
 
-function ItemCheckbox({
-  item,
-  column,
-  canWork,
-  busy,
-  onToggle,
-}: {
-  item: OrderItem
-  column: KitchenBoardCard["column"]
-  canWork: boolean
-  busy: boolean
-  onToggle: (item: OrderItem) => void
-}) {
-  if (column !== "PREPARING" || !canWork) return null
-
+function ItemLine({ item }: { item: OrderItem }) {
   const checked = itemChecked(item)
-  const pending = itemPending(item)
-
-  return (
-    <Checkbox
-      className="mt-0.5"
-      checked={checked}
-      disabled={busy || !pending}
-      aria-label={`Marcar ${item.quantity}x ${item.itemName} como listo`}
-      onCheckedChange={() => {
-        if (!checked && pending) onToggle(item)
-      }}
-    />
-  )
-}
-
-function ItemLine({
-  item,
-  column,
-  canWork,
-  busy,
-  onToggle,
-}: {
-  item: OrderItem
-  column: KitchenBoardCard["column"]
-  canWork: boolean
-  busy: boolean
-  onToggle: (item: OrderItem) => void
-}) {
-  const checked = itemChecked(item)
-  const showCheckbox = column === "PREPARING" && canWork
   const exclusions = item.exclusions.map(
     (exclusion) => exclusion.ingredient.name
   )
@@ -182,53 +140,41 @@ function ItemLine({
 
   return (
     <li className={cn("flex flex-col gap-0.5", checked && "opacity-60")}>
-      <div className="flex min-w-0 items-start gap-2">
-        {showCheckbox ? (
-          <ItemCheckbox
-            item={item}
-            column={column}
-            canWork={canWork}
-            busy={busy}
-            onToggle={onToggle}
-          />
-        ) : null}
-
-        <div className="min-w-0 flex-1 text-xs text-muted-foreground">
-          <p className="min-w-0 break-words">
-            <span className="font-medium tabular-nums">
-              {item.quantity}x
-            </span>{" "}
-            {exclusions.length > 0 ? (
-              <>
-                <span className="font-medium">Sin:</span>{" "}
-                {exclusions.join(", ")}
-              </>
-            ) : withOptions.length > 0 ? (
-              <>
-                <span className="font-medium">Con:</span>{" "}
-                {withOptions.join(", ")}
-              </>
-            ) : null}
-            {item.guestName ? (
-              <span className="ml-1.5 rounded-full border border-primary/40 bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary">
-                {item.guestName}
-              </span>
-            ) : null}
-          </p>
-
-          {exclusions.length > 0 && withOptions.length > 0 ? (
-            <p className="min-w-0 break-words pl-4 text-muted-foreground">
+      <div className="min-w-0 flex-1 text-xs text-muted-foreground">
+        <p className="min-w-0 break-words">
+          <span className="font-medium tabular-nums">
+            {item.quantity}x
+          </span>{" "}
+          {exclusions.length > 0 ? (
+            <>
+              <span className="font-medium">Sin:</span>{" "}
+              {exclusions.join(", ")}
+            </>
+          ) : withOptions.length > 0 ? (
+            <>
               <span className="font-medium">Con:</span>{" "}
               {withOptions.join(", ")}
-            </p>
+            </>
           ) : null}
+          {item.guestName ? (
+            <span className="ml-1.5 rounded-full border border-primary/40 bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary">
+              {item.guestName}
+            </span>
+          ) : null}
+        </p>
 
-          {item.notes ? (
-            <p className="min-w-0 break-words pl-4 italic text-muted-foreground">
-              “{item.notes}”
-            </p>
-          ) : null}
-        </div>
+        {exclusions.length > 0 && withOptions.length > 0 ? (
+          <p className="min-w-0 break-words pl-4 text-muted-foreground">
+            <span className="font-medium">Con:</span>{" "}
+            {withOptions.join(", ")}
+          </p>
+        ) : null}
+
+        {item.notes ? (
+          <p className="min-w-0 break-words pl-4 italic text-muted-foreground">
+            “{item.notes}”
+          </p>
+        ) : null}
       </div>
     </li>
   )
@@ -240,13 +186,11 @@ export function KitchenRoundCard({
   queueMinutes,
   canWork,
   busyAction,
-  busyItemId,
   busyGroupKey,
   onStart,
   onReady,
   onPickup,
   onCancel,
-  onToggleItem,
   onToggleItems,
 }: {
   card: KitchenBoardCard
@@ -254,13 +198,11 @@ export function KitchenRoundCard({
   queueMinutes: number
   canWork: boolean
   busyAction: string | null
-  busyItemId: string | null
   busyGroupKey: string | null
   onStart: (card: KitchenBoardCard) => void
   onReady: (card: KitchenBoardCard) => void
   onPickup: (card: KitchenBoardCard) => void
   onCancel: (card: KitchenBoardCard) => void
-  onToggleItem: (card: KitchenBoardCard, item: OrderItem) => void
   onToggleItems: (
     card: KitchenBoardCard,
     groupKey: string,
@@ -323,47 +265,33 @@ export function KitchenRoundCard({
       <ul className="flex flex-col gap-1.5">
         {groups.map((group) => {
           const detailItems = group.items.filter(itemHasDetails)
-          const plainItems = group.items.filter(
-            (item) => !itemHasDetails(item)
-          )
           const groupBusy = busyGroupKey === `${card.key}:${group.key}`
+          const groupLabel = group.variantName
+            ? `${group.itemName} ${group.variantName}`
+            : group.itemName
 
           return (
             <li key={group.key} className="flex flex-col gap-1">
               <div className="flex items-start gap-2">
-                {plainItems.length > 0 ? (
-                  <GroupCheckbox
-                    items={plainItems}
-                    column={card.column}
-                    canWork={canWork}
-                    busy={groupBusy}
-                    onToggle={(items) =>
-                      onToggleItems(card, group.key, items)
-                    }
-                  />
-                ) : null}
+                <GroupCheckbox
+                  items={group.items}
+                  label={groupLabel}
+                  column={card.column}
+                  canWork={canWork}
+                  busy={groupBusy}
+                  onToggle={(items) =>
+                    onToggleItems(card, group.key, items)
+                  }
+                />
                 <p className="text-sm font-medium">
-                  {group.total}x {group.itemName}
-                  {group.variantName ? (
-                    <span className="font-normal text-muted-foreground">
-                      {" "}
-                      · {group.variantName}
-                    </span>
-                  ) : null}
+                  {group.total}x {groupLabel}
                 </p>
               </div>
 
               {detailItems.length > 0 ? (
                 <ul className="flex flex-col gap-0.5 pl-1.5">
                   {detailItems.map((item) => (
-                    <ItemLine
-                      key={item.id}
-                      item={item}
-                      column={card.column}
-                      canWork={canWork}
-                      busy={busyItemId === item.id}
-                      onToggle={(target) => onToggleItem(card, target)}
-                    />
+                    <ItemLine key={item.id} item={item} />
                   ))}
                 </ul>
               ) : null}

@@ -110,7 +110,6 @@ export function KitchenView({
   useNotificationSounds()
   const router = useRouter()
   const [pendingAction, setPendingAction] = React.useState<string | null>(null)
-  const [pendingItemId, setPendingItemId] = React.useState<string | null>(null)
   const [pendingGroupKey, setPendingGroupKey] = React.useState<string | null>(
     null
   )
@@ -288,26 +287,6 @@ export function KitchenView({
     }
   }
 
-  async function toggleItem(card: KitchenBoardCard, item: OrderItem) {
-    setPendingItemId(item.id)
-
-    try {
-      const result = await transitionKitchenItem(item.id, "READY")
-
-      if (!result.ok) {
-        toast.error(result.message ?? "No se pudo marcar el artículo")
-        return
-      }
-
-      toast.success(`${item.quantity}x ${item.itemName} listo`)
-      router.refresh()
-    } catch {
-      toast.error("No se pudo marcar el artículo")
-    } finally {
-      setPendingItemId(null)
-    }
-  }
-
   async function toggleItems(
     card: KitchenBoardCard,
     groupKey: string,
@@ -317,6 +296,7 @@ export function KitchenView({
 
     setPendingGroupKey(`${card.key}:${groupKey}`)
 
+    const units = items.reduce((sum, item) => sum + item.quantity, 0)
     let failed = false
 
     try {
@@ -326,7 +306,7 @@ export function KitchenView({
         if (!result.ok) {
           failed = true
           toast.error(
-            result.message ?? "No se pudo marcar una preparación"
+            result.message ?? "No se pudo marcar el artículo"
           )
           break
         }
@@ -334,14 +314,14 @@ export function KitchenView({
 
       if (!failed) {
         toast.success(
-          `${items.length} preparación${items.length === 1 ? "" : "es"} lista${
-            items.length === 1 ? "" : "s"
+          `${units} unidad${units === 1 ? "" : "es"} lista${
+            units === 1 ? "" : "s"
           }`
         )
       }
       router.refresh()
     } catch {
-      toast.error("No se pudieron marcar las preparaciones")
+      toast.error("No se pudo marcar el artículo")
       router.refresh()
     } finally {
       setPendingGroupKey(null)
@@ -545,7 +525,6 @@ export function KitchenView({
                       queueMinutes={queueMinutes}
                       canWork={canWork}
                       busyAction={pendingAction}
-                      busyItemId={pendingItemId}
                       busyGroupKey={pendingGroupKey}
                       onStart={(target) =>
                         void runRoundAction(target, "PREPARING")
@@ -558,9 +537,6 @@ export function KitchenView({
                       }
                       onCancel={(target) =>
                         void runRoundAction(target, "CANCELLED")
-                      }
-                      onToggleItem={(target, item) =>
-                        void toggleItem(target, item)
                       }
                       onToggleItems={(target, groupKey, items) =>
                         void toggleItems(target, groupKey, items)
