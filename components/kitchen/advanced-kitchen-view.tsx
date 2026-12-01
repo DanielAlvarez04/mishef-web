@@ -9,8 +9,6 @@ import {
   CircleXIcon,
   FlameIcon,
   HandPlatterIcon,
-  Maximize2Icon,
-  Minimize2Icon,
   PrinterIcon,
   RefreshCwIcon,
   RotateCcwIcon,
@@ -56,8 +54,12 @@ import {
   transitionKitchenTicket,
 } from "@/lib/order-actions"
 import { useWakeLock } from "@/hooks/use-wake-lock"
+import { usePersistentBoolean } from "@/hooks/use-persistent-boolean"
+import { useNotificationSounds } from "@/hooks/use-notification-sounds"
 import { formatDateTime, formatTime } from "@/lib/catalog"
+import { playNotificationSound } from "@/lib/notifications"
 import { cn } from "cn"
+import { KITCHEN_SOUND_KEY } from "./kitchen-sound-toggle"
 
 const STATUS_ICONS: Record<KitchenTicketStatus, React.ReactNode> = {
   PENDING: <TimerIcon className="size-4" />,
@@ -102,6 +104,7 @@ export function AdvancedKitchenView({
   serverNow: string
 }) {
   useWakeLock()
+  useNotificationSounds()
   const router = useRouter()
   const [now, setNow] = React.useState(() => new Date(serverNow).getTime())
   const [activeStation, setActiveStation] = React.useState(
@@ -131,7 +134,8 @@ export function AdvancedKitchenView({
   )
   const [history, setHistory] = React.useState<KitchenTicketHistoryEntry[]>([])
   const [historyLoading, setHistoryLoading] = React.useState(false)
-  const [fullscreen, setFullscreen] = React.useState(false)
+  const [sound] = usePersistentBoolean(KITCHEN_SOUND_KEY, true)
+  const knownTickets = React.useRef<Set<string> | null>(null)
 
   const canWork = roles.some((role) => ["ADMIN", "KITCHEN"].includes(role))
   const canPickup = roles.some((role) => ["ADMIN", "WAITER"].includes(role))
@@ -151,6 +155,24 @@ export function AdvancedKitchenView({
     const timer = window.setInterval(() => router.refresh(), 10_000)
     return () => window.clearInterval(timer)
   }, [router])
+
+  // Aviso sonoro solo cuando entra un ticket nuevo a cocina.
+  React.useEffect(() => {
+    const current = new Set(board.tickets.map((ticket) => ticket.id))
+
+    if (knownTickets.current === null) {
+      knownTickets.current = current
+      return
+    }
+
+    const hasNew = board.tickets.some(
+      (ticket) => !knownTickets.current!.has(ticket.id)
+    )
+
+    knownTickets.current = current
+
+    if (hasNew && sound) playNotificationSound("order")
+  }, [board.tickets, sound])
 
   React.useEffect(() => {
     if (typeof window === "undefined" || typeof EventSource === "undefined") {
@@ -299,20 +321,6 @@ export function AdvancedKitchenView({
     }
   }
 
-  async function toggleFullscreen() {
-    try {
-      if (document.fullscreenElement) {
-        await document.exitFullscreen()
-        setFullscreen(false)
-      } else {
-        await document.documentElement.requestFullscreen()
-        setFullscreen(true)
-      }
-    } catch {
-      // iOS y algunos navegadores pueden bloquearlo.
-    }
-  }
-
   const ticketsFor = (stationId: string) =>
     board.tickets.filter((ticket) => ticket.station.id === stationId)
 
@@ -366,20 +374,6 @@ export function AdvancedKitchenView({
           title="Actualizar"
         >
           <RefreshCwIcon />
-        </Button>
-        <Button
-          type="button"
-          variant="outline"
-          size="icon"
-          onClick={() => void toggleFullscreen()}
-          aria-label={
-            fullscreen ? "Salir de pantalla completa" : "Pantalla completa"
-          }
-          title={
-            fullscreen ? "Salir de pantalla completa" : "Pantalla completa"
-          }
-        >
-          {fullscreen ? <Minimize2Icon /> : <Maximize2Icon />}
         </Button>
       </div>
 

@@ -217,11 +217,11 @@ export const ROUND_ACTIONS: Record<RoundStatus, RoundAction[]> = {
     { status: "CANCELLED", label: "Cancelar", variant: "destructive" },
   ],
   PREPARING: [
-    { status: "READY", label: "Marcar lista", variant: "default" },
+    { status: "READY", label: "Lista", variant: "default" },
     { status: "CANCELLED", label: "Cancelar", variant: "destructive" },
   ],
   READY: [
-    { status: "DELIVERED", label: "Entregar", variant: "outline" },
+    { status: "PICKED_UP", label: "Recogido", variant: "outline" },
     { status: "CANCELLED", label: "Cancelar", variant: "destructive" },
   ],
   DELIVERED: [],
@@ -282,6 +282,16 @@ export interface OrderItem {
   /** Persona de la cuenta a la que pertenece la línea. */
   guestId?: string | null
   guestName?: string | null
+  /** Minutos estimados de preparación congelados al enviar la ronda. */
+  prepMinutes?: number | null
+  /** Estado de cocina por artículo; `null` en datos anteriores al modo. */
+  kitchenStatus?: KitchenItemStatus | null
+  kitchenStartedAt?: string | null
+  kitchenReadyAt?: string | null
+  kitchenPickedUpAt?: string | null
+  kitchenHeldAt?: string | null
+  kitchenReleasedAt?: string | null
+  kitchenDeliveredAt?: string | null
   extras: OrderItemExtra[]
   options: OrderItemOption[]
   exclusions: OrderItemExclusion[]
@@ -303,6 +313,7 @@ export interface OrderRound {
   sentAt: string | null
   startedAt: string | null
   readyAt: string | null
+  pickedUpAt?: string | null
   deliveredAt: string | null
   cancelledAt: string | null
   /** Estimado de preparación congelado al enviar la ronda. */
@@ -723,6 +734,8 @@ export interface KitchenRoundSummary {
     ticketNumber: number | null
   }
   _count: { items: number }
+  /** Estados de cocina por artículo; basta para saber si hay algo listo. */
+  items: Array<{ kitchenStatus: KitchenItemStatus }>
 }
 
 export interface ConsumptionWarning {

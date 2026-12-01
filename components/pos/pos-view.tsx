@@ -7,7 +7,6 @@ import {
   BanknoteIcon,
   BanknoteXIcon,
   CakeIcon,
-  CheckIcon,
   ConciergeBellIcon,
   CopyIcon,
   CreditCardIcon,
@@ -104,6 +103,7 @@ import { PendingOperations } from "@/components/offline/pending-operations"
 import { useShortcut } from "@/components/keyboard/keyboard-shortcuts-provider"
 import * as posCapture from "@/components/pos/pos-capture"
 import { useMediaQuery } from "@/hooks/use-media-query"
+import { useNotificationSounds } from "@/hooks/use-notification-sounds"
 import { useWakeLock } from "@/hooks/use-wake-lock"
 import { Can } from "@/components/features-provider"
 import { OrderDeck, adjacentOrderId } from "@/components/pos/order-deck"
@@ -132,6 +132,7 @@ import {
   listOpenOrders,
   listPendingTipOrders,
   deliverKitchenItem,
+  pickupRoundFromPos,
   prioritizeRound,
   releasePaymentRound,
   removeOrderGuest,
@@ -144,6 +145,7 @@ import {
 import { API_BASE_URL } from "@/lib/api-base"
 import type { CashSessionPayload } from "@/lib/cash"
 import type { Menu, MenuTrendingItem } from "@/lib/menus"
+import { playNotificationSound, vibrateNotification } from "@/lib/notifications"
 import { printOrderReceipt } from "@/lib/mercadopago-actions"
 import { closeOrder } from "@/lib/payment-actions"
 import { cancelOrderSplits } from "@/lib/split-actions"
@@ -371,6 +373,17 @@ interface ComandaLine {
   kitchenHeldAt?: string | null
   kitchenReleasedAt?: string | null
   kitchenDeliveredAt?: string | null
+}
+
+/**
+ * Datos de una línea que comparten la captura local y las rondas ya enviadas.
+ * Permite reutilizar el resumen compacto en ambos lugares.
+ */
+interface ComandaLineDetailsData {
+  notes?: string | null
+  extras: CartExtra[]
+  options: ComandaOption[]
+  excludedNames: string[]
 }
 
 function cartLineToComandaLine(line: CartLine): ComandaLine {
@@ -784,6 +797,7 @@ export function PosView({
   initialReadyItems = [],
   deliveryPolicy = "TOGETHER",
   canDeliverItems = false,
+  currentUserId,
 }: {
   products: ItemListItem[]
   orders: Order[]
@@ -824,8 +838,11 @@ export function PosView({
   deliveryPolicy?: KitchenDeliveryPolicy
   /** El rol puede marcar artículos como entregados. */
   canDeliverItems?: boolean
+  /** Usuario de la sesión; recibe el aviso cuando cocina termina su ronda. */
+  currentUserId: string
 }) {
   useWakeLock()
+  useNotificationSounds()
   const money = useMoney()
   const offline = useOfflineSync()
 
@@ -1381,6 +1398,10 @@ export function PosView({
   const activeOrderId = activeOrder?.id ?? null
   const activeSummaryKey = activeOrder ? chargeSummaryCacheKey(activeOrder) : null
 
+  // Rondas enviadas desde este dispositivo. Sirve para avisar al mesero aun
+  // cuando la cuenta la haya abierto otro compañero.
+  const sentRoundIdsRef = React.useRef(new Set<string>())
+
   React.useEffect(() => {
     if (!activeOrderId || !activeSummaryKey) return
 
@@ -1541,7 +1562,14 @@ export function PosView({
   }, [cart, orderId])
 
   const readyQueueRounds = React.useMemo(
-    () => splitServiceRounds(serviceRoundSummary).ready,
+    () =>
+      splitServiceRounds(serviceRoundSummary).ready.filter((round) =>
+        round.items.some(
+          (item) =>
+            item.kitchenStatus === "READY" ||
+            item.kitchenStatus === "PICKED_UP"
+        )
+      ),
     [serviceRoundSummary]
   )
   const readyQueueItems =
@@ -1552,8 +1580,9 @@ export function PosView({
         )
       : readyItems
   const readyQueueCount =
-    readyQueueItems.length +
-    (deliveryPolicy === "TOGETHER" ? readyQueueRounds.length : 0)
+    deliveryPolicy === "TOGETHER"
+      ? readyQueueRounds.length
+      : readyQueueItems.length
   const openAccounts = React.useMemo(
     () => openAccountOrders(carouselOrders),
     [carouselOrders]
@@ -2483,16 +2512,103 @@ export function PosView({
     }
   }, [])
 
-  function openServiceQueue(mode: ServiceQueueMode) {
-    setServiceQueueMode(mode)
-    void refreshOrders()
-    void refreshServiceData()
-
-    if (mode !== "pending") {
-      setServiceRoundsLoading(true)
-      void refreshFullServiceRounds()
+  /**
+   * Avisos de cocina en tiempo real para el mesero.
+   *
+   * El servidor solo manda rondas listas (o artículos listos en modo
+   * PER_ITEM). Se avisa a quien envió la ronda y, como respaldo, al dispositivo
+   * que la envió en esta sesión.
+   */
+  React.useEffect(() => {
+    if (typeof window === "undefined" || typeof EventSource === "undefined") {
+      return
     }
-  }
+
+    const source = new EventSource(`${API_BASE_URL}/orders/stream`, {
+      withCredentials: true,
+    })
+
+    source.onmessage = (message) => {
+      let event: {
+        type?: string
+        orderId?: string
+        roundId?: string
+        status?: string
+        userId?: string | null
+        tableNumber?: string | null
+        itemName?: string | null
+      }
+
+      try {
+        event = JSON.parse(message.data) as typeof event
+      } catch {
+        return
+      }
+
+      if (event.type !== "ROUND_UPDATED") return
+
+      const mine =
+        event.userId === currentUserId ||
+        (event.roundId ? sentRoundIdsRef.current.has(event.roundId) : false)
+
+      if (!mine) return
+
+      const roundReady = event.status === "READY"
+      const itemReady =
+        deliveryPolicy === "PER_ITEM" && Boolean(event.itemName)
+
+      if (!roundReady && !itemReady) return
+
+      playNotificationSound("ready")
+      vibrateNotification()
+
+      const target = event.tableNumber ? `Mesa ${event.tableNumber}` : "Pedido"
+      const title =
+        itemReady && event.itemName
+          ? `${target} · ${event.itemName} listo`
+          : `${target} · Ronda lista`
+
+      toast.success(title, {
+        description: "Cocina terminó la comanda.",
+        duration: 10_000,
+        action: {
+          label: "Ver listos",
+          onClick: () => {
+            setServiceQueueMode("ready")
+            void refreshOrders()
+            void refreshServiceData()
+            setServiceRoundsLoading(true)
+            void refreshFullServiceRounds()
+          },
+        },
+      })
+
+      void refreshServiceData()
+      setOrderDetailRetry((value) => value + 1)
+    }
+
+    return () => source.close()
+  }, [
+    currentUserId,
+    deliveryPolicy,
+    refreshFullServiceRounds,
+    refreshOrders,
+    refreshServiceData,
+  ])
+
+  const openServiceQueue = React.useCallback(
+    (mode: ServiceQueueMode) => {
+      setServiceQueueMode(mode)
+      void refreshOrders()
+      void refreshServiceData()
+
+      if (mode !== "pending") {
+        setServiceRoundsLoading(true)
+        void refreshFullServiceRounds()
+      }
+    },
+    [refreshOrders, refreshServiceData, refreshFullServiceRounds]
+  )
 
   const canPrintReceipt = mercadoPago.terminals.some(isPdvTerminal)
 
@@ -2560,7 +2676,46 @@ export function PosView({
       return
     }
 
-    toast.success("Ronda entregada")
+    const pending = (result.data?.items ?? []).filter(
+      (item) =>
+        item.kitchenStatus === "PENDING" ||
+        item.kitchenStatus === "PREPARING"
+    ).length
+
+    toast.success(
+      pending > 0
+        ? "Entrega parcial registrada; quedan artículos en cocina"
+        : "Ronda entregada"
+    )
+    await Promise.all([refreshOrders(), refreshServiceData()])
+
+    if (serviceQueueMode !== null) {
+      void refreshFullServiceRounds()
+    }
+  }
+
+  async function handlePickupQueueRound(round: KitchenRound) {
+    const result = await pickupRoundFromPos(round.order.id, round.id)
+
+    if (!result.ok) {
+      toast.error(result.message ?? "No se pudo marcar la ronda como recogida")
+      return
+    }
+
+    const pending = (result.data?.items ?? []).filter(
+      (item) =>
+        item.kitchenStatus === "PENDING" ||
+        item.kitchenStatus === "PREPARING"
+    ).length
+
+    toast.success(
+      pending > 0
+        ? "Recogido parcial registrado; quedan artículos en cocina"
+        : "Ronda recogida; ya puedes entregarla"
+    )
+    if (activeOrder?.id === round.order.id) {
+      setOrderDetailRetry((value) => value + 1)
+    }
     await Promise.all([refreshOrders(), refreshServiceData()])
 
     if (serviceQueueMode !== null) {
@@ -3057,6 +3212,8 @@ export function PosView({
 
       if (result.data) {
         const seededRound: ComandaRound = result.data
+
+        sentRoundIdsRef.current.add(seededRound.id)
 
         setOrderDetail((current) => ({
           key: current?.key ?? "",
@@ -4125,73 +4282,7 @@ export function PosView({
                                   ? ` ${line.variantName}`
                                   : ""}
                               </p>
-                              {line.extras.length > 0 ? (
-                                <div className="flex flex-col gap-0.5 text-[10px] text-muted-foreground">
-                                  <span className="font-medium">Extras:</span>
-                                  {line.extras.map((extra) => (
-                                    <div
-                                      key={extra.id}
-                                      className="flex items-baseline justify-between gap-3"
-                                    >
-                                      <span className="min-w-0 truncate">
-                                        - {extra.name}
-                                      </span>
-                                      {extra.price !== 0 ? (
-                                        <span className="shrink-0 tabular-nums">
-                                          {extra.price > 0 ? "+" : "−"}
-                                          {money(Math.abs(extra.price))}
-                                        </span>
-                                      ) : null}
-                                    </div>
-                                  ))}
-                                </div>
-                              ) : null}
-                              {groupCartOptions(line.options).map(
-                                ([groupName, options]) => (
-                                  <div
-                                    key={groupName}
-                                    className="flex flex-col gap-0.5 text-[10px] text-muted-foreground"
-                                  >
-                                    <span className="font-medium">
-                                      {groupName}:
-                                    </span>
-                                    {options.map((option) => (
-                                      <div
-                                        key={`${groupName}-${option.itemOptionValueId}`}
-                                        className="flex items-baseline justify-between gap-3"
-                                      >
-                                        <span className="min-w-0 truncate">
-                                          - {option.name}
-                                        </span>
-                                        {option.price !== 0 ? (
-                                          <span className="shrink-0 tabular-nums">
-                                            {option.price > 0 ? "+" : "−"}
-                                            {money(Math.abs(option.price))}
-                                          </span>
-                                        ) : null}
-                                      </div>
-                                    ))}
-                                  </div>
-                                )
-                              )}
-                              {line.excludedNames.length > 0 ? (
-                                <div className="flex flex-col gap-0.5 text-[10px] text-muted-foreground">
-                                  <span className="font-medium">Sin:</span>
-                                  {line.excludedNames.map((name) => (
-                                    <span
-                                      key={name}
-                                      className="min-w-0 truncate"
-                                    >
-                                      - {name}
-                                    </span>
-                                  ))}
-                                </div>
-                              ) : null}
-                              {line.notes ? (
-                                <p className="text-[10px] italic text-muted-foreground">
-                                  “{line.notes}”
-                                </p>
-                              ) : null}
+                              <ComandaLineDetails line={line} />
                             </div>
                             <span className="text-xs font-medium tabular-nums">
                               {money(cartLineTotal(line))}
@@ -6111,6 +6202,7 @@ export function PosView({
         onChargeOrder={handleChargeQueueOrder}
         onCloseOrder={handleCloseQueueOrder}
         onDeliverRound={handleDeliverQueueRound}
+        onPickupRound={handlePickupQueueRound}
         onCancelRound={handleCancelQueueRound}
         onPrioritizeRound={handlePrioritizeQueueRound}
         onEditOrder={handleEditQueueOrder}
@@ -6294,71 +6386,56 @@ export function PosView({
   )
 }
 
-function ComandaLineDetails({ line }: { line: ComandaLine }) {
+function ComandaLineDetails({ line }: { line: ComandaLineDetailsData }) {
   const money = useMoney()
 
-  return (
-    <>
-      {line.extras.length > 0 ? (
-        <div className="flex flex-col gap-0.5 text-[10px] text-muted-foreground">
-          <span className="font-medium">Extras:</span>
-          {line.extras.map((extra) => (
-            <div
-              key={extra.id}
-              className="flex items-baseline justify-between gap-3"
-            >
-              <span className="min-w-0 truncate">- {extra.name}</span>
-              {extra.price !== 0 ? (
-                <span className="shrink-0 tabular-nums">
-                  {extra.price > 0 ? "+" : "−"}
-                  {money(Math.abs(extra.price))}
-                </span>
-              ) : null}
-            </div>
-          ))}
-        </div>
-      ) : null}
+  const priceSuffix = (price: number) => {
+    if (price === 0) return ""
 
+    return ` (${price > 0 ? "+" : "−"}${money(Math.abs(price))})`
+  }
+
+  return (
+    <div className="flex flex-col gap-0.5 text-[10px] text-muted-foreground">
       {groupCartOptions(line.options).map(([groupName, options]) => (
-        <div
-          key={groupName}
-          className="flex flex-col gap-0.5 text-[10px] text-muted-foreground"
-        >
-          <span className="font-medium">{groupName}:</span>
+        <p key={groupName} className="min-w-0 break-words">
+          <span className="font-medium">{groupName}:</span>{" "}
           {options.map((option, index) => (
-            <div
+            <span
               key={`${groupName}-${option.itemOptionValueId ?? option.name}-${index}`}
-              className="flex items-baseline justify-between gap-3"
             >
-              <span className="min-w-0 truncate">- {option.name}</span>
-              {option.price !== 0 ? (
-                <span className="shrink-0 tabular-nums">
-                  {option.price > 0 ? "+" : "−"}
-                  {money(Math.abs(option.price))}
-                </span>
-              ) : null}
-            </div>
+              {index > 0 ? ", " : ""}
+              {option.name}
+              {priceSuffix(option.price)}
+            </span>
           ))}
-        </div>
+        </p>
       ))}
 
       {line.excludedNames.length > 0 ? (
-        <div className="flex flex-col gap-0.5 text-[10px] text-muted-foreground">
-          <span className="font-medium">Sin:</span>
-          {line.excludedNames.map((name) => (
-            <span key={name} className="min-w-0 truncate">
-              - {name}
+        <p className="min-w-0 break-words">
+          <span className="font-medium">Sin:</span>{" "}
+          {line.excludedNames.join(", ")}
+        </p>
+      ) : null}
+
+      {line.extras.length > 0 ? (
+        <p className="min-w-0 break-words">
+          <span className="font-medium">Extra:</span>{" "}
+          {line.extras.map((extra, index) => (
+            <span key={extra.id}>
+              {index > 0 ? ", " : ""}
+              {extra.name}
+              {priceSuffix(extra.price)}
             </span>
           ))}
-        </div>
+        </p>
       ) : null}
 
       {line.notes ? (
-        <p className="text-[10px] italic text-muted-foreground">
-          “{line.notes}”
-        </p>
+        <p className="min-w-0 break-words italic">“{line.notes}”</p>
       ) : null}
-    </>
+    </div>
   )
 }
 
@@ -6375,9 +6452,11 @@ function ComandaKitchenStatus({ line }: { line: ComandaLine }) {
 
   if (line.kitchenStatus === "DELIVERED") {
     return (
-      <CheckIcon
-        className="size-3 shrink-0 text-muted-foreground"
+      <span
+        role="img"
         aria-label="Entregado"
+        title="Entregado"
+        className="inline-block size-2 shrink-0 rounded-full bg-emerald-500"
       />
     )
   }
@@ -7146,23 +7225,6 @@ function AddItemDialog({
     }))
   }
 
-  const setEditingVariant = (variantId: string) => {
-    updateConfig((current) => {
-      if (!current.preparations || current.preparations.length === 0) {
-        return current
-      }
-
-      const index = Math.min(prepIndex, current.preparations.length - 1)
-
-      return {
-        ...current,
-        preparations: current.preparations.map((prep, position) =>
-          position === index ? { ...prep, variantId } : prep
-        ),
-      }
-    })
-  }
-
   const preparationsHomogeneous = (candidate: GuestConfig) =>
     !candidate.preparations ||
     new Set(candidate.preparations.map((prep) => prepSignature(prep))).size <= 1
@@ -7831,42 +7893,6 @@ function AddItemDialog({
                   </div>
                 </>
               ) : null}
-            </div>
-          ) : null}
-
-          {config.preparations && editingPrep ? (
-            <div className="flex flex-wrap items-center gap-2 rounded-md bg-muted/40 px-2 py-1.5 text-xs">
-              <span className="font-medium">
-                Editando preparación{" "}
-                {Math.min(prepIndex, config.preparations.length - 1) + 1}
-              </span>
-              {variants.length > 0 ? (
-                <Select
-                  value={editingPrep.variantId ?? undefined}
-                  onValueChange={(value) =>
-                    value && setEditingVariant(value)
-                  }
-                >
-                  <SelectTrigger
-                    size="sm"
-                    className="ml-auto h-8 w-40"
-                    aria-label="Presentación de la preparación"
-                  >
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {variants.map((variant) => (
-                      <SelectItem key={variant.id} value={variant.id}>
-                        {variant.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              ) : (
-                <span className="text-muted-foreground">
-                  Los cambios aplican solo a esta preparación.
-                </span>
-              )}
             </div>
           ) : null}
 

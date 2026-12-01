@@ -8,7 +8,6 @@ import {
   CardTitle,
 } from "@/components/ui/card"
 import { apiFetch } from "@/lib/api"
-import { getActiveBranch } from "@/lib/branch-server"
 import type { KitchenBoard } from "@/lib/kitchen-tickets"
 import {
   canWorkKitchen,
@@ -23,14 +22,12 @@ export default async function KitchenPage() {
 
   const [
     response,
-    branch,
     settingsResponse,
     ticketsResponse,
     itemsResponse,
     deliveredItemsResponse,
   ] = await Promise.all([
     apiFetch("/kitchen/rounds"),
-    getActiveBranch(),
     apiFetch("/kitchen/settings"),
     apiFetch("/kitchen/tickets"),
     apiFetch("/kitchen/items"),
@@ -57,6 +54,9 @@ export default async function KitchenPage() {
     ? ((await settingsResponse.json()) as {
         suggestOrder?: boolean
         deliveryPolicy?: KitchenDeliveryPolicy
+        prepMinutes?: number
+        queueMinutes?: number
+        effectiveMinutes?: number
       })
     : null
   const deliveryPolicy =
@@ -89,11 +89,15 @@ export default async function KitchenPage() {
         rounds={rounds}
         items={items}
         canWork={canWorkKitchen(user.roles)}
-        branch={branch}
         suggestedByDefault={settings?.suggestOrder ?? true}
         serverNow={new Date().toISOString()}
         roles={user.roles}
         deliveryPolicy={deliveryPolicy}
+        queueMinutes={settings?.queueMinutes ?? 5}
+        manualPrepMinutes={settings?.prepMinutes ?? 15}
+        fallbackPrepMinutes={
+          settings?.effectiveMinutes ?? settings?.prepMinutes ?? 15
+        }
       />
     </div>
   )

@@ -6,6 +6,7 @@ import { ClockIcon } from "lucide-react"
 
 import { KioskDialog } from "@/components/attendance/kiosk-dialog"
 import { FullscreenToggle } from "@/components/fullscreen-toggle"
+import { KitchenSoundToggle } from "@/components/kitchen/kitchen-sound-toggle"
 import { OfflineStatus } from "@/components/offline/offline-status"
 import { ModeToggle } from "@/components/mode-toggle"
 import { Button } from "@/components/ui/button"
@@ -64,6 +65,7 @@ export function SiteHeader({
           />
           <h1 className="text-base font-medium">{title}</h1>
           <div className="ml-auto flex items-center gap-2">
+            {pathname.startsWith("/kitchen") ? <KitchenSoundToggle /> : null}
             <ModeToggle />
             {showClock ? (
               <Button

@@ -4,7 +4,6 @@ import * as React from "react"
 
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { usePersistentTab } from "@/hooks/use-persistent-tab"
-import type { Branch } from "@/lib/branches"
 import type { KitchenBoard } from "@/lib/kitchen-tickets"
 import type {
   KitchenDeliveryPolicy,
@@ -26,22 +25,26 @@ export function KitchenScreen({
   rounds,
   items,
   canWork,
-  branch,
   suggestedByDefault,
   serverNow,
   roles,
   deliveryPolicy,
+  queueMinutes,
+  manualPrepMinutes,
+  fallbackPrepMinutes,
 }: {
   mode: "GENERAL" | "ADVANCED"
   board: KitchenBoard | null
   rounds: KitchenRound[]
   items: KitchenItem[]
   canWork: boolean
-  branch: Branch | null
   suggestedByDefault: boolean
   serverNow: string
   roles: string[]
   deliveryPolicy: KitchenDeliveryPolicy
+  queueMinutes: number
+  manualPrepMinutes: number
+  fallbackPrepMinutes: number
 }) {
   const [tab, setTab] = usePersistentTab(
     "kitchen-view",
@@ -82,9 +85,11 @@ export function KitchenScreen({
           <KitchenView
             rounds={rounds}
             canWork={canWork}
-            branch={branch}
             suggestedByDefault={suggestedByDefault}
             serverNow={serverNow}
+            queueMinutes={queueMinutes}
+            manualPrepMinutes={manualPrepMinutes}
+            fallbackPrepMinutes={fallbackPrepMinutes}
           />
         )}
       </TabsContent>

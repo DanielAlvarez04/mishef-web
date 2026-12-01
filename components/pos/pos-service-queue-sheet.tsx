@@ -9,6 +9,7 @@ import {
   ChevronDownIcon,
   ClockIcon,
   HandCoinsIcon,
+  HandPlatterIcon,
   Loader2Icon,
   PencilLineIcon,
   PrinterIcon,
@@ -510,19 +511,47 @@ function KitchenReadyItem({
 function ReadyRoundItem({
   round,
   busyKey,
+  onPickup,
   onDeliver,
   onCancel,
   onEdit,
 }: {
   round: KitchenRound
   busyKey: string | null
+  onPickup: (round: KitchenRound, key: string) => void
   onDeliver: (round: KitchenRound, key: string) => void
   onCancel: (round: KitchenRound, key: string) => void
   onEdit: (orderId: string) => void
 }) {
+  const pickupKey = `pickup:${round.id}`
   const deliverKey = `deliver:${round.id}`
   const cancelKey = `cancel:${round.id}`
-  const items = groupServiceItems(round.items)
+  const hasItemStatus = round.items.some(
+    (item) => item.kitchenStatus != null
+  )
+  const readyItems = hasItemStatus
+    ? round.items.filter(
+        (item) =>
+          item.kitchenStatus === "READY" ||
+          item.kitchenStatus === "PICKED_UP"
+      )
+    : round.status === "READY"
+      ? round.items
+      : []
+  const pendingUnits = hasItemStatus
+    ? round.items
+        .filter(
+          (item) =>
+            item.kitchenStatus == null ||
+            item.kitchenStatus === "PENDING" ||
+            item.kitchenStatus === "PREPARING"
+        )
+        .reduce((sum, item) => sum + item.quantity, 0)
+    : 0
+  const items = groupServiceItems(readyItems)
+  const needsPickup = readyItems.some(
+    (item) => item.kitchenStatus === "READY"
+  )
 
   return (
     <Item className="flex-col items-stretch gap-3 rounded-none border-0 p-0">
@@ -539,6 +568,12 @@ function ReadyRoundItem({
         }
       />
       <ItemsCollapsible items={items} />
+      {pendingUnits > 0 ? (
+        <p className="text-xs text-muted-foreground">
+          {pendingUnits} artículo{pendingUnits === 1 ? "" : "s"} pendiente
+          {pendingUnits === 1 ? "" : "s"} en cocina
+        </p>
+      ) : null}
       <div className="flex w-full flex-col gap-2 md:flex-row">
         <Button
           type="button"
@@ -559,19 +594,36 @@ function ReadyRoundItem({
           )}
           Cancelar
         </Button>
-        <Button
-          type="button"
-          className="w-full md:w-auto md:flex-1"
-          disabled={busyKey !== null}
-          onClick={() => onDeliver(round, deliverKey)}
-        >
-          {busyKey === deliverKey ? (
-            <Loader2Icon data-icon="inline-start" className="animate-spin" />
-          ) : (
-            <CheckIcon data-icon="inline-start" />
-          )}
-          Entregado
-        </Button>
+        {needsPickup ? (
+          <Button
+            type="button"
+            variant="secondary"
+            className="w-full md:w-auto md:flex-1"
+            disabled={busyKey !== null}
+            onClick={() => onPickup(round, pickupKey)}
+          >
+            {busyKey === pickupKey ? (
+              <Loader2Icon data-icon="inline-start" className="animate-spin" />
+            ) : (
+              <HandPlatterIcon data-icon="inline-start" />
+            )}
+            Recogido
+          </Button>
+        ) : (
+          <Button
+            type="button"
+            className="w-full md:w-auto md:flex-1"
+            disabled={busyKey !== null}
+            onClick={() => onDeliver(round, deliverKey)}
+          >
+            {busyKey === deliverKey ? (
+              <Loader2Icon data-icon="inline-start" className="animate-spin" />
+            ) : (
+              <CheckIcon data-icon="inline-start" />
+            )}
+            Entregado
+          </Button>
+        )}
       </div>
     </Item>
   )
@@ -643,6 +695,7 @@ export function PosServiceQueueSheet({
   onChargeOrder,
   onCloseOrder,
   onDeliverRound,
+  onPickupRound,
   onCancelRound,
   onPrioritizeRound,
   onEditOrder,
@@ -666,6 +719,7 @@ export function PosServiceQueueSheet({
   onChargeOrder: (order: Order) => void
   onCloseOrder: (orderId: string) => Promise<void>
   onDeliverRound: (round: KitchenRound) => Promise<void>
+  onPickupRound: (round: KitchenRound) => Promise<void>
   onCancelRound: (round: KitchenRound) => Promise<void>
   onPrioritizeRound: (round: KitchenRound) => Promise<void>
   onEditOrder: (orderId: string) => void
@@ -691,9 +745,24 @@ export function PosServiceQueueSheet({
     .filter((round) => {
       if (mode === "ready" && deliveryPolicy === "PER_ITEM") return false
 
-      return mode === "ready"
-        ? KITCHEN_READY_STATUSES.includes(round.status)
-        : KITCHEN_PROCESS_STATUSES.includes(round.status)
+      if (mode === "ready") {
+        const hasItemStatus = round.items.some(
+          (item) => item.kitchenStatus != null
+        )
+
+        return (
+          KITCHEN_READY_STATUSES.includes(round.status) &&
+          (hasItemStatus
+            ? round.items.some(
+                (item) =>
+                  item.kitchenStatus === "READY" ||
+                  item.kitchenStatus === "PICKED_UP"
+              )
+            : round.status === "READY")
+        )
+      }
+
+      return KITCHEN_PROCESS_STATUSES.includes(round.status)
     })
     .sort((left, right) => {
       const priority = Number(right.prioritized) - Number(left.prioritized)
@@ -847,6 +916,9 @@ export function PosServiceQueueSheet({
                               <ReadyRoundItem
                                 round={round}
                                 busyKey={busyKey}
+                                onPickup={(entry, key) =>
+                                  void run(key, () => onPickupRound(entry))
+                                }
                                 onDeliver={(entry, key) =>
                                   void run(key, () => onDeliverRound(entry))
                                 }

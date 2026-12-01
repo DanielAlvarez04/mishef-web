@@ -228,12 +228,16 @@ export async function transitionRound(
   orderId: string,
   roundId: string,
   status: RoundStatus,
-  reason?: string
+  options: { reason?: string; partial?: boolean } = {}
 ): Promise<ActionResult<OrderRound & { warnings?: ConsumptionWarning[] }>> {
   return mutateApi<OrderRound & { warnings?: ConsumptionWarning[] }>(
     `/orders/${orderId}/rounds/${roundId}/status`,
     "PATCH",
-    { status, reason },
+    {
+      status,
+      reason: options.reason,
+      partial: options.partial || undefined,
+    },
     KITCHEN_PATHS
   )
 }
@@ -245,6 +249,19 @@ export async function prioritizeRound(
 ): Promise<ActionResult<OrderRound>> {
   return mutateApi<OrderRound>(
     `/orders/${orderId}/rounds/${roundId}/prioritize`,
+    "POST",
+    undefined,
+    KITCHEN_PATHS
+  )
+}
+
+/** Marca una ronda como recogida desde el POS (paso previo a entregar). */
+export async function pickupRoundFromPos(
+  orderId: string,
+  roundId: string
+): Promise<ActionResult<OrderRound>> {
+  return mutateApi<OrderRound>(
+    `/orders/${orderId}/rounds/${roundId}/pickup`,
     "POST",
     undefined,
     KITCHEN_PATHS

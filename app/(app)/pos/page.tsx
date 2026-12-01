@@ -237,6 +237,7 @@ export default async function PointOfSalePage() {
         initialReadyItems={initialReadyItems}
         deliveryPolicy={kitchenMode.deliveryPolicy ?? "TOGETHER"}
         canDeliverItems={canDeliverKitchenItems(user.roles)}
+        currentUserId={user.id}
       />
     </>
   )

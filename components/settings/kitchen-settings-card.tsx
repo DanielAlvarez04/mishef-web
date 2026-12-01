@@ -51,26 +51,45 @@ export function KitchenPrepCard({
   const router = useRouter()
   const { pending, error, run } = useActionForm(() => router.refresh())
   const [value, setValue] = useState(String(settings.prepMinutes))
+  const [queueValue, setQueueValue] = useState(String(settings.queueMinutes))
 
   const minutes = Number(value)
+  const queueMinutes = Number(queueValue)
   const valid =
     Number.isInteger(minutes) && minutes >= 5 && minutes <= 180
+  const queueValid =
+    Number.isInteger(queueMinutes) && queueMinutes >= 1 && queueMinutes <= 60
   const historical = settings.historical
   const canUseHistorical =
     historical.available && historical.averageMinutes !== null
 
-  const saveManual = () => {
+  const saveTimes = () => {
     if (!valid) {
       toast.error("El tiempo debe ser un entero entre 5 y 180 minutos")
       return
     }
 
-    if (sameNumber(minutes, settings.prepMinutes)) {
+    if (!queueValid) {
+      toast.error("La espera en cola debe ser un entero entre 1 y 60 minutos")
+      return
+    }
+
+    const changes: { prepMinutes?: number; queueMinutes?: number } = {}
+
+    if (!sameNumber(minutes, settings.prepMinutes)) {
+      changes.prepMinutes = minutes
+    }
+
+    if (!sameNumber(queueMinutes, settings.queueMinutes)) {
+      changes.queueMinutes = queueMinutes
+    }
+
+    if (!changes.prepMinutes && !changes.queueMinutes) {
       toast.info("Sin cambios")
       return
     }
 
-    run(() => updateKitchenSettings({ prepMinutes: minutes }))
+    run(() => updateKitchenSettings(changes))
   }
 
   const setSource = (useHistorical: boolean) => {
@@ -86,11 +105,12 @@ export function KitchenPrepCard({
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
           <ClockIcon className="size-4" />
-          Tiempo de preparación
+          Tiempos de cocina
         </CardTitle>
         <CardDescription>
-          Es el respaldo de los artículos que no tienen un tiempo propio y la
-          base para estimar cuándo estará lista una ronda.
+          El tiempo de preparación respalda a los artículos sin tiempo propio y
+          define el rango del cronómetro. La espera en cola controla la cuenta
+          regresiva ámbar de Pendiente.
         </CardDescription>
         <CardAction>
           <Badge variant={settings.usingHistorical ? "secondary" : "outline"}>
@@ -106,7 +126,7 @@ export function KitchenPrepCard({
           className="flex flex-wrap items-end gap-3"
           onSubmit={(event) => {
             event.preventDefault()
-            saveManual()
+            saveTimes()
           }}
         >
           <Field className="max-w-44">
@@ -129,10 +149,31 @@ export function KitchenPrepCard({
             </FieldDescription>
           </Field>
 
+          <Field className="max-w-44">
+            <FieldLabel htmlFor="kitchen-queue-minutes">
+              Espera en cola (min)
+            </FieldLabel>
+            <Input
+              id="kitchen-queue-minutes"
+              type="number"
+              min="1"
+              max="60"
+              step="1"
+              value={queueValue}
+              onChange={(event) => setQueueValue(event.target.value)}
+              disabled={!canManage || pending}
+              required
+            />
+            <FieldDescription>
+              Entre 1 y 60. Por defecto, 5. Es la cuenta regresiva ámbar desde
+              que se envía la ronda hasta que cocina la empieza.
+            </FieldDescription>
+          </Field>
+
           {canManage ? (
-            <Button type="submit" disabled={pending || !valid}>
+            <Button type="submit" disabled={pending || !valid || !queueValid}>
               {pending ? <Loader2Icon className="animate-spin" /> : <SaveIcon />}
-              Guardar tiempo
+              Guardar tiempos
             </Button>
           ) : null}
         </form>
@@ -169,6 +210,11 @@ export function KitchenPrepCard({
             {historical.averageDeliveryMinutes != null ? (
               <Badge variant="outline" className="tabular-nums">
                 Entrega media {historical.averageDeliveryMinutes} min
+              </Badge>
+            ) : null}
+            {historical.averagePickupMinutes != null ? (
+              <Badge variant="outline" className="tabular-nums">
+                Recogida media {historical.averagePickupMinutes} min
               </Badge>
             ) : null}
             {historical.averageHoldMinutes != null ? (

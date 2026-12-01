@@ -3,13 +3,9 @@
 import * as React from "react"
 import { useRouter } from "next/navigation"
 import {
-  BellIcon,
-  BellOffIcon,
   ConciergeBellIcon,
   ListOrderedIcon,
   Loader2Icon,
-  Maximize2Icon,
-  Minimize2Icon,
   RefreshCwIcon,
   SparklesIcon,
   TimerIcon,
@@ -18,42 +14,48 @@ import {
 } from "lucide-react"
 import { toast } from "sonner"
 
+import { OrderStatusIcon } from "@/components/order-status-icon"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { OrderStatusIcon } from "@/components/order-status-icon"
-import { PageHeader } from "@/components/page-header"
+import { useNotificationSounds } from "@/hooks/use-notification-sounds"
+import { usePersistentBoolean } from "@/hooks/use-persistent-boolean"
 import { usePersistentTab } from "@/hooks/use-persistent-tab"
 import { useWakeLock } from "@/hooks/use-wake-lock"
 import { API_BASE_URL } from "@/lib/api-base"
-import type { Branch } from "@/lib/branches"
-import { formatDateTime, formatTime } from "@/lib/catalog"
-import { useMoney } from "@/lib/currency"
-import { transitionRound } from "@/lib/order-actions"
+import { jalapenoChipClass } from "@/lib/chips"
 import {
-  formatDuration,
+  buildKitchenCards,
+  isKitchenCardDelayed,
+  type KitchenBoardCard,
+} from "@/lib/kitchen-board"
+import { playNotificationSound } from "@/lib/notifications"
+import {
+  transitionKitchenItem,
+  transitionRound,
+} from "@/lib/order-actions"
+import {
   orderLabel,
-  PREP_PRIORITY_LABELS,
-  prepPriority,
-  roundTimings,
-  ROUND_ACTIONS,
   ROUND_STATUS_LABELS,
-  ticketCode,
   type KitchenRound,
-  type PrepPriority,
+  type OrderItem,
   type RoundStatus,
 } from "@/lib/orders"
 import { cn } from "cn"
 
-const COLUMNS: RoundStatus[] = ["PENDING", "PREPARING", "READY"]
+import { KitchenRoundCard } from "./kitchen-round-card"
+import { KITCHEN_SOUND_KEY } from "./kitchen-sound-toggle"
 
-const COLUMN_HINTS: Record<string, string> = {
+const COLUMNS = ["PENDING", "PREPARING", "READY"] as const
+type KitchenColumn = (typeof COLUMNS)[number]
+
+const COLUMN_HINTS: Record<KitchenColumn, string> = {
   PENDING: "Comandas enviadas y sin empezar.",
   PREPARING: "En cocina. Al empezar se descuenta el inventario.",
-  READY: "Listas para llevar a la mesa.",
+  READY: "Listas para recoger.",
 }
 
 /** Etiquetas cortas para las tabs del tablero en vertical. */
-const COLUMN_TAB_LABELS: Record<string, string> = {
+const COLUMN_TAB_LABELS: Record<KitchenColumn, string> = {
   PENDING: "Pendientes",
   PREPARING: "Preparación",
   READY: "Listas",
@@ -74,118 +76,46 @@ function ColumnIcon({
   return <OrderStatusIcon status={status} className={className} />
 }
 
-/** Estilo de la insignia según la urgencia. */
-const PRIORITY_BADGE: Record<PrepPriority, string> = {
-  on_time: "",
-  at_risk:
-    "border-amber-500/50 bg-amber-500/10 text-amber-700 dark:text-amber-300",
-  late: "border-destructive/50 bg-destructive/10 text-destructive",
-}
-
-/** Aviso sonoro de comanda nueva (Web Audio, sin archivos). */
-function playNewOrderSound() {
-  try {
-    const AudioContextClass =
-      window.AudioContext ??
-      (window as unknown as { webkitAudioContext?: typeof AudioContext })
-        .webkitAudioContext
-
-    if (!AudioContextClass) return
-
-    const context = new AudioContextClass()
-    const oscillator = context.createOscillator()
-    const gain = context.createGain()
-
-    oscillator.type = "sine"
-    oscillator.frequency.value = 880
-    gain.gain.setValueAtTime(0.0001, context.currentTime)
-    gain.gain.exponentialRampToValueAtTime(0.25, context.currentTime + 0.02)
-    gain.gain.exponentialRampToValueAtTime(
-      0.0001,
-      context.currentTime + 0.45
-    )
-
-    oscillator.connect(gain)
-    gain.connect(context.destination)
-    oscillator.start()
-    oscillator.stop(context.currentTime + 0.5)
-    oscillator.onended = () => void context.close()
-  } catch {
-    // El navegador puede bloquear el audio hasta que haya interacción; se
-    // ignora en silencio.
-  }
-}
-
-/** Etapas de la comanda, en orden, con la duración hasta la siguiente. */
-function roundSteps(round: KitchenRound, now: number) {
-  const timings = roundTimings(round, now)
-
-  return [
-    {
-      label: "Enviada",
-      at: round.sentAt ?? round.createdAt,
-      gap: timings.waitMinutes,
-    },
-    { label: "En cocina", at: round.startedAt, gap: timings.prepMinutes },
-    { label: "Lista", at: round.readyAt, gap: timings.deliveryMinutes },
-    { label: "Entregada", at: round.deliveredAt },
-  ]
-}
-
-function RoundTimeline({ round, now }: { round: KitchenRound; now: number }) {
-  const steps = roundSteps(round, now).filter((step) => Boolean(step.at))
-
+function ColumnCount({ count }: { count: number }) {
   return (
-    <ol className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[11px] leading-none">
-      {steps.map((step, index) => (
-        <li key={step.label} className="flex items-center gap-1.5">
-          {index > 0 ? (
-            <span className="text-muted-foreground/70 tabular-nums">
-              +{formatDuration(step.gap ?? null)}
-            </span>
-          ) : null}
-          <span className="inline-flex items-center gap-1 rounded-full border bg-background px-1.5 py-1">
-            <span
-              className={cn(
-                "size-1.5 rounded-full",
-                index === steps.length - 1 ? "bg-primary" : "bg-muted-foreground/40"
-              )}
-            />
-            <span className="text-muted-foreground">{step.label}</span>
-            <span className="font-medium tabular-nums">
-              {formatTime(step.at as string)}
-            </span>
-          </span>
-        </li>
-      ))}
-    </ol>
+    <span className="flex size-5 shrink-0 items-center justify-center rounded-full border bg-background text-[10px] font-semibold tabular-nums">
+      {count}
+    </span>
   )
 }
 
 export function KitchenView({
   rounds,
   canWork,
-  branch,
   suggestedByDefault = true,
   serverNow,
+  queueMinutes,
+  manualPrepMinutes,
+  fallbackPrepMinutes,
 }: {
   rounds: KitchenRound[]
   canWork: boolean
-  /** Sucursal activa; `null` = vista consolidada. */
-  branch: Branch | null
   /** Preferencia guardada del negocio para ordenar por urgencia. */
   suggestedByDefault?: boolean
   /** Hora del render del servidor, para que la hidratación coincida. */
   serverNow: string
+  /** Minutos máximos de espera en cola antes de empezar. */
+  queueMinutes: number
+  /** Tiempo manual del negocio; techo del rango cuando el estimado es menor. */
+  manualPrepMinutes: number
+  /** Respaldo para artículos sin tiempo propio. */
+  fallbackPrepMinutes: number
 }) {
   useWakeLock()
+  useNotificationSounds()
   const router = useRouter()
-  const money = useMoney()
-  const [pendingId, setPendingId] = React.useState<string | null>(null)
+  const [pendingAction, setPendingAction] = React.useState<string | null>(null)
+  const [pendingItemId, setPendingItemId] = React.useState<string | null>(null)
+  const [pendingGroupKey, setPendingGroupKey] = React.useState<string | null>(
+    null
+  )
   const [connected, setConnected] = React.useState(false)
-  const [lastEvent, setLastEvent] = React.useState<string | null>(null)
-  const [sound, setSound] = React.useState(true)
-  const [fullscreen, setFullscreen] = React.useState(false)
+  const [sound] = usePersistentBoolean(KITCHEN_SOUND_KEY, true)
   const [onlyDelayed, setOnlyDelayed] = React.useState(false)
   const [suggested, setSuggested] = React.useState(suggestedByDefault)
   const [now, setNow] = React.useState(() => new Date(serverNow).getTime())
@@ -208,41 +138,14 @@ export function KitchenView({
     const hasNew = rounds.some((round) => !knownRounds.current!.has(round.id))
     knownRounds.current = current
 
-    if (hasNew && sound) playNewOrderSound()
+    if (hasNew && sound) playNotificationSound("order")
   }, [rounds, sound])
 
+  // Las cuentas regresivas necesitan segundos; el tablero repinta cada segundo.
   React.useEffect(() => {
-    const onChange = () =>
-      setFullscreen(Boolean(document.fullscreenElement))
+    const timer = window.setInterval(() => setNow(Date.now()), 1_000)
 
-    document.addEventListener("fullscreenchange", onChange)
-    return () => document.removeEventListener("fullscreenchange", onChange)
-  }, [])
-
-  const toggleFullscreen = async () => {
-    try {
-      if (document.fullscreenElement) {
-        await document.exitFullscreen()
-      } else {
-        await document.documentElement.requestFullscreen()
-      }
-    } catch {
-      toast.error("Este navegador no permite pantalla completa")
-    }
-  }
-
-  // Los minutos transcurridos se recalculan sin recargar la página. El primer
-  // render usa la hora del servidor para no romper la hidratación; el primer
-  // update se difiere para no hacer `setState` síncrono dentro del efecto.
-  React.useEffect(() => {
-    const update = () => setNow(Date.now())
-    const immediate = setTimeout(update, 0)
-    const timer = setInterval(update, 30_000)
-
-    return () => {
-      clearTimeout(immediate)
-      clearInterval(timer)
-    }
+    return () => window.clearInterval(timer)
   }, [])
 
   // Tiempo real por SSE; si la conexión falla se cae a sondeo periódico.
@@ -253,9 +156,6 @@ export function KitchenView({
 
     let timer: ReturnType<typeof setTimeout> | null = null
 
-    // Los eventos llegan en ráfaga (una ronda con 20 líneas son varios). Se
-    // agrupan en un solo refresco cada 2 s para no re-renderizar el árbol
-    // completo por cada mensaje.
     const scheduleRefresh = () => {
       if (timer) return
 
@@ -275,7 +175,6 @@ export function KitchenView({
     source.onopen = () => setConnected(true)
     source.onerror = () => setConnected(false)
     source.onmessage = () => {
-      setLastEvent(new Date().toISOString())
       scheduleRefresh()
     }
 
@@ -290,7 +189,6 @@ export function KitchenView({
     if (connected) return
 
     const timer = setInterval(() => {
-      // Con la pantalla apagada o en otra pestaña no hay nada que actualizar.
       if (document.hidden) return
 
       router.refresh()
@@ -299,28 +197,76 @@ export function KitchenView({
     return () => clearInterval(timer)
   }, [connected, router])
 
-  const handleTransition = async (
-    round: KitchenRound,
-    status: RoundStatus
-  ) => {
-    setPendingId(round.id)
+  const cards = React.useMemo(
+    () =>
+      buildKitchenCards(rounds, {
+        manualPrepMinutes,
+        fallbackPrepMinutes,
+      }),
+    [fallbackPrepMinutes, manualPrepMinutes, rounds]
+  )
+
+  const delayedCount = cards.filter((card) =>
+    isKitchenCardDelayed(card, now, queueMinutes)
+  ).length
+
+  const cardsFor = (column: KitchenColumn) =>
+    cards
+      .filter(
+        (card) =>
+          card.column === column &&
+          (!onlyDelayed || isKitchenCardDelayed(card, now, queueMinutes))
+      )
+      .sort((left, right) => {
+        if (suggested) {
+          const rank =
+            (left.round.suggestedRank ?? 999) -
+            (right.round.suggestedRank ?? 999)
+
+          if (rank !== 0) return rank
+        }
+
+        return (
+          new Date(left.round.sentAt ?? left.round.createdAt).getTime() -
+          new Date(right.round.sentAt ?? right.round.createdAt).getTime()
+        )
+      })
+
+  const topSuggestion = suggested
+    ? rounds
+        .filter((round) => round.suggestedRank !== null)
+        .sort(
+          (left, right) =>
+            (left.suggestedRank ?? 0) - (right.suggestedRank ?? 0)
+        )[0] ?? null
+    : null
+  const topSuggestionCard = topSuggestion
+    ? cards.find(
+        (card) =>
+          card.round.id === topSuggestion.id &&
+          (card.kind === "pending" || card.kind === "preparing")
+      ) ?? null
+    : null
+
+  async function runRoundAction(
+    card: KitchenBoardCard,
+    status: RoundStatus,
+    partial = false
+  ) {
+    setPendingAction(card.key)
 
     try {
       const result = await transitionRound(
-        round.order.id,
-        round.id,
+        card.round.order.id,
+        card.round.id,
         status,
-        undefined
+        { partial }
       )
 
       if (!result.ok) {
         toast.error(result.message ?? "No se pudo actualizar la comanda")
         return
       }
-
-      toast.success(
-        `${orderLabel(round.order)} · ${ROUND_STATUS_LABELS[status]}`
-      )
 
       const warnings = result.data?.warnings ?? []
       if (warnings.length > 0) {
@@ -331,169 +277,189 @@ export function KitchenView({
         )
       }
 
+      toast.success(
+        `${orderLabel(card.round.order)} · ${ROUND_STATUS_LABELS[status]}`
+      )
       router.refresh()
     } catch {
       toast.error("No se pudo actualizar la comanda")
     } finally {
-      setPendingId(null)
+      setPendingAction(null)
     }
   }
 
-  /**
-   * Prioridad recalculada en el cliente con los minutos al día.
-   *
-   * La API manda su propia prioridad, pero el tablero repinta cada 30 s; usar
-   * el tiempo local evita que una comanda siga «a tiempo» con el reloj viejo.
-   */
-  const priorityOf = (round: KitchenRound): PrepPriority =>
-    prepPriority(
-      (roundTimings(round, now).stage?.minutes ?? 0) /
-        Math.max(1, round.estimateMinutes)
-    )
+  async function toggleItem(card: KitchenBoardCard, item: OrderItem) {
+    setPendingItemId(item.id)
 
-  const actionable = rounds
-    .filter((round) => round.suggestedRank !== null)
-    .sort(
-      (left, right) =>
-        (left.suggestedRank ?? 0) - (right.suggestedRank ?? 0)
-    )
-  const topSuggestion = suggested ? actionable[0] ?? null : null
+    try {
+      const result = await transitionKitchenItem(item.id, "READY")
 
-  /** Comandas de una columna, con el filtro de demoradas ya aplicado. */
-  const roundsFor = (status: RoundStatus) =>
-    rounds.filter(
-      (round) =>
-        round.status === status &&
-        (!onlyDelayed || priorityOf(round) === "late")
-    )
+      if (!result.ok) {
+        toast.error(result.message ?? "No se pudo marcar el artículo")
+        return
+      }
+
+      toast.success(`${item.quantity}x ${item.itemName} listo`)
+      router.refresh()
+    } catch {
+      toast.error("No se pudo marcar el artículo")
+    } finally {
+      setPendingItemId(null)
+    }
+  }
+
+  async function toggleItems(
+    card: KitchenBoardCard,
+    groupKey: string,
+    items: OrderItem[]
+  ) {
+    if (items.length === 0) return
+
+    setPendingGroupKey(`${card.key}:${groupKey}`)
+
+    let failed = false
+
+    try {
+      for (const item of items) {
+        const result = await transitionKitchenItem(item.id, "READY")
+
+        if (!result.ok) {
+          failed = true
+          toast.error(
+            result.message ?? "No se pudo marcar una preparación"
+          )
+          break
+        }
+      }
+
+      if (!failed) {
+        toast.success(
+          `${items.length} preparación${items.length === 1 ? "" : "es"} lista${
+            items.length === 1 ? "" : "s"
+          }`
+        )
+      }
+      router.refresh()
+    } catch {
+      toast.error("No se pudieron marcar las preparaciones")
+      router.refresh()
+    } finally {
+      setPendingGroupKey(null)
+    }
+  }
 
   return (
     <div className="@container/main flex flex-1 flex-col gap-4 px-4 py-6 lg:px-6">
-      <PageHeader
-        title="Cocina"
-        description={
-          <>
-            {rounds.length} comanda(s) activa(s)
-            {lastEvent
-              ? ` · última actualización ${formatDateTime(lastEvent)}`
-              : ""}
-          </>
-        }
-        branch={branch}
-        actions={
-          <>
-            <Badge variant={connected ? "secondary" : "outline"}>
-              {connected ? (
-                <WifiIcon data-icon="inline-start" />
-              ) : (
-                <WifiOffIcon data-icon="inline-start" />
-              )}
-              <span>
-                {connected ? "Tiempo real" : "Sondeo cada 15 s"}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            className={jalapenoChipClass(suggested)}
+            aria-pressed={suggested}
+            title={
+              suggested
+                ? "Ordenando por urgencia; cambia a orden de llegada"
+                : "Ordenando por llegada; cambia a orden sugerido"
+            }
+            onClick={() => setSuggested((value) => !value)}
+          >
+            <ListOrderedIcon />
+            Sugerido
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            className={jalapenoChipClass(onlyDelayed)}
+            aria-pressed={onlyDelayed}
+            onClick={() => setOnlyDelayed((value) => !value)}
+          >
+            <TimerIcon />
+            Demoradas
+            {delayedCount > 0 ? (
+              <span
+                className={cn(
+                  "rounded-full px-1.5 text-[10px] font-semibold tabular-nums",
+                  onlyDelayed
+                    ? "bg-chart-2/15 text-chart-2"
+                    : "bg-destructive/15 text-destructive"
+                )}
+              >
+                {delayedCount}
               </span>
-            </Badge>
-            <Button
-              variant={suggested ? "secondary" : "outline"}
-              size="sm"
-              aria-pressed={suggested}
-              title={
-                suggested
-                  ? "Ordenando por urgencia; cambia a orden de llegada"
-                  : "Ordenando por llegada; cambia a orden sugerido"
-              }
-              onClick={() => setSuggested((value) => !value)}
-            >
-              <ListOrderedIcon />
-              {suggested ? "Sugerido" : "Llegada"}
-            </Button>
-            <Button
-              variant={onlyDelayed ? "secondary" : "outline"}
-              size="sm"
-              aria-pressed={onlyDelayed}
-              onClick={() => setOnlyDelayed((value) => !value)}
-            >
-              <TimerIcon />
-              Demoradas
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              aria-pressed={sound}
-              onClick={() => setSound((value) => !value)}
-              title={sound ? "Silenciar avisos" : "Activar avisos"}
-            >
-              {sound ? <BellIcon /> : <BellOffIcon />}
-              {sound ? "Sonido" : "Silencio"}
-            </Button>
+            ) : null}
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            className={jalapenoChipClass(false)}
+            onClick={() => router.refresh()}
+            aria-label="Actualizar"
+          >
+            <RefreshCwIcon />
+            Actualizar
+          </Button>
+        </div>
 
-            <Button
-              variant="outline"
-              size="icon-sm"
-              onClick={toggleFullscreen}
-              aria-label={
-                fullscreen ? "Salir de pantalla completa" : "Pantalla completa"
-              }
-              title={
-                fullscreen ? "Salir de pantalla completa" : "Pantalla completa"
-              }
-            >
-              {fullscreen ? <Minimize2Icon /> : <Maximize2Icon />}
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => router.refresh()}
-              aria-label="Actualizar"
-            >
-              <RefreshCwIcon />
-              Actualizar
-            </Button>
-          </>
-        }
-      />
+        <Badge
+          variant={connected ? "success" : "outline"}
+          className="ml-auto gap-1.5"
+          aria-live="polite"
+        >
+          {connected ? (
+            <WifiIcon data-icon="inline-start" />
+          ) : (
+            <WifiOffIcon data-icon="inline-start" />
+          )}
+          <span>{connected ? "Tiempo real" : "Sondeo cada 15 s"}</span>
+        </Badge>
+      </div>
 
       {topSuggestion ? (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/40 bg-primary/5 p-3">
-          <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-sm">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-primary/40 bg-primary/5 p-3 text-sm">
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
             <SparklesIcon className="size-4 shrink-0 text-primary" />
             <span className="font-medium">
               Empezar por {orderLabel(topSuggestion.order)}
             </span>
             <span className="text-muted-foreground">
-              ·{" "}
-              {topSuggestion.reasons[0] ??
-                `lleva ${roundTimings(topSuggestion, now).stage?.minutes ?? 0} min`}
+              · {topSuggestion.reasons[0] ?? "revisa la cola de cocina"}
             </span>
           </div>
-          <div className="flex items-center gap-2">
-            <Badge variant="outline" className={PRIORITY_BADGE[priorityOf(topSuggestion)]}>
-              {PREP_PRIORITY_LABELS[priorityOf(topSuggestion)]}
-            </Badge>
-            {canWork && topSuggestion.status === "PENDING" ? (
-              <Button
-                size="sm"
-                disabled={pendingId === topSuggestion.id}
-                onClick={() =>
-                  handleTransition(topSuggestion, "PREPARING")
+          {canWork && topSuggestionCard ? (
+            <Button
+              type="button"
+              size="sm"
+              variant={
+                topSuggestionCard.kind === "preparing"
+                  ? "outline"
+                  : "default"
+              }
+              disabled={
+                pendingAction === topSuggestionCard.key ||
+                (topSuggestionCard.kind === "preparing" &&
+                  topSuggestionCard.readyCount === 0)
+              }
+              title={
+                topSuggestionCard.kind === "preparing" &&
+                topSuggestionCard.readyCount === 0
+                  ? "Marca al menos un artículo como listo"
+                  : undefined
+              }
+              onClick={() => {
+                if (topSuggestionCard.kind === "pending") {
+                  void runRoundAction(topSuggestionCard, "PREPARING")
+                } else {
+                  void runRoundAction(topSuggestionCard, "READY", true)
                 }
-              >
-                {pendingId === topSuggestion.id ? (
-                  <Loader2Icon className="animate-spin" />
-                ) : null}
-                Empezar
-              </Button>
-            ) : null}
-            {canWork && topSuggestion.status === "PREPARING" ? (
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={pendingId === topSuggestion.id}
-                onClick={() => handleTransition(topSuggestion, "READY")}
-              >
-                Marcar lista
-              </Button>
-            ) : null}
-          </div>
+              }}
+            >
+              {pendingAction === topSuggestionCard.key ? (
+                <Loader2Icon className="animate-spin" />
+              ) : null}
+              {topSuggestionCard.kind === "pending" ? "Empezar" : "Lista"}
+            </Button>
+          ) : null}
         </div>
       ) : null}
 
@@ -503,7 +469,7 @@ export function KitchenView({
         className="hidden grid-cols-3 gap-1 rounded-lg bg-muted p-1 max-lg:portrait:grid"
       >
         {COLUMNS.map((status) => {
-          const count = roundsFor(status).length
+          const count = cardsFor(status).length
           const active = activeStatus === status
 
           return (
@@ -523,10 +489,10 @@ export function KitchenView({
                 <ColumnIcon status={status} className="size-4 shrink-0" />
                 <span
                   className={cn(
-                    "min-w-5 rounded-full px-1 text-center text-[10px] tabular-nums",
+                    "flex size-5 items-center justify-center rounded-full border text-[10px] font-semibold tabular-nums",
                     active
-                      ? "bg-primary/10 text-primary"
-                      : "bg-background/70 text-muted-foreground"
+                      ? "border-primary/20 bg-primary/10 text-primary"
+                      : "border-border bg-background/70 text-muted-foreground"
                   )}
                 >
                   {count}
@@ -542,11 +508,7 @@ export function KitchenView({
 
       <div className="grid gap-3 max-lg:landscape:grid-cols-[repeat(3,minmax(17rem,1fr))] max-lg:landscape:overflow-x-auto max-lg:landscape:pb-1 lg:grid-cols-3">
         {COLUMNS.map((status) => {
-          const columnRounds = roundsFor(status).sort((left, right) =>
-            suggested
-              ? (left.suggestedRank ?? 999) - (right.suggestedRank ?? 999)
-              : 0
-          )
+          const columnCards = cardsFor(status)
 
           return (
             <section
@@ -566,170 +528,45 @@ export function KitchenView({
                     {COLUMN_HINTS[status]}
                   </p>
                 </div>
-                <Badge variant="outline">{columnRounds.length}</Badge>
+                <ColumnCount count={columnCards.length} />
               </header>
 
-              {columnRounds.length === 0 ? (
+              {columnCards.length === 0 ? (
                 <p className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
                   Sin comandas.
                 </p>
               ) : (
                 <ul className="flex flex-col gap-3">
-                  {columnRounds.map((round) => {
-                    const timings = roundTimings(round, now)
-                    const stageMinutes = timings.stage?.minutes ?? 0
-                    const priority = priorityOf(round)
-                    const delayed = priority === "late"
-
-                    return (
-                      <li
-                        key={round.id}
-                        className="flex flex-col gap-2 rounded-xl border bg-card p-3"
-                      >
-                        <div className="flex items-start justify-between gap-2">
-                          <div>
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              {suggested && round.suggestedRank ? (
-                                <Badge variant="outline" className="tabular-nums">
-                                  #{round.suggestedRank}
-                                </Badge>
-                              ) : null}
-                              <p className="font-medium">
-                                {orderLabel(round.order)}
-                                {round.order.ticketNumber ? (
-                                  <span className="ml-1.5 text-xs font-normal tabular-nums text-muted-foreground">
-                                    {ticketCode(round.order.ticketNumber)}
-                                  </span>
-                                ) : null}
-                              </p>
-                              {branch ? null : round.order.branch ? (
-                                <Badge variant="outline">
-                                  {round.order.branch.name}
-                                </Badge>
-                              ) : null}
-                              {round.prioritized ? (
-                                <Badge variant="success" size="sm">
-                                  Priorizada
-                                </Badge>
-                              ) : null}
-                            </div>
-                            <p className="text-xs text-muted-foreground">
-                              {money(round.order.total)}
-                              {round.order.channel === "DELIVERY" &&
-                              round.order.deliveryAddress
-                                ? ` · ${round.order.deliveryAddress}`
-                                : round.order.customerName
-                                  ? ` · ${round.order.customerName}`
-                                  : ""}
-                              {` · estimado ${formatDuration(round.estimateMinutes)}`}
-                              {round.status !== "READY"
-                                ? ` · listo ≈ ${formatTime(round.estimatedReadyAt)}`
-                                : ""}
-                              {timings.totalMinutes !== null
-                                ? ` · ciclo ${formatDuration(timings.totalMinutes)}`
-                                : ""}
-                            </p>
-                          </div>
-                          <div className="flex shrink-0 flex-col items-end gap-1">
-                            <Badge
-                              variant={delayed ? "destructive" : "secondary"}
-                              title={`Tiempo en la etapa actual (${ROUND_STATUS_LABELS[round.status]})`}
-                              suppressHydrationWarning
-                            >
-                              {formatDuration(stageMinutes)}
-                            </Badge>
-                            <Badge
-                              variant="outline"
-                              className={PRIORITY_BADGE[priority]}
-                            >
-                              {PREP_PRIORITY_LABELS[priority]}
-                            </Badge>
-                          </div>
-                        </div>
-
-                        <RoundTimeline round={round} now={now} />
-
-                        <ul className="flex flex-col gap-1 text-sm">
-                          {round.items.map((item) => (
-                            <li key={item.id}>
-                              <span className="font-medium tabular-nums">
-                                {item.quantity}×
-                              </span>{" "}
-                              {item.itemName}
-                              {item.variantName ? (
-                                <span className="text-muted-foreground">
-                                  {" "}
-                                  {item.variantName}
-                                </span>
-                              ) : null}
-                              {item.guestName ? (
-                                <span className="ml-1.5 rounded-full border border-primary/40 bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary">
-                                  {item.guestName}
-                                </span>
-                              ) : null}
-                              {(item.options ?? []).length > 0 ? (
-                                <span className="block text-xs text-muted-foreground">
-                                  {(item.options ?? [])
-                                    .map(
-                                      (option) =>
-                                        `${option.groupName}: ${
-                                          option.kitchenLabel ??
-                                          option.optionName
-                                        }`
-                                    )
-                                    .join(" · ")}
-                                </span>
-                              ) : null}
-                              {item.extras.length > 0 ? (
-                                <span className="block text-xs text-muted-foreground">
-                                  + {item.extras.map((extra) => extra.extraName).join(", ")}
-                                </span>
-                              ) : null}
-                              {item.exclusions.length > 0 ? (
-                                <span className="block text-xs text-muted-foreground">
-                                  Sin{" "}
-                                  {item.exclusions
-                                    .map((exclusion) => exclusion.ingredient.name)
-                                    .join(", ")}
-                                </span>
-                              ) : null}
-                              {item.notes ? (
-                                <span className="block text-xs italic text-muted-foreground">
-                                  “{item.notes}”
-                                </span>
-                              ) : null}
-                            </li>
-                          ))}
-                        </ul>
-
-                        {canWork && ROUND_ACTIONS[round.status].length > 0 ? (
-                          <div
-                            className={cn(
-                              "flex flex-wrap gap-2",
-                              pendingId === round.id && "opacity-70"
-                            )}
-                          >
-                            {ROUND_ACTIONS[round.status].map((action) => (
-                              <Button
-                                key={action.status}
-                                size="sm"
-                                variant={action.variant}
-                                disabled={pendingId === round.id}
-                                onClick={() =>
-                                  handleTransition(round, action.status)
-                                }
-                              >
-                                {pendingId === round.id ? (
-                                  <Loader2Icon className="animate-spin" />
-                                ) : null}
-                                {action.label}
-                              </Button>
-                            ))}
-                          </div>
-                        ) : null}
-                      </li>
-                    )
-                  })}
+                  {columnCards.map((card) => (
+                    <KitchenRoundCard
+                      key={card.key}
+                      card={card}
+                      now={now}
+                      queueMinutes={queueMinutes}
+                      canWork={canWork}
+                      busyAction={pendingAction}
+                      busyItemId={pendingItemId}
+                      busyGroupKey={pendingGroupKey}
+                      onStart={(target) =>
+                        void runRoundAction(target, "PREPARING")
+                      }
+                      onReady={(target) =>
+                        void runRoundAction(target, "READY", true)
+                      }
+                      onPickup={(target) =>
+                        void runRoundAction(target, "PICKED_UP", true)
+                      }
+                      onCancel={(target) =>
+                        void runRoundAction(target, "CANCELLED")
+                      }
+                      onToggleItem={(target, item) =>
+                        void toggleItem(target, item)
+                      }
+                      onToggleItems={(target, groupKey, items) =>
+                        void toggleItems(target, groupKey, items)
+                      }
+                    />
+                  ))}
                 </ul>
               )}
             </section>

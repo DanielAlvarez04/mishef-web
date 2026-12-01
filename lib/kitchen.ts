@@ -4,6 +4,8 @@ import type { KitchenDeliveryPolicy } from "@/lib/kitchen-config"
 export interface KitchenSettings {
   /** Tiempo manual configurado por el negocio. */
   prepMinutes: number
+  /** Minutos máximos de espera en cola antes de empezar. */
+  queueMinutes: number
   source: "MANUAL" | "HISTORICAL"
   /** Ordenar la cola por urgencia en lugar de llegada. */
   suggestOrder: boolean
@@ -17,6 +19,7 @@ export interface KitchenSettings {
 export interface KitchenHistoricalStats {
   averageMinutes: number | null
   averageDeliveryMinutes?: number | null
+  averagePickupMinutes?: number | null
   averageHoldMinutes?: number | null
   samples: number
   itemSamples?: number

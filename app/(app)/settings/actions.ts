@@ -302,6 +302,7 @@ export async function setBranchActive(
  */
 export async function updateKitchenSettings(input: {
   prepMinutes?: number
+  queueMinutes?: number
   source?: "MANUAL" | "HISTORICAL"
   suggestOrder?: boolean
 }): Promise<ActionResult> {
