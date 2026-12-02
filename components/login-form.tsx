@@ -173,10 +173,10 @@ export function LoginForm({
             <h1 className="text-2xl font-bold">Verificación en dos pasos</h1>
             <p className="text-sm text-balance text-muted-foreground">
               {challengeMethod === "TOTP"
-                ? "Escribe el código de 6 dígitos de tu app autenticadora o uno de tus códigos de recuperación."
-                : `Escribe el código de 6 dígitos que enviamos a ${
+                ? "Escribe el código de tu app autenticadora o usa un código de recuperación."
+                : `Escribe el código que enviamos a ${
                     challengeEmail || "tu correo"
-                  } o uno de tus códigos de recuperación. Caduca en 10 minutos.`}
+                  } o usa un código de recuperación. Caduca en 10 minutos.`}
             </p>
           </div>
           <Field>
@@ -216,7 +216,7 @@ export function LoginForm({
                 setError(null)
               }}
             >
-              Volver a iniciar sesión
+              Volver al inicio de sesión
             </button>
           </FieldDescription>
         </FieldGroup>
@@ -230,18 +230,18 @@ export function LoginForm({
       onSubmit={handleSubmit}
       {...props}
     >
-      <FieldGroup>
+      <FieldGroup className="gap-5">
         <div className="flex flex-col items-center gap-1 text-center">
           <h1 className="text-2xl font-bold">Inicia sesión</h1>
           <p className="text-sm text-balance text-muted-foreground">
             {tenant
-              ? "Entra con el usuario y la contraseña que te asignó tu administrador"
-              : "Entra con tu correo o el usuario que te asignó tu administrador"}
+              ? "Entra con tu usuario y contraseña del negocio."
+              : "Entra con el correo o usuario de tu cuenta de administrador."}
           </p>
           {!tenant ? (
             <p className="text-xs text-balance text-muted-foreground">
-              Los administradores pueden entrar aquí; el resto del equipo debe
-              usar el subdominio de su negocio.
+              Si formas parte del equipo, entra desde el subdominio de tu
+              negocio.
             </p>
           ) : null}
         </div>
@@ -253,42 +253,46 @@ export function LoginForm({
             {notice}
           </p>
         ) : null}
-        <Field>
-          <FieldLabel htmlFor="identifier">
-            {tenant ? "Usuario" : "Correo o usuario"}
-          </FieldLabel>
-          <Input
-            id="identifier"
-            name="identifier"
-            type="text"
-            placeholder={tenant ? "daniel" : "tu@cafeteria.com o mesero"}
-            autoComplete="username"
-            autoCapitalize="none"
-            spellCheck={false}
-            value={identifier}
-            onChange={(event) => setIdentifier(event.target.value)}
-            required
-          />
-        </Field>
-        <Field>
-          <div className="flex items-center">
-            <FieldLabel htmlFor="password">Contraseña</FieldLabel>
-            <Link
-              href="/forgot-password"
-              className="ml-auto text-sm underline-offset-4 hover:underline"
-            >
-              ¿Olvidaste tu contraseña?
-            </Link>
-          </div>
-          <PasswordInput
-            id="password"
-            name="password"
-            autoComplete="current-password"
-            value={password}
-            onChange={(event) => setPassword(event.target.value)}
-            required
-          />
-        </Field>
+
+        <FieldGroup className="gap-4">
+          <Field>
+            <FieldLabel htmlFor="identifier">
+              {tenant ? "Usuario" : "Correo o usuario"}
+            </FieldLabel>
+            <Input
+              id="identifier"
+              name="identifier"
+              type="text"
+              placeholder={tenant ? "tu-usuario" : "tu@negocio.com"}
+              autoComplete="username"
+              autoCapitalize="none"
+              spellCheck={false}
+              value={identifier}
+              onChange={(event) => setIdentifier(event.target.value)}
+              required
+            />
+          </Field>
+          <Field>
+            <div className="flex items-center">
+              <FieldLabel htmlFor="password">Contraseña</FieldLabel>
+              <Link
+                href="/forgot-password"
+                className="ml-auto text-sm underline-offset-4 hover:underline"
+              >
+                ¿Olvidaste tu contraseña?
+              </Link>
+            </div>
+            <PasswordInput
+              id="password"
+              name="password"
+              autoComplete="current-password"
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+              required
+            />
+          </Field>
+        </FieldGroup>
+
         {error ? (
           <p role="alert" className="text-sm text-destructive">
             {error}
@@ -296,7 +300,7 @@ export function LoginForm({
         ) : null}
         <Field>
           <Button type="submit" disabled={loading}>
-            {loading ? "Entrando..." : "Entrar"}
+            {loading ? "Iniciando sesión..." : "Iniciar sesión"}
           </Button>
         </Field>
         <FieldSeparator>O continúa con</FieldSeparator>
@@ -334,17 +338,19 @@ export function LoginForm({
             Continuar con Google
           </a>
           <FieldDescription className="text-center">
-            {tenant
-              ? "Solo funciona si ya vinculaste tu cuenta de Google desde Configuración."
-              : "¿No tienes cuenta? "}
-            {!tenant ? (
-              <Link
-                href="/register"
-                className="underline underline-offset-4 hover:text-foreground"
-              >
-                Crea tu negocio
-              </Link>
-            ) : null}
+            {tenant ? (
+              "Solo si ya vinculaste tu cuenta de Google desde Configuración."
+            ) : (
+              <>
+                ¿Aún no tienes negocio?{" "}
+                <Link
+                  href="/register"
+                  className="underline underline-offset-4 hover:text-foreground"
+                >
+                  Crear cuenta
+                </Link>
+              </>
+            )}
           </FieldDescription>
         </Field>
       </FieldGroup>
