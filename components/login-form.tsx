@@ -238,12 +238,6 @@ export function LoginForm({
               ? "Entra con tu usuario y contraseña del negocio."
               : "Entra con el correo o usuario de tu cuenta de administrador."}
           </p>
-          {!tenant ? (
-            <p className="text-xs text-balance text-muted-foreground">
-              Si formas parte del equipo, entra desde el subdominio de tu
-              negocio.
-            </p>
-          ) : null}
         </div>
         {notice ? (
           <p
