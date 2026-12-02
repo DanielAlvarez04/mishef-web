@@ -15,7 +15,7 @@ const LI = "mt-2 text-sm leading-relaxed text-muted-foreground";
 
 export default function PrivacyPage() {
   return (
-    <main className="mx-auto w-full max-w-3xl px-6 py-14">
+    <main className="mx-auto h-svh w-full max-w-3xl overflow-y-auto overscroll-contain px-6 py-14">
       <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
         Documento legal
       </p>

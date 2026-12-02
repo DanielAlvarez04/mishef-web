@@ -9,6 +9,7 @@ import {
   GalleryVerticalEndIcon,
   PlusIcon,
   SparklesIcon,
+  TriangleAlertIcon,
   Trash2Icon,
 } from "lucide-react"
 
@@ -761,6 +762,15 @@ export function OnboardingFlow({
               Tus clientes y tu equipo entrarán por esta dirección.
             </p>
 
+            <div className="flex items-start gap-3 rounded-xl border border-amber-500/40 bg-amber-500/10 px-5 py-4 text-left text-sm text-amber-800 dark:text-amber-300">
+              <TriangleAlertIcon className="mt-0.5 size-5 shrink-0" />
+              <p>
+                Esta será la dirección de tu negocio. Se guardará al finalizar
+                el onboarding. Tendrás un solo cambio disponible desde
+                Configuración.
+              </p>
+            </div>
+
             <Field>
               <FieldLabel htmlFor="business-slug">Dirección</FieldLabel>
               <div className="flex items-center gap-2">
@@ -789,8 +799,7 @@ export function OnboardingFlow({
                 </span>
               </div>
               <FieldDescription>
-                Solo minúsculas, números y guiones. Podrás cambiarla una vez
-                más desde Configuración.
+                Solo minúsculas, números y guiones.
               </FieldDescription>
               <Button
                 type="button"

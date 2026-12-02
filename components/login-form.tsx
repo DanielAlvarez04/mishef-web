@@ -14,6 +14,7 @@ import {
   FieldSeparator,
 } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
+import { PasswordInput } from "@/components/password-input"
 import { API_BASE_URL } from "@/lib/api-base"
 import { clearOfflineShells } from "@/lib/offline/clear"
 import { apiErrorMessage } from "@/lib/http-error"
@@ -279,10 +280,9 @@ export function LoginForm({
               ¿Olvidaste tu contraseña?
             </Link>
           </div>
-          <Input
+          <PasswordInput
             id="password"
             name="password"
-            type="password"
             autoComplete="current-password"
             value={password}
             onChange={(event) => setPassword(event.target.value)}

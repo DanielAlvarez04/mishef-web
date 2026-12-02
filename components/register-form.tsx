@@ -3,22 +3,10 @@
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import Script from "next/script"
-import { useEffect, useState } from "react"
+import { useState } from "react"
 import { cn } from "cn"
 
 import { Button, buttonVariants } from "@/components/ui/button"
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogMedia,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog"
-import { GlobeIcon } from "lucide-react"
 import {
   Field,
   FieldDescription,
@@ -27,6 +15,7 @@ import {
   FieldSeparator,
 } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
+import { PasswordInput } from "@/components/password-input"
 import { API_BASE_URL } from "@/lib/api-base"
 import { apiErrorMessage } from "@/lib/http-error"
 
@@ -39,30 +28,9 @@ const GOOGLE_PATH = `${API_BASE_URL}/auth/google`
  */
 const TURNSTILE_SITE_KEY = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY
 
-/** Dirección base de los negocios en Mishef. */
-const TENANT_DOMAIN = process.env.NEXT_PUBLIC_TENANT_DOMAIN ?? "mishef.co"
-
-/** Espejo en cliente de `normalizeSlug` del backend. */
-function slugifyClient(value: string) {
-  return value
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
-    .trim()
-    .replace(/[^a-z0-9-]+/g, "-")
-    .replace(/-+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 32)
-}
-
 export function RegisterForm({ className, ...props }: React.ComponentProps<"form">) {
   const router = useRouter()
   const [businessName, setBusinessName] = useState("")
-  const [slug, setSlug] = useState("")
-  const [slugEdited, setSlugEdited] = useState(false)
-  const [checkedStatus, setCheckedStatus] = useState<
-    "idle" | "checking" | "free" | "taken" | "invalid"
-  >("idle")
   const [name, setName] = useState("")
   const [email, setEmail] = useState("")
   const [password, setPassword] = useState("")
@@ -73,84 +41,17 @@ export function RegisterForm({ className, ...props }: React.ComponentProps<"form
     ? `${GOOGLE_PATH}?business=${encodeURIComponent(businessName.trim())}`
     : GOOGLE_PATH
 
-  // Sugerencia derivada: mientras el usuario no escriba su propia dirección, se
-  // calcula a partir del nombre. Sin efecto ni estado duplicado.
-  const effectiveSlug = slugEdited ? slug : slugifyClient(businessName)
-  const candidate = effectiveSlug.trim()
-  const localStatus =
-    candidate.length === 0 ? "idle" : candidate.length < 3 ? "invalid" : null
-
-  // Disponibilidad con debounce: una petición por pausa de tecleo, no por tecla.
-  useEffect(() => {
-    if (localStatus) return
-
-    let cancelled = false
-
-    const timer = setTimeout(async () => {
-      setCheckedStatus("checking")
-
-      try {
-        const response = await fetch(
-          `${API_BASE_URL}/public/slug-available?slug=${encodeURIComponent(candidate)}`
-        )
-        const data = (await response.json().catch(() => null)) as
-          | { available?: boolean; reason?: string }
-          | null
-
-        if (cancelled) return
-
-        if (data?.available) {
-          setCheckedStatus("free")
-        } else if (data?.reason === "invalid" || data?.reason === "reserved") {
-          setCheckedStatus("invalid")
-        } else {
-          setCheckedStatus("taken")
-        }
-      } catch {
-        if (!cancelled) setCheckedStatus("idle")
-      }
-    }, 350)
-
-    return () => {
-      cancelled = true
-      clearTimeout(timer)
-    }
-  }, [candidate, localStatus])
-
-  const slugStatus = localStatus ?? checkedStatus
-
-  const [confirmOpen, setConfirmOpen] = useState(false)
-  const [turnstileToken, setTurnstileToken] = useState<string | undefined>()
-
-  function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
-
-    if (slugStatus === "taken") {
-      setError("Esa dirección ya está en uso. Prueba con otra.")
-      return
-    }
-
-    if (slugStatus === "invalid") {
-      setError("La dirección debe tener al menos 3 caracteres y solo minúsculas, números y guiones.")
-      return
-    }
-
-    // Turnstile (modo implícito) deja el token en un input oculto dentro del
-    // formulario. Se guarda ahora porque el envío se confirma en un diálogo.
-    const formData = new FormData(event.currentTarget)
-    const token = formData.get("cf-turnstile-response")
-
-    setTurnstileToken(
-      TURNSTILE_SITE_KEY && typeof token === "string" ? token : undefined
-    )
-    setError(null)
-    setConfirmOpen(true)
-  }
-
-  async function submitConfirmed() {
-    setConfirmOpen(false)
     setLoading(true)
     setError(null)
+
+    // Turnstile (modo implícito) deja el token en un input oculto dentro del
+    // formulario. Se lee antes del primer await porque el form puede desmontarse.
+    const formData = new FormData(event.currentTarget)
+    const token = formData.get("cf-turnstile-response")
+    const turnstileToken =
+      TURNSTILE_SITE_KEY && typeof token === "string" ? token : undefined
 
     try {
       const response = await fetch(`${API_BASE_URL}/auth/register`, {
@@ -159,7 +60,6 @@ export function RegisterForm({ className, ...props }: React.ComponentProps<"form
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           organizationName: businessName.trim(),
-          slug: effectiveSlug.trim() || undefined,
           name: name.trim() || undefined,
           email: email.trim(),
           password,
@@ -197,7 +97,8 @@ export function RegisterForm({ className, ...props }: React.ComponentProps<"form
           <h1 className="text-2xl font-bold">Crea tu negocio</h1>
           <p className="text-sm text-balance text-muted-foreground">
             Tu cuenta será la administradora del negocio y podrás añadir a tu
-            equipo con usuarios internos.
+            equipo con usuarios internos. La dirección de tu negocio la eliges
+            en el onboarding.
           </p>
         </div>
         <Field>
@@ -213,50 +114,6 @@ export function RegisterForm({ className, ...props }: React.ComponentProps<"form
             onChange={(event) => setBusinessName(event.target.value)}
             required
           />
-        </Field>
-        <Field>
-          <FieldLabel htmlFor="slug">Dirección de tu negocio</FieldLabel>
-          <div className="flex items-stretch overflow-hidden rounded-md border border-input focus-within:ring-2 focus-within:ring-ring/50">
-            <Input
-              id="slug"
-              name="slug"
-              type="text"
-              inputMode="url"
-              autoCapitalize="none"
-              autoCorrect="off"
-              spellCheck={false}
-              placeholder="mi-cafeteria"
-              maxLength={32}
-              value={effectiveSlug}
-              onChange={(event) => {
-                setSlugEdited(true)
-                setSlug(slugifyClient(event.target.value))
-              }}
-              className="rounded-none border-0 shadow-none focus-visible:ring-0"
-            />
-            <span className="flex items-center border-l border-input bg-muted px-3 text-sm text-muted-foreground">
-              .{TENANT_DOMAIN}
-            </span>
-          </div>
-          <FieldDescription>
-            {slugStatus === "checking" ? (
-              "Comprobando disponibilidad…"
-            ) : slugStatus === "taken" ? (
-              <span className="text-destructive">
-                Esa dirección ya está en uso. Prueba con otra.
-              </span>
-            ) : slugStatus === "invalid" ? (
-              <span className="text-destructive">
-                Mínimo 3 caracteres: minúsculas, números y guiones.
-              </span>
-            ) : slugStatus === "free" ? (
-              <span className="text-emerald-600 dark:text-emerald-400">
-                Disponible: https://{effectiveSlug}.{TENANT_DOMAIN}
-              </span>
-            ) : (
-              "Así entrarán tu equipo y tus clientes. Puedes cambiarla."
-            )}
-          </FieldDescription>
         </Field>
         <Field>
           <FieldLabel htmlFor="name">Tu nombre (opcional)</FieldLabel>
@@ -286,10 +143,9 @@ export function RegisterForm({ className, ...props }: React.ComponentProps<"form
         </Field>
         <Field>
           <FieldLabel htmlFor="password">Contraseña</FieldLabel>
-          <Input
+          <PasswordInput
             id="password"
             name="password"
-            type="password"
             autoComplete="new-password"
             minLength={8}
             value={password}
@@ -384,31 +240,6 @@ export function RegisterForm({ className, ...props }: React.ComponentProps<"form
           </FieldDescription>
         </Field>
       </FieldGroup>
-
-      <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>
-        <AlertDialogContent size="sm">
-          <AlertDialogHeader>
-            <AlertDialogMedia className="bg-primary/10 text-primary">
-              <GlobeIcon />
-            </AlertDialogMedia>
-            <AlertDialogTitle>Esta será tu dirección</AlertDialogTitle>
-            <AlertDialogDescription>
-              Tu negocio entrará en{" "}
-              <strong>
-                {effectiveSlug}.{TENANT_DOMAIN}
-              </strong>
-              . No podrás cambiarla más adelante, así que revisa que sea la
-              correcta antes de continuar.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Revisar</AlertDialogCancel>
-            <AlertDialogAction onClick={submitConfirmed}>
-              {loading ? "Creando cuenta..." : "Confirmar y crear"}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
     </form>
   )
 }
