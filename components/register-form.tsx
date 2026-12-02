@@ -97,8 +97,7 @@ export function RegisterForm({ className, ...props }: React.ComponentProps<"form
           <h1 className="text-2xl font-bold">Crea tu negocio</h1>
           <p className="text-sm text-balance text-muted-foreground">
             Tu cuenta será la administradora del negocio y podrás añadir a tu
-            equipo con usuarios internos. La dirección de tu negocio la eliges
-            en el onboarding.
+            equipo con usuarios internos.
           </p>
         </div>
         <Field>
