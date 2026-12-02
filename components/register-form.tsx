@@ -92,7 +92,7 @@ export function RegisterForm({ className, ...props }: React.ComponentProps<"form
       onSubmit={handleSubmit}
       {...props}
     >
-      <FieldGroup>
+      <FieldGroup className="gap-5">
         <div className="flex flex-col items-center gap-1 text-center">
           <h1 className="text-2xl font-bold">Crea tu negocio</h1>
           <p className="text-sm text-balance text-muted-foreground">
@@ -100,61 +100,63 @@ export function RegisterForm({ className, ...props }: React.ComponentProps<"form
             equipo con usuarios internos.
           </p>
         </div>
-        <Field>
-          <FieldLabel htmlFor="businessName">Nombre del negocio</FieldLabel>
-          <Input
-            id="businessName"
-            name="businessName"
-            type="text"
-            placeholder="Café Central"
-            autoComplete="organization"
-            maxLength={80}
-            value={businessName}
-            onChange={(event) => setBusinessName(event.target.value)}
-            required
-          />
-        </Field>
-        <Field>
-          <FieldLabel htmlFor="name">Tu nombre (opcional)</FieldLabel>
-          <Input
-            id="name"
-            name="name"
-            type="text"
-            placeholder="Ana Pérez"
-            autoComplete="name"
-            maxLength={80}
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-          />
-        </Field>
-        <Field>
-          <FieldLabel htmlFor="email">Correo</FieldLabel>
-          <Input
-            id="email"
-            name="email"
-            type="email"
-            placeholder="tu@cafeteria.com"
-            autoComplete="email"
-            value={email}
-            onChange={(event) => setEmail(event.target.value)}
-            required
-          />
-        </Field>
-        <Field>
-          <FieldLabel htmlFor="password">Contraseña</FieldLabel>
-          <PasswordInput
-            id="password"
-            name="password"
-            autoComplete="new-password"
-            minLength={8}
-            value={password}
-            onChange={(event) => setPassword(event.target.value)}
-            required
-          />
-          <FieldDescription>
-            Al menos 8 caracteres. La usará el administrador para entrar.
-          </FieldDescription>
-        </Field>
+
+        <FieldGroup className="gap-4">
+          <Field>
+            <FieldLabel htmlFor="businessName">Nombre del negocio</FieldLabel>
+            <Input
+              id="businessName"
+              name="businessName"
+              type="text"
+              placeholder="Café Central"
+              autoComplete="organization"
+              maxLength={80}
+              value={businessName}
+              onChange={(event) => setBusinessName(event.target.value)}
+              required
+            />
+          </Field>
+          <Field>
+            <FieldLabel htmlFor="name">Tu nombre (opcional)</FieldLabel>
+            <Input
+              id="name"
+              name="name"
+              type="text"
+              placeholder="Ana Pérez"
+              autoComplete="name"
+              maxLength={80}
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+            />
+          </Field>
+          <Field>
+            <FieldLabel htmlFor="email">Correo</FieldLabel>
+            <Input
+              id="email"
+              name="email"
+              type="email"
+              placeholder="tu@cafeteria.com"
+              autoComplete="email"
+              value={email}
+              onChange={(event) => setEmail(event.target.value)}
+              required
+            />
+          </Field>
+          <Field>
+            <FieldLabel htmlFor="password">Contraseña</FieldLabel>
+            <PasswordInput
+              id="password"
+              name="password"
+              autoComplete="new-password"
+              minLength={8}
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+              required
+            />
+            <FieldDescription>Al menos 8 caracteres.</FieldDescription>
+          </Field>
+        </FieldGroup>
+
         {error ? (
           <p role="alert" className="text-sm text-destructive">
             {error}
@@ -178,23 +180,6 @@ export function RegisterForm({ className, ...props }: React.ComponentProps<"form
           <Button type="submit" disabled={loading}>
             {loading ? "Creando cuenta..." : "Crear cuenta y negocio"}
           </Button>
-          <FieldDescription className="text-center text-xs">
-            Al crear la cuenta aceptas los{" "}
-            <Link
-              href="/terminos"
-              className="underline underline-offset-4 hover:text-foreground"
-            >
-              términos y condiciones
-            </Link>{" "}
-            y el{" "}
-            <Link
-              href="/privacidad"
-              className="underline underline-offset-4 hover:text-foreground"
-            >
-              aviso de privacidad
-            </Link>
-            .
-          </FieldDescription>
         </Field>
         <FieldSeparator>O continúa con</FieldSeparator>
         <Field>
@@ -238,6 +223,24 @@ export function RegisterForm({ className, ...props }: React.ComponentProps<"form
             </Link>
           </FieldDescription>
         </Field>
+
+        <p className="text-center text-xs text-muted-foreground">
+          Al crear la cuenta aceptas los{" "}
+          <Link
+            href="/terminos"
+            className="underline underline-offset-4 hover:text-foreground"
+          >
+            términos y condiciones
+          </Link>{" "}
+          y el{" "}
+          <Link
+            href="/privacidad"
+            className="underline underline-offset-4 hover:text-foreground"
+          >
+            aviso de privacidad
+          </Link>
+          .
+        </p>
       </FieldGroup>
     </form>
   )
