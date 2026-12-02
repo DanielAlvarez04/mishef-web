@@ -32,11 +32,47 @@ export type SalonTableStatus =
   | "OCCUPIED"
   | "PREPARING"
 
+/** Modo del plano del salón. `edit` solo se usa en Configuración. */
+export type SalonTableMode =
+  | "select"
+  | "change"
+  | "merge"
+  | "separate"
+  | "edit"
+  | "browse"
+
 export const SALON_STATUS_LABELS: Record<SalonTableStatus, string> = {
   FREE: "Libre",
   RESERVED: "Reservada",
   OCCUPIED: "Ocupada",
   PREPARING: "En preparación",
+}
+
+/** Estilos del cuerpo de la mesa según su estado operativo. */
+export const SALON_STATUS_CLASSES: Record<SalonTableStatus, string> = {
+  FREE: "border-border bg-secondary text-secondary-foreground",
+  RESERVED:
+    "border-violet-500/60 bg-violet-500/15 text-violet-950 dark:text-violet-100",
+  OCCUPIED:
+    "border-amber-500/60 bg-amber-500/15 text-amber-950 dark:text-amber-100",
+  PREPARING:
+    "border-sky-500/60 bg-sky-500/15 text-sky-950 dark:text-sky-100",
+}
+
+/** Punto de color del estado, compartido por plano, tarjetas y leyenda. */
+export const SALON_STATUS_DOT: Record<SalonTableStatus, string> = {
+  FREE: "bg-muted-foreground/50",
+  RESERVED: "bg-violet-500",
+  OCCUPIED: "bg-amber-500",
+  PREPARING: "bg-sky-500",
+}
+
+/** Etiqueta corta para espacios reducidos (plano y tarjetas). */
+export const SALON_STATUS_SHORT: Record<SalonTableStatus, string> = {
+  FREE: "Libre",
+  RESERVED: "Reservada",
+  OCCUPIED: "Ocupada",
+  PREPARING: "Cocina",
 }
 
 /** Agrupa las mesas por zona y agrega «Sin zona» si hace falta. */
@@ -96,6 +132,105 @@ export function tableStatus(table: DiningTable): SalonTableStatus {
   if (table.reservation) return "RESERVED"
 
   return "FREE"
+}
+
+export interface SalonTableInteraction {
+  status: SalonTableStatus
+  occupied: boolean
+  hasOpenAccount: boolean
+  current: boolean
+  selected: boolean
+  showCurrent: boolean
+  disabled: boolean
+  otherOrder: DiningTable["activeOrders"][number] | null
+  groupPartners: Array<{ table: { id: string; number: string } }>
+  fullStatus: string
+  title: string
+}
+
+/**
+ * Estado e interacción de una mesa para el plano y las tarjetas.
+ *
+ * Ambas vistas deben compartir esta derivación para que la mesa actual, las
+ * mesas deshabilitadas, los grupos y las mesas ocupadas se comporten igual.
+ */
+export function tableInteraction(
+  table: DiningTable,
+  {
+    mode,
+    current,
+    selected,
+    currentOrderId,
+  }: {
+    mode: SalonTableMode
+    current: ReadonlySet<string>
+    selected: ReadonlySet<string>
+    currentOrderId?: string | null
+  }
+): SalonTableInteraction {
+  const status = tableStatus(table)
+  const currentTable = current.has(table.id)
+  const selectedTable = selected.has(table.id)
+  const showCurrent =
+    currentTable &&
+    (mode === "merge" || mode === "separate"
+      ? selectedTable
+      : selected.size === 0)
+  const otherOrder =
+    table.activeOrders.find((order) => order.id !== currentOrderId) ?? null
+  const occupied = status === "OCCUPIED" || status === "PREPARING"
+  const hasOpenAccount =
+    table.activeOrders.length > 0 ||
+    (table.activeGroup?.orders.length ?? 0) > 0
+  const disabled =
+    mode === "edit"
+      ? false
+      : mode === "separate" || mode === "merge"
+        ? false
+        : mode === "browse"
+          ? !hasOpenAccount
+          : mode === "select"
+            ? occupied && !hasOpenAccount
+            : occupied && !currentTable
+  const groupPartners =
+    table.activeGroup?.tables.filter((row) => row.table.id !== table.id) ?? []
+  const fullStatus =
+    mode === "edit" && !table.isActive
+      ? "Inactiva"
+      : SALON_STATUS_LABELS[status]
+  const title = [
+    `${table.shape === "BAR" ? "Barra" : "Mesa"} ${table.number}`,
+    `${table.seats} asiento${table.seats === 1 ? "" : "s"}`,
+    fullStatus,
+    showCurrent ? "Actual" : null,
+    (mode === "select" || mode === "browse") &&
+    occupied &&
+    hasOpenAccount
+      ? "Abre su cuenta"
+      : null,
+    groupPartners.length > 0
+      ? `Junto a ${groupPartners
+          .map((row) => `Mesa ${row.table.number}`)
+          .join(", ")}`
+      : null,
+    otherOrder?.customerName ?? table.reservation?.customerName ?? null,
+  ]
+    .filter(Boolean)
+    .join(" · ")
+
+  return {
+    status,
+    occupied,
+    hasOpenAccount,
+    current: currentTable,
+    selected: selectedTable,
+    showCurrent,
+    disabled,
+    otherOrder,
+    groupPartners,
+    fullStatus,
+    title,
+  }
 }
 
 export type SalonSizePreset = "S" | "M" | "L"

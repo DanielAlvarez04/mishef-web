@@ -14,23 +14,20 @@ import { ArmchairIcon, Link2Icon, Maximize2Icon } from "lucide-react"
 import { cn } from "cn"
 import {
   chairPositions,
-  SALON_STATUS_LABELS,
   SALON_SNAP,
+  SALON_STATUS_CLASSES,
+  SALON_STATUS_DOT,
+  SALON_STATUS_SHORT,
   snapValue,
+  tableInteraction,
   tablePosition,
-  tableStatus,
+  type SalonTableMode,
   type SalonTableStatus,
   type ZoneCanvas,
 } from "@/lib/salon"
 import { SALON_CANVAS, type DiningTable } from "@/lib/tables"
 
-export type SalonTableMode =
-  | "select"
-  | "change"
-  | "merge"
-  | "separate"
-  | "edit"
-  | "browse"
+export type { SalonTableMode }
 
 interface SalonFloorProps {
   tables: DiningTable[]
@@ -54,30 +51,6 @@ const SHAPE_CLASSES: Record<DiningTable["shape"], string> = {
   SQUARE: "rounded-[22%]",
   RECT: "rounded-[14%]",
   BAR: "rounded-[16%]",
-}
-
-const STATUS_CLASSES: Record<SalonTableStatus, string> = {
-  FREE: "border-border bg-secondary text-secondary-foreground",
-  RESERVED:
-    "border-violet-500/60 bg-violet-500/15 text-violet-950 dark:text-violet-100",
-  OCCUPIED:
-    "border-amber-500/60 bg-amber-500/15 text-amber-950 dark:text-amber-100",
-  PREPARING:
-    "border-sky-500/60 bg-sky-500/15 text-sky-950 dark:text-sky-100",
-}
-
-const STATUS_DOT: Record<SalonTableStatus, string> = {
-  FREE: "bg-muted-foreground/50",
-  RESERVED: "bg-violet-500",
-  OCCUPIED: "bg-amber-500",
-  PREPARING: "bg-sky-500",
-}
-
-const STATUS_SHORT: Record<SalonTableStatus, string> = {
-  FREE: "Libre",
-  RESERVED: "Reservada",
-  OCCUPIED: "Ocupada",
-  PREPARING: "Cocina",
 }
 
 /**
@@ -249,61 +222,12 @@ export function SalonFloor({
       ) : null}
 
       {tables.map((table) => {
-        const status =
-          mode === "edit" && !table.isActive ? null : tableStatus(table)
-        const currentTable = current.has(table.id)
-        const selectedTable = selected.has(table.id)
-        const showCurrent =
-          currentTable &&
-          (mode === "merge" || mode === "separate"
-            ? selectedTable
-            : selected.size === 0)
-        const otherOrder =
-          table.activeOrders.find((order) => order.id !== currentOrderId) ??
-          null
-        const occupied =
-          status === "OCCUPIED" || status === "PREPARING"
-        const hasOpenAccount =
-          table.activeOrders.length > 0 ||
-          (table.activeGroup?.orders.length ?? 0) > 0
-        const disabled =
-          mode === "edit"
-            ? false
-            : mode === "separate" || mode === "merge"
-              ? false
-              : mode === "browse"
-                ? !hasOpenAccount
-                : mode === "select"
-                  ? occupied && !hasOpenAccount
-                  : occupied && !currentTable
-
-        const fullStatus =
-          mode === "edit" && !table.isActive
-            ? "Inactiva"
-            : status
-              ? SALON_STATUS_LABELS[status]
-              : "Libre"
-
-        const title = [
-          `${table.shape === "BAR" ? "Barra" : "Mesa"} ${table.number}`,
-          `${table.seats} asiento${table.seats === 1 ? "" : "s"}`,
-          fullStatus,
-          showCurrent ? "Actual" : null,
-          (mode === "select" || mode === "browse") &&
-          occupied &&
-          hasOpenAccount
-            ? "Abre su cuenta"
-            : null,
-          table.activeGroup
-            ? `Junto a ${table.activeGroup.tables
-                .filter((row) => row.table.id !== table.id)
-                .map((row) => `Mesa ${row.table.number}`)
-                .join(", ")}`
-            : null,
-          otherOrder?.customerName ?? table.reservation?.customerName ?? null,
-        ]
-          .filter(Boolean)
-          .join(" · ")
+        const interaction = tableInteraction(table, {
+          mode,
+          current,
+          selected,
+          currentOrderId,
+        })
 
         return (
           <TableNode
@@ -311,12 +235,12 @@ export function SalonFloor({
             table={table}
             mode={mode}
             canvas={activeCanvas}
-            disabled={disabled}
-            selected={selectedTable}
-            current={showCurrent}
-            status={status}
+            disabled={interaction.disabled}
+            selected={interaction.selected}
+            current={interaction.showCurrent}
+            status={interaction.status}
             showDetails={showDetails}
-            title={title}
+            title={interaction.title}
             onClick={() => {
               if (Date.now() - lastDragAt.current < 250) return
               onTableClick?.(table)
@@ -371,14 +295,14 @@ function TableNode({
   disabled: boolean
   selected: boolean
   current: boolean
-  status: SalonTableStatus | null
+  status: SalonTableStatus
   showDetails: boolean
   title: string
   onClick: () => void
   draggable: boolean
 }) {
   const chairs = chairPositions(table.shape, table.seats, table.rotation)
-  const innerStatus: SalonTableStatus = status ?? "FREE"
+  const innerStatus: SalonTableStatus = status
 
   const node = (
     <button
@@ -416,7 +340,7 @@ function TableNode({
           SHAPE_CLASSES[table.shape],
           !table.isActive
             ? "border-dashed border-muted-foreground/40 bg-muted/50 text-muted-foreground opacity-70"
-            : STATUS_CLASSES[innerStatus],
+            : SALON_STATUS_CLASSES[innerStatus],
           selected && "ring-2 ring-primary",
           current && !selected && "ring-2 ring-primary/45"
         )}
@@ -428,7 +352,7 @@ function TableNode({
               className={cn(
                 "absolute top-1 right-1 size-1.5 rounded-full",
                 table.isActive
-                  ? STATUS_DOT[innerStatus]
+                  ? SALON_STATUS_DOT[innerStatus]
                   : "bg-muted-foreground/50"
               )}
             />
@@ -443,7 +367,7 @@ function TableNode({
                 <Link2Icon className="size-2 shrink-0" />
               ) : null}
               <span className="truncate">
-                {!table.isActive ? "Inactiva" : STATUS_SHORT[innerStatus]}
+                {!table.isActive ? "Inactiva" : SALON_STATUS_SHORT[innerStatus]}
               </span>
             </span>
 

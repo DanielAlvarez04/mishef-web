@@ -1,7 +1,11 @@
 "use client"
 
 import * as React from "react"
-import { Link2Icon } from "lucide-react"
+import {
+  ArmchairIcon,
+  CheckIcon,
+  Link2Icon,
+} from "lucide-react"
 
 import { SalonFloor } from "@/components/salon/salon-floor"
 import { Button } from "@/components/ui/button"
@@ -17,11 +21,14 @@ import {
 import {
   groupTablesByZone,
   NO_ZONE_KEY,
-  SALON_STATUS_LABELS,
+  SALON_STATUS_CLASSES,
+  SALON_STATUS_DOT,
+  SALON_STATUS_SHORT,
+  tableInteraction,
   tableStatus,
+  type SalonZoneGroup,
 } from "@/lib/salon"
 import {
-  tableLabel,
   type DiningTable,
   type DiningZone,
   type TablePickerView,
@@ -45,7 +52,8 @@ export type TablePickerMode =
  * - `browse`: abre la comanda de una mesa ocupada sin mover la cuenta actual.
  *
  * La vista (salón o tarjetas) viene de la configuración de la sucursal. En
- * teléfono siempre se usan tarjetas.
+ * teléfono siempre se usan tarjetas. Ambas vistas comparten el estado, la
+ * selección y las reglas de interacción; solo cambia la presentación.
  */
 export function TablePicker({
   open,
@@ -79,6 +87,7 @@ export function TablePicker({
     () => new Set(currentTableIds ?? []),
     [currentTableIds]
   )
+  const selectedSet = React.useMemo(() => new Set(selected), [selected])
   const hasNewSelection = selected.some((id) => !current.has(id))
   const hasRemovedSelection = selected.length < current.size
 
@@ -116,20 +125,21 @@ export function TablePicker({
   )
 
   const [activeZoneKey, setActiveZoneKey] = React.useState<string>(() => {
-    if (mode === "separate") {
-      return (
-        groups.find((group) => group.tables.length > 0)?.key ??
-        groups[0]?.key ??
-        NO_ZONE_KEY
-      )
-    }
+    const firstWithTables = groups.find((group) => group.tables.length > 0)
 
-    return groups[0]?.key ?? NO_ZONE_KEY
+    return firstWithTables?.key ?? groups[0]?.key ?? NO_ZONE_KEY
   })
 
   const activeGroup =
     groups.find((group) => group.key === activeZoneKey) ?? groups[0] ?? null
   const effectiveView: TablePickerView = isPhone ? "CARDS" : view
+  const visibleCardGroups = React.useMemo(() => {
+    if (!isPhone) {
+      return groups.filter((group) => group.tables.length > 0)
+    }
+
+    return groups.filter((group) => group.key === activeGroup?.key)
+  }, [groups, isPhone, activeGroup])
   const selectedTable =
     tables.find((table) => table.id === selected[0]) ?? null
   const selectedOpensAccount =
@@ -245,26 +255,11 @@ export function TablePicker({
               </p>
             ) : effectiveView === "SALON" ? (
               <div className="flex flex-col gap-4">
-                <div className="flex flex-wrap items-center gap-2">
-                  {groups.map((group) => (
-                    <Button
-                      key={group.key}
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      className={jalapenoChipClass(
-                        group.key === activeGroup?.key
-                      )}
-                      aria-pressed={group.key === activeGroup?.key}
-                      onClick={() => setActiveZoneKey(group.key)}
-                    >
-                      {group.name}
-                      <span className="rounded-full bg-background/70 px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-foreground/70 dark:bg-background/30 dark:text-foreground/80">
-                        {group.tables.length}
-                      </span>
-                    </Button>
-                  ))}
-                </div>
+                <ZoneChips
+                  groups={groups}
+                  activeKey={activeGroup?.key}
+                  onSelect={setActiveZoneKey}
+                />
 
                 <SalonFloor
                   tables={activeGroup?.tables ?? []}
@@ -284,122 +279,119 @@ export function TablePicker({
                   onTableClick={chooseTable}
                 />
 
-                <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
-                  <span className="flex items-center gap-1.5">
-                    <span className="size-2 rounded-full bg-muted-foreground/50" />
-                    Libre
-                  </span>
-                  <span className="flex items-center gap-1.5">
-                    <span className="size-2 rounded-full bg-violet-500" />
-                    Reservada
-                  </span>
-                  <span className="flex items-center gap-1.5">
-                    <span className="size-2 rounded-full bg-amber-500" />
-                    Ocupada
-                  </span>
-                  <span className="flex items-center gap-1.5">
-                    <span className="size-2 rounded-full bg-sky-500" />
-                    En preparación
-                  </span>
-                </div>
+                <TableStatusLegend />
               </div>
             ) : (
               <div className="flex flex-col gap-4">
-                {groups
-                  .filter((group) => group.tables.length > 0)
-                  .map((group) => (
-                  <section key={group.key} className="flex flex-col gap-2">
-                    <h3 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-                      {group.name}
-                    </h3>
-                    <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
-                      {group.tables.map((table) => {
-                        const status = tableStatus(table)
-                        const occupied =
-                          status === "OCCUPIED" || status === "PREPARING"
-                        const selectedTable = selected.includes(table.id)
-                        const currentTable = isCurrent(table)
-                        const showCurrent =
-                          currentTable &&
-                          (mode === "merge" || mode === "separate"
-                            ? selectedTable
-                            : selected.length === 0)
-                        const title = [
-                          tableLabel(table),
-                          `${table.seats} asiento${table.seats === 1 ? "" : "s"}`,
-                          SALON_STATUS_LABELS[status],
-                          showCurrent ? "Actual" : null,
-                          (mode === "select" || mode === "browse") &&
-                          occupied &&
-                          hasOpenAccount(table)
-                            ? "Abre su cuenta"
-                            : null,
-                          table.activeGroup
-                            ? `Junto a ${table.activeGroup.tables
-                                .filter((row) => row.table.id !== table.id)
-                                .map((row) => `Mesa ${row.table.number}`)
-                                .join(", ")}`
-                            : null,
-                          table.reservation && !occupied
-                            ? table.reservation.customerName
-                            : null,
-                        ]
-                          .filter(Boolean)
-                          .join(" · ")
+                {isPhone ? (
+                  <ZoneChips
+                    groups={groups}
+                    activeKey={activeGroup?.key}
+                    onSelect={setActiveZoneKey}
+                  />
+                ) : null}
 
-                        return (
-                          <button
-                            key={table.id}
-                            type="button"
-                            disabled={
-                              mode === "separate" || mode === "merge"
-                                ? false
-                                : mode === "browse"
-                                  ? !hasOpenAccount(table)
-                                  : mode === "select"
-                                    ? occupied && !hasOpenAccount(table)
-                                    : occupied && !currentTable
-                            }
-                            onClick={() => chooseTable(table)}
-                            title={title}
-                            aria-label={title}
-                            aria-pressed={
-                              mode === "select" || mode === "change"
-                                ? undefined
-                                : selectedTable
-                            }
-                            className={cn(
-                              "relative flex min-h-20 items-center justify-center rounded-lg border p-2.5 transition-colors",
-                              "disabled:cursor-not-allowed",
-                              selectedTable
-                                ? "border-primary bg-primary/10 ring-2 ring-primary/30"
-                                : showCurrent
-                                  ? "border-primary/50 bg-primary/5 ring-1 ring-primary/30"
-                                  : status === "RESERVED"
-                                    ? "border-violet-500/50 bg-violet-500/10"
-                                    : status === "PREPARING"
-                                      ? "border-sky-500/50 bg-sky-500/10"
-                                      : status === "OCCUPIED"
-                                        ? "border-amber-500/50 bg-amber-500/10"
-                                        : "border-border bg-secondary/60 hover:bg-secondary"
-                            )}
-                          >
-                            <span className="text-lg font-semibold tabular-nums">
-                              {table.number}
-                            </span>
+                {visibleCardGroups.length === 0 ? (
+                  <p className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
+                    Esta zona no tiene mesas.
+                  </p>
+                ) : (
+                  visibleCardGroups.map((group) => (
+                    <section key={group.key} className="flex flex-col gap-2">
+                      {isPhone ? null : (
+                        <h3 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+                          {group.name}
+                        </h3>
+                      )}
+                      <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+                        {group.tables.map((table) => {
+                          const interaction = tableInteraction(table, {
+                            mode,
+                            current,
+                            selected: selectedSet,
+                            currentOrderId,
+                          })
 
-                            {table.activeGroup ? (
-                              <Link2Icon className="absolute top-1.5 left-1.5 size-3 text-primary" />
-                            ) : null}
-                            {occupied && mode === "merge" && !showCurrent ? (
-                              <Link2Icon className="absolute top-1.5 right-1.5 size-3 text-muted-foreground" />
-                            ) : null}
-                          </button>
-                        )
-                      })}
-                    </div>
-                  </section>
-                ))}
+                          return (
+                            <button
+                              key={table.id}
+                              type="button"
+                              disabled={interaction.disabled}
+                              onClick={() => chooseTable(table)}
+                              title={interaction.title}
+                              aria-label={interaction.title}
+                              aria-pressed={interaction.selected}
+                              className={cn(
+                                "relative flex min-h-24 flex-col items-center justify-center gap-1 rounded-lg border px-2 pt-4 pb-2 text-center transition-colors",
+                                "focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+                                "disabled:cursor-not-allowed disabled:opacity-50",
+                                interaction.selected
+                                  ? "border-primary bg-primary/10 ring-2 ring-primary/30"
+                                  : interaction.showCurrent
+                                    ? "border-primary/50 bg-primary/5 ring-1 ring-primary/30"
+                                    : SALON_STATUS_CLASSES[interaction.status],
+                                !interaction.selected &&
+                                  !interaction.showCurrent &&
+                                  interaction.status === "FREE" &&
+                                  "enabled:hover:bg-secondary"
+                              )}
+                            >
+                              <span className="absolute top-1 right-5 left-1.5 flex items-center gap-1">
+                                <span
+                                  aria-hidden="true"
+                                  className={cn(
+                                    "size-1.5 shrink-0 rounded-full",
+                                    SALON_STATUS_DOT[interaction.status]
+                                  )}
+                                />
+                                <span className="truncate text-[9px] leading-none font-medium">
+                                  {SALON_STATUS_SHORT[interaction.status]}
+                                </span>
+                              </span>
+
+                              {interaction.selected ? (
+                                <span className="absolute top-1 right-1 flex size-4 items-center justify-center rounded-full bg-primary text-primary-foreground">
+                                  <CheckIcon className="size-2.5" />
+                                </span>
+                              ) : table.activeGroup ? (
+                                <span className="absolute top-1 right-1 flex items-center gap-0.5 text-primary">
+                                  <Link2Icon className="size-3" />
+                                  {interaction.groupPartners.length > 0 ? (
+                                    <span className="text-[9px] leading-none font-semibold tabular-nums">
+                                      +{interaction.groupPartners.length}
+                                    </span>
+                                  ) : null}
+                                </span>
+                              ) : mode === "merge" && interaction.occupied ? (
+                                <span className="absolute top-1 right-1 text-muted-foreground">
+                                  <Link2Icon className="size-3" />
+                                </span>
+                              ) : null}
+
+                              <span className="max-w-full truncate px-1 text-lg leading-none font-semibold tabular-nums">
+                                {table.number}
+                              </span>
+
+                              <span className="flex w-full items-center justify-between gap-1 text-[9px] leading-none text-muted-foreground">
+                                <span className="flex items-center gap-0.5">
+                                  <ArmchairIcon className="size-3" />
+                                  {table.seats}
+                                </span>
+                                {interaction.showCurrent ? (
+                                  <span className="text-[8px] font-semibold tracking-wide text-primary uppercase">
+                                    Actual
+                                  </span>
+                                ) : null}
+                              </span>
+                            </button>
+                          )
+                        })}
+                      </div>
+                    </section>
+                  ))
+                )}
+
+                <TableStatusLegend />
               </div>
             )}
           </div>
@@ -445,5 +437,61 @@ export function TablePicker({
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  )
+}
+
+function ZoneChips({
+  groups,
+  activeKey,
+  onSelect,
+}: {
+  groups: SalonZoneGroup[]
+  activeKey?: string | null
+  onSelect: (key: string) => void
+}) {
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      {groups.map((group) => (
+        <Button
+          key={group.key}
+          type="button"
+          size="sm"
+          variant="outline"
+          className={jalapenoChipClass(group.key === activeKey)}
+          aria-pressed={group.key === activeKey}
+          onClick={() => onSelect(group.key)}
+        >
+          {group.name}
+          <span className="rounded-full bg-background/70 px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-foreground/70 dark:bg-background/30 dark:text-foreground/80">
+            {group.tables.length}
+          </span>
+        </Button>
+      ))}
+    </div>
+  )
+}
+
+const STATUS_LEGEND = [
+  { status: "FREE", label: "Libre" },
+  { status: "RESERVED", label: "Reservada" },
+  { status: "OCCUPIED", label: "Ocupada" },
+  { status: "PREPARING", label: "En preparación" },
+] as const
+
+function TableStatusLegend() {
+  return (
+    <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
+      {STATUS_LEGEND.map((entry) => (
+        <span key={entry.status} className="flex items-center gap-1.5">
+          <span
+            className={cn(
+              "size-2 rounded-full",
+              SALON_STATUS_DOT[entry.status]
+            )}
+          />
+          {entry.label}
+        </span>
+      ))}
+    </div>
   )
 }
