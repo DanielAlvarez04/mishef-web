@@ -11,12 +11,15 @@ import type {
   PosOperationsReport,
   SalesReport,
 } from "@/lib/dashboard"
+import type { FoodCostReport } from "@/lib/food-cost"
+import type { LeakageReport } from "@/lib/leakage"
 import { canReadMoney, canWorkKitchen } from "@/lib/orders"
 import { requireUser } from "@/lib/session"
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>
 
 const OPERATIONS_ROLES = ["ADMIN", "WAITER", "KITCHEN", "INVENTORY_MANAGER"]
+const FOOD_COST_ROLES = ["ADMIN", "INVENTORY_MANAGER", "CASHIER"]
 
 /** Periodos ofrecidos por el selector de reportes. */
 const PERIODS = [7, 30, 90] as const
@@ -36,38 +39,57 @@ export default async function ReportsPage({
   const operations =
     user.roles.some((role) => OPERATIONS_ROLES.includes(role)) ||
     canWorkKitchen(user.roles)
+  const foodCostAllowed = user.roles.some((role) =>
+    FOOD_COST_ROLES.includes(role)
+  )
 
-  if (!money && !operations) {
+  if (!money && !operations && !foodCostAllowed) {
     redirect("/dashboard")
   }
 
   const { from, to } = range(days)
 
-  const [salesResponse, inventoryResponse, kitchenResponse, operationsResponse, paymentsResponse, sessionsResponse, chargesResponse, branch] =
-    await Promise.all([
-      money
-        ? apiFetch(`/reports/sales?from=${from}&to=${to}`)
-        : Promise.resolve(null),
-      operations
-        ? apiFetch(`/reports/inventory?from=${from}&to=${to}`)
-        : Promise.resolve(null),
-      operations
-        ? apiFetch(`/reports/kitchen?from=${from}&to=${to}`)
-        : Promise.resolve(null),
-      money
-        ? apiFetch(`/analytics/pos-operations?from=${from}&to=${to}`)
-        : Promise.resolve(null),
-      money
-        ? apiFetch(`/analytics/payments?from=${from}&to=${to}`)
-        : Promise.resolve(null),
-      money
-        ? apiFetch(`/cash/sessions?from=${from}&to=${to}&limit=50`)
-        : Promise.resolve(null),
-      money
-        ? apiFetch(`/cash/reports/charges?from=${from}&to=${to}`)
-        : Promise.resolve(null),
-      getActiveBranch(),
-    ])
+  const [
+    salesResponse,
+    inventoryResponse,
+    kitchenResponse,
+    operationsResponse,
+    paymentsResponse,
+    sessionsResponse,
+    chargesResponse,
+    foodCostResponse,
+    leakageResponse,
+    branch,
+  ] = await Promise.all([
+    money
+      ? apiFetch(`/reports/sales?from=${from}&to=${to}`)
+      : Promise.resolve(null),
+    operations
+      ? apiFetch(`/reports/inventory?from=${from}&to=${to}`)
+      : Promise.resolve(null),
+    operations
+      ? apiFetch(`/reports/kitchen?from=${from}&to=${to}`)
+      : Promise.resolve(null),
+    money
+      ? apiFetch(`/analytics/pos-operations?from=${from}&to=${to}`)
+      : Promise.resolve(null),
+    money
+      ? apiFetch(`/analytics/payments?from=${from}&to=${to}`)
+      : Promise.resolve(null),
+    money
+      ? apiFetch(`/cash/sessions?from=${from}&to=${to}&limit=50`)
+      : Promise.resolve(null),
+    money
+      ? apiFetch(`/cash/reports/charges?from=${from}&to=${to}`)
+      : Promise.resolve(null),
+    foodCostAllowed
+      ? apiFetch("/catalog/items/food-cost")
+      : Promise.resolve(null),
+    money
+      ? apiFetch(`/reports/leakage?days=${days}`)
+      : Promise.resolve(null),
+    getActiveBranch(),
+  ])
 
   const sales =
     salesResponse && salesResponse.ok
@@ -97,6 +119,16 @@ export default async function ReportsPage({
     chargesResponse && chargesResponse.ok
       ? ((await chargesResponse.json()) as ChargesReport)
       : null
+  const foodCost =
+    foodCostResponse && foodCostResponse.ok
+      ? ((await foodCostResponse.json()) as FoodCostReport)
+      : null
+  const leakage =
+    leakageResponse && leakageResponse.ok
+      ? ((await leakageResponse.json()) as LeakageReport)
+      : null
+  const initialTab =
+    typeof params.tab === "string" ? params.tab : undefined
 
   return (
     <ReportsView
@@ -108,7 +140,11 @@ export default async function ReportsPage({
       payments={payments}
       sessions={sessions}
       charges={charges}
+      foodCost={foodCost}
+      leakage={leakage}
       branch={branch}
+      initialTab={initialTab}
+      showBenchmark={money}
     />
   )
 }

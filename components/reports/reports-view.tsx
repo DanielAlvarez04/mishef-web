@@ -1,7 +1,7 @@
 "use client"
 
 import Link from "next/link"
-import { useMemo } from "react"
+import { useEffect, useMemo } from "react"
 
 import { Badge } from "@/components/ui/badge"
 import { buttonVariants } from "@/components/ui/button"
@@ -35,6 +35,8 @@ import type {
   PosOperationsReport,
   SalesReport,
 } from "@/lib/dashboard"
+import type { FoodCostReport } from "@/lib/food-cost"
+import type { LeakageReport } from "@/lib/leakage"
 import {
   PAYMENT_METHOD_LABELS,
   ROUND_STATUS_LABELS,
@@ -42,6 +44,8 @@ import {
 } from "@/lib/orders"
 
 import { CashReport } from "./cash-report"
+import { FoodCostReportView } from "./food-cost-report"
+import { LeakageReportView } from "./leakage-report"
 import { OperationsReport } from "./operations-report"
 import { PaymentsReport } from "./payments-report"
 
@@ -52,6 +56,8 @@ const REPORT_TABS = [
   "inventory",
   "kitchen",
   "cash",
+  "food-cost",
+  "leakage",
 ] as const
 
 const MOVEMENT_LABELS: Record<string, string> = {
@@ -73,7 +79,11 @@ export function ReportsView({
   payments,
   sessions,
   charges,
+  foodCost,
+  leakage,
   branch,
+  initialTab,
+  showBenchmark,
 }: {
   days: number
   sales: SalesReport | null
@@ -83,8 +93,14 @@ export function ReportsView({
   payments: PaymentAnalyticsReport | null
   sessions: CashSessionList | null
   charges: ChargesReport | null
+  foodCost: FoodCostReport | null
+  leakage: LeakageReport | null
   /** Sucursal activa; `null` = vista consolidada. */
   branch: Branch | null
+  /** Pestaña solicitada desde una ruta antigua (`?tab=`). */
+  initialTab?: string
+  /** Benchmark existe pero todavía no está disponible. */
+  showBenchmark: boolean
 }) {
   const money = useMoney()
   const availableTabs = useMemo(
@@ -95,9 +111,21 @@ export function ReportsView({
         if (tab === "payments") return Boolean(payments)
         if (tab === "inventory") return Boolean(inventory)
         if (tab === "kitchen") return Boolean(kitchen)
+        if (tab === "food-cost") return Boolean(foodCost)
+        if (tab === "leakage") return Boolean(leakage?.summary)
         return Boolean(sessions || charges)
       }),
-    [sales, operations, payments, inventory, kitchen, sessions, charges]
+    [
+      sales,
+      operations,
+      payments,
+      inventory,
+      kitchen,
+      foodCost,
+      leakage,
+      sessions,
+      charges,
+    ]
   )
   const defaultTab = availableTabs[0] ?? "sales"
   const [tab, setTab] = usePersistentTab(
@@ -105,6 +133,12 @@ export function ReportsView({
     availableTabs,
     defaultTab
   )
+
+  useEffect(() => {
+    if (initialTab && (availableTabs as readonly string[]).includes(initialTab)) {
+      setTab(initialTab)
+    }
+  }, [initialTab, availableTabs, setTab])
 
   return (
     <div className="@container/main flex flex-1 flex-col gap-4 px-4 py-6 lg:px-6">
@@ -145,6 +179,21 @@ export function ReportsView({
           {kitchen ? <TabsTrigger value="kitchen">Cocina</TabsTrigger> : null}
           {sessions || charges ? (
             <TabsTrigger value="cash">Caja</TabsTrigger>
+          ) : null}
+          {foodCost ? (
+            <TabsTrigger value="food-cost">Food cost</TabsTrigger>
+          ) : null}
+          {leakage?.summary ? (
+            <TabsTrigger value="leakage">Fuga interna</TabsTrigger>
+          ) : null}
+          {showBenchmark ? (
+            <TabsTrigger
+              value="benchmark"
+              disabled
+              title="Benchmark estará disponible próximamente"
+            >
+              Benchmark
+            </TabsTrigger>
           ) : null}
         </TabsList>
 
@@ -666,6 +715,18 @@ export function ReportsView({
         {sessions || charges ? (
           <TabsContent value="cash" className="flex flex-col gap-4">
             <CashReport sessions={sessions} charges={charges} />
+          </TabsContent>
+        ) : null}
+
+        {foodCost ? (
+          <TabsContent value="food-cost" className="flex flex-col gap-4">
+            <FoodCostReportView report={foodCost} />
+          </TabsContent>
+        ) : null}
+
+        {leakage?.summary ? (
+          <TabsContent value="leakage" className="flex flex-col gap-4">
+            <LeakageReportView report={leakage} />
           </TabsContent>
         ) : null}
       </Tabs>

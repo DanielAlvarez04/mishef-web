@@ -14,7 +14,7 @@ export interface WasteInput {
 export async function createWaste(
   input: WasteInput
 ): Promise<ActionResult<{ id: string; cost: string }>> {
-  return mutateApi("/waste", "POST", input, ["/waste", "/reports/food-cost"])
+  return mutateApi("/waste", "POST", input, ["/waste", "/reports"])
 }
 
 export async function presignWastePhoto(

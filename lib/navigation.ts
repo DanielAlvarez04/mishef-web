@@ -1,7 +1,6 @@
 import type { FeatureKey } from "@/lib/features"
 import { isFeatureEnabled } from "@/lib/features"
 import {
-  BarChart3Icon,
   BadgeDollarSignIcon,
   ChartBarIcon,
   ChefHatIcon,
@@ -10,9 +9,7 @@ import {
   LayoutDashboardIcon,
   NotebookTextIcon,
   PackageIcon,
-  PercentIcon,
   Settings2Icon,
-  ShieldAlertIcon,
   ShoppingBasketIcon,
   SlidersHorizontalIcon,
   StoreIcon,
@@ -40,7 +37,6 @@ export interface NavItem {
 }
 
 const CATALOG: string[] = ["ADMIN", "INVENTORY_MANAGER"]
-const MONEY: string[] = ["ADMIN", "CASHIER"]
 const SERVICE: string[] = ["ADMIN", "WAITER", "CASHIER"]
 
 /** Grupo «Servicio»: es el que aparece en la barra inferior. */
@@ -117,20 +113,6 @@ export const APPLICATION_NAV: NavItem[] = [
     feature: "reports",
   },
   {
-    title: "Food cost",
-    url: "/reports/food-cost",
-    icon: PercentIcon,
-    roles: ["ADMIN", "CASHIER", "INVENTORY_MANAGER"],
-    feature: "reports.food-cost",
-  },
-  {
-    title: "Fuga interna",
-    url: "/reports/leakage",
-    icon: ShieldAlertIcon,
-    roles: MONEY,
-    feature: "reports.leakage",
-  },
-  {
     title: "Asistencia",
     url: "/attendance",
     icon: ClockIcon,
@@ -142,13 +124,6 @@ export const APPLICATION_NAV: NavItem[] = [
     icon: Trash2Icon,
     roles: CATALOG,
     feature: "waste",
-  },
-  {
-    title: "Benchmark",
-    url: "/reports/benchmark",
-    icon: BarChart3Icon,
-    roles: MONEY,
-    feature: "reports.benchmark",
   },
 ]
 
