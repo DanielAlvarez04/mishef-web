@@ -360,11 +360,21 @@ export function CatalogClient({
   }
 
   return (
-    <div className="@container/main flex flex-1 flex-col gap-4 px-4 py-6 lg:px-6">
+    <div
+      data-tour="catalog-root"
+      data-tour-has-categories={
+        articleCategories.length > 0 ? "true" : "false"
+      }
+      className="@container/main flex flex-1 flex-col gap-4 px-4 py-6 lg:px-6"
+    >
       <Tabs value={tab} onValueChange={setTab} className="gap-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <TabsList>
-            <TabsTrigger type="button" value="articulos">
+          <TabsList data-tour="catalog-tabs">
+            <TabsTrigger
+              type="button"
+              value="articulos"
+              data-tour="catalog-tab-articles"
+            >
               <SoupIcon className="size-4" />
               Artículos
             </TabsTrigger>
@@ -376,7 +386,11 @@ export function CatalogClient({
               <GroupIcon className="size-4" />
               Combos
             </TabsTrigger>
-            <TabsTrigger type="button" value="categorias">
+            <TabsTrigger
+              type="button"
+              value="categorias"
+              data-tour="catalog-tab-categories"
+            >
               <TagsIcon className="size-4" />
               Categorías
             </TabsTrigger>
@@ -522,7 +536,7 @@ export function CatalogClient({
           )}
           taxRate={taxRate}
           stations={stations}
-          onSaved={(saveAs) =>
+          onSaved={(saveAs) => {
             setTab(
               saveAs === "combo"
                 ? "combos"
@@ -530,7 +544,11 @@ export function CatalogClient({
                   ? "articulos"
                   : "recetas"
             )
-          }
+
+            if (saveAs === "article") {
+              window.dispatchEvent(new Event("np:article-created"))
+            }
+          }}
         />
       ) : null}
 

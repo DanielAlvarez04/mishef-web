@@ -15,6 +15,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card"
+import { describeSessionDevice } from "@/lib/session-device"
 
 export interface AuthSessionInfo {
   id: string
@@ -81,42 +82,48 @@ export function SessionCard({ sessions }: { sessions: AuthSessionInfo[] }) {
             No hay otras sesiones activas.
           </p>
         ) : (
-          sessions.map((session) => (
-            <div
-              key={session.id}
-              className="flex flex-wrap items-start justify-between gap-3 rounded-lg border border-border/60 p-3"
-            >
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-medium">
-                    {session.current ? "Esta sesión" : "Sesión"}
-                  </span>
-                  {session.current ? (
-                    <Badge variant="secondary">Actual</Badge>
-                  ) : null}
-                </div>
-                <p className="truncate text-xs text-muted-foreground">
-                  {session.userAgent ?? "Dispositivo desconocido"}
-                </p>
-                <p className="text-xs text-muted-foreground">
-                  {session.ip ?? "IP desconocida"} · Inició{" "}
-                  {formatDate(session.createdAt)}
-                </p>
-              </div>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => handleRevoke(session)}
-                disabled={pendingId === session.id}
+          sessions.map((session) => {
+            const { device, client } = describeSessionDevice(session.userAgent)
+
+            return (
+              <div
+                key={session.id}
+                className="flex flex-wrap items-start justify-between gap-3 rounded-lg border border-border/60 p-3"
               >
-                {pendingId === session.id ? (
-                  <Loader2Icon className="animate-spin" />
-                ) : null}
-                Cerrar sesión
-              </Button>
-            </div>
-          ))
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-medium">
+                      {device}
+                      {client ? ` · ${client}` : ""}
+                    </span>
+                    {session.current ? (
+                      <Badge variant="success" size="sm">
+                        Dispositivo actual
+                      </Badge>
+                    ) : null}
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    Inició el {formatDate(session.createdAt)}
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    {session.ip ? `IP ${session.ip}` : "IP desconocida"}
+                  </p>
+                </div>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => handleRevoke(session)}
+                  disabled={pendingId === session.id}
+                >
+                  {pendingId === session.id ? (
+                    <Loader2Icon className="animate-spin" />
+                  ) : null}
+                  Cerrar sesión
+                </Button>
+              </div>
+            )
+          })
         )}
       </CardContent>
     </Card>

@@ -152,7 +152,6 @@ export function ReceiptFieldsCard({
     if (!branchId) return
 
     if (!dirty) {
-      toast.info("Sin cambios")
       return
     }
 
@@ -166,12 +165,27 @@ export function ReceiptFieldsCard({
         return
       }
 
-      toast.success("Ticket actualizado")
       router.refresh()
     } finally {
       setSaving(false)
     }
   }
+
+  const saveRef = React.useRef(save)
+
+  React.useEffect(() => {
+    saveRef.current = save
+  })
+
+  React.useEffect(() => {
+    if (!branchId) return
+
+    const timer = setTimeout(() => {
+      void saveRef.current()
+    }, 700)
+
+    return () => clearTimeout(timer)
+  }, [template, branchId])
 
   async function reset() {
     if (!branchId) return
@@ -460,9 +474,13 @@ export function ReceiptFieldsCard({
         </p>
 
         <div className="flex flex-wrap items-center gap-2">
-          <Button onClick={() => void save()} disabled={saving || !dirty}>
-            {saving ? "Guardando…" : "Guardar"}
-          </Button>
+          <span className="text-xs text-muted-foreground">
+            {saving
+              ? "Guardando…"
+              : dirty
+                ? "Guardando cambios…"
+                : "Guardado automáticamente"}
+          </span>
           {hasOverride ? (
             <Button
               type="button"

@@ -1,7 +1,11 @@
 "use server"
 
+import { revalidatePath } from "next/cache"
+import { cookies } from "next/headers"
+
 import { mutateApi, type ActionResult } from "@/lib/server-api"
 import { requireUser } from "@/lib/session"
+import { VERIFY_SNOOZE_COOKIE, VERIFY_SNOOZE_DAYS } from "@/lib/verify-email"
 
 const PATHS = ["/settings"]
 
@@ -14,6 +18,32 @@ export async function resendVerification(): Promise<ActionResult> {
 /** Acción de formulario: ignora el resultado, el banner se refresca solo. */
 export async function resendVerificationForm(): Promise<void> {
   await resendVerification()
+}
+
+/**
+ * Oculta el aviso de verificación durante tres días.
+ *
+ * La cookie guarda el id del usuario para que el recordatorio no se oculte en
+ * otra cuenta del mismo navegador. Al expirar, el aviso vuelve a aparecer.
+ */
+export async function snoozeVerificationForm(): Promise<void> {
+  const user = await requireUser()
+
+  if (user.emailVerified) return
+
+  const jar = await cookies()
+
+  jar.set(VERIFY_SNOOZE_COOKIE, user.id, {
+    expires: new Date(
+      Date.now() + VERIFY_SNOOZE_DAYS * 24 * 60 * 60 * 1000
+    ),
+    httpOnly: true,
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
+    path: "/",
+  })
+
+  revalidatePath("/", "layout")
 }
 
 /** Inicia la activación de 2FA; envía el código al correo. */
@@ -33,24 +63,6 @@ export async function confirmTwoFactor(
 > {
   await requireUser()
   return mutateApi("/auth/2fa/enable/confirm", "POST", { challengeId, code }, PATHS)
-}
-
-/** Genera el secreto TOTP para la app autenticadora. */
-export async function startTotpSetup(): Promise<
-  ActionResult<{ secret: string; otpauthUrl: string }>
-> {
-  await requireUser()
-  return mutateApi("/auth/2fa/totp/setup", "POST", undefined, PATHS)
-}
-
-/** Confirma el primer código TOTP y activa la app. */
-export async function confirmTotpSetup(
-  code: string
-): Promise<
-  ActionResult<{ twoFactorEnabled: boolean; recoveryCodes?: string[] }>
-> {
-  await requireUser()
-  return mutateApi("/auth/2fa/totp/confirm", "POST", { code }, PATHS)
 }
 
 /** Desactiva 2FA pidiendo la contraseña actual. */

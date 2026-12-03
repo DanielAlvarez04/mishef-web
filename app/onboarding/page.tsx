@@ -17,33 +17,41 @@ export default async function OnboardingPage() {
   const branches = await getBranches()
   const initialBranchName =
     branches.find((branch) => branch.isActive)?.name ?? ""
+  const organizationResponse = await apiFetch("/organizations/current")
+  const organization = organizationResponse.ok
+    ? ((await organizationResponse.json()) as {
+        businessType?: string | null
+        serviceTypes?: string[]
+        goals?: string[]
+      })
+    : null
   const zonesResponse = await apiFetch("/tables/zones").catch(() => null)
   const zones = zonesResponse?.ok
     ? ((await zonesResponse.json()) as Array<{
+        id: string
         name: string
         tableCount: number
       }>)
     : []
   const initialZones = zones.map((zone) => ({
+    id: zone.id,
     name: zone.name,
     tables: zone.tableCount,
   }))
-  const initialTableCount = initialZones.reduce(
-    (total, zone) => total + zone.tables,
-    0
-  )
 
   return (
     <OnboardingFlow
       initialBusinessName={user.organizationName ?? ""}
+      initialBusinessType={organization?.businessType ?? ""}
       initialName={user.name ?? ""}
       initialUsername={user.username ?? ""}
       initialSlug={user.organizationSlug ?? ""}
       initialOnboarded={user.onboarded}
       initialBranchName={initialBranchName}
       initialCurrency={user.organizationCurrency}
+      initialServiceTypes={organization?.serviceTypes ?? []}
+      initialGoals={organization?.goals ?? []}
       initialZones={initialZones}
-      initialTableCount={initialTableCount}
       currentUsername={user.username}
       tenantDomain={
         process.env.NEXT_PUBLIC_TENANT_DOMAIN ?? "mishef.co"

@@ -6,14 +6,12 @@ import {
   ChartNoAxesColumnIcon,
   ClockIcon,
   HistoryIcon,
-  Loader2Icon,
-  SaveIcon,
 } from "lucide-react"
 import { toast } from "sonner"
 
 import { updateKitchenSettings } from "@/app/(app)/settings/actions"
+import { AutoSaveIndicator } from "@/components/settings/auto-save-indicator"
 import { Badge } from "@/components/ui/badge"
-import { Button } from "@/components/ui/button"
 import {
   Card,
   CardAction,
@@ -23,14 +21,12 @@ import {
   CardTitle,
 } from "@/components/ui/card"
 import {
-  Field,
-  FieldDescription,
   FieldError,
   FieldLabel,
 } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Switch } from "@/components/ui/switch"
-import { useActionForm } from "@/hooks/use-action-form"
+import { useAutoSave } from "@/hooks/use-auto-save"
 import { sameNumber } from "@/lib/diff"
 import type { KitchenSettings } from "@/lib/kitchen"
 
@@ -49,7 +45,8 @@ export function KitchenPrepCard({
   canManage: boolean
 }) {
   const router = useRouter()
-  const { pending, error, run } = useActionForm(() => router.refresh())
+  const auto = useAutoSave()
+  const pending = auto.status === "saving"
   const [value, setValue] = useState(String(settings.prepMinutes))
   const [queueValue, setQueueValue] = useState(String(settings.queueMinutes))
 
@@ -89,7 +86,9 @@ export function KitchenPrepCard({
       return
     }
 
-    run(() => updateKitchenSettings(changes))
+    void auto.run(() => updateKitchenSettings(changes)).then((ok) => {
+      if (ok) router.refresh()
+    })
   }
 
   const setSource = (useHistorical: boolean) => {
@@ -97,7 +96,9 @@ export function KitchenPrepCard({
 
     if (source === settings.source) return
 
-    run(() => updateKitchenSettings({ source }))
+    void auto.run(() => updateKitchenSettings({ source })).then((ok) => {
+      if (ok) router.refresh()
+    })
   }
 
   return (
@@ -113,26 +114,28 @@ export function KitchenPrepCard({
           regresiva ámbar de Pendiente.
         </CardDescription>
         <CardAction>
-          <Badge variant={settings.usingHistorical ? "secondary" : "outline"}>
-            {settings.usingHistorical
-              ? `Histórico · ${settings.effectiveMinutes} min`
-              : `Manual · ${settings.effectiveMinutes} min`}
-          </Badge>
+          <div className="flex items-center gap-2">
+            <AutoSaveIndicator status={auto.status} />
+            <Badge variant={settings.usingHistorical ? "secondary" : "outline"}>
+              {settings.usingHistorical
+                ? `Histórico · ${settings.effectiveMinutes} min`
+                : `Manual · ${settings.effectiveMinutes} min`}
+            </Badge>
+          </div>
         </CardAction>
       </CardHeader>
 
       <CardContent className="gap-4">
-        <form
-          className="flex flex-wrap items-end gap-3"
-          onSubmit={(event) => {
-            event.preventDefault()
-            saveTimes()
-          }}
-        >
-          <Field className="max-w-44">
-            <FieldLabel htmlFor="kitchen-prep-minutes">
-              Tiempo manual (min)
-            </FieldLabel>
+        <div className="flex flex-col gap-3">
+          <div className="flex flex-col gap-2 border-b pb-3 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
+            <div className="min-w-0">
+              <FieldLabel htmlFor="kitchen-prep-minutes">
+                Tiempo manual (min)
+              </FieldLabel>
+              <p className="text-xs text-muted-foreground">
+                Respaldo para artículos sin tiempo propio.
+              </p>
+            </div>
             <Input
               id="kitchen-prep-minutes"
               type="number"
@@ -141,18 +144,25 @@ export function KitchenPrepCard({
               step="1"
               value={value}
               onChange={(event) => setValue(event.target.value)}
+              onBlur={saveTimes}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") event.currentTarget.blur()
+              }}
               disabled={!canManage || pending}
               required
+              className="w-full sm:w-28"
             />
-            <FieldDescription>
-              Entre 5 y 180 minutos. Por defecto, 15.
-            </FieldDescription>
-          </Field>
+          </div>
 
-          <Field className="max-w-44">
-            <FieldLabel htmlFor="kitchen-queue-minutes">
-              Espera en cola (min)
-            </FieldLabel>
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
+            <div className="min-w-0">
+              <FieldLabel htmlFor="kitchen-queue-minutes">
+                Espera en cola (min)
+              </FieldLabel>
+              <p className="text-xs text-muted-foreground">
+                Cuenta regresiva antes de empezar la ronda.
+              </p>
+            </div>
             <Input
               id="kitchen-queue-minutes"
               type="number"
@@ -161,22 +171,16 @@ export function KitchenPrepCard({
               step="1"
               value={queueValue}
               onChange={(event) => setQueueValue(event.target.value)}
+              onBlur={saveTimes}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") event.currentTarget.blur()
+              }}
               disabled={!canManage || pending}
               required
+              className="w-full sm:w-28"
             />
-            <FieldDescription>
-              Entre 1 y 60. Por defecto, 5. Es la cuenta regresiva ámbar desde
-              que se envía la ronda hasta que cocina la empieza.
-            </FieldDescription>
-          </Field>
-
-          {canManage ? (
-            <Button type="submit" disabled={pending || !valid || !queueValid}>
-              {pending ? <Loader2Icon className="animate-spin" /> : <SaveIcon />}
-              Guardar tiempos
-            </Button>
-          ) : null}
-        </form>
+          </div>
+        </div>
 
         <div className="flex flex-col gap-3 rounded-lg border border-border/60 p-3">
           <div className="flex items-start justify-between gap-4">
@@ -246,72 +250,7 @@ export function KitchenPrepCard({
           </p>
         ) : null}
 
-        {error ? <FieldError>{error}</FieldError> : null}
-      </CardContent>
-    </Card>
-  )
-}
-
-/**
- * Orden de la cola de cocina: urgencia (tiempo / estimado) o llegada.
- */
-export function KitchenOrderCard({
-  settings,
-  canManage,
-}: {
-  settings: KitchenSettings
-  canManage: boolean
-}) {
-  const router = useRouter()
-  const { pending, error, run } = useActionForm(() => router.refresh())
-
-  const toggle = (enabled: boolean) => {
-    if (enabled === settings.suggestOrder) return
-
-    run(() => updateKitchenSettings({ suggestOrder: enabled }))
-  }
-
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Orden sugerido en cocina</CardTitle>
-        <CardDescription>
-          Prioriza las rondas que llevan más tiempo respecto a su estimado y
-          muestra cuál conviene empezar primero.
-        </CardDescription>
-        <CardAction>
-          <Badge variant="outline">
-            {settings.suggestOrder ? "Sugerido" : "Llegada"}
-          </Badge>
-        </CardAction>
-      </CardHeader>
-
-      <CardContent className="gap-3">
-        <div className="flex items-start justify-between gap-4 rounded-lg border border-border/60 p-3">
-          <div className="flex flex-col gap-1 text-sm">
-            <span className="font-medium">
-              Ordenar por urgencia en el tablero
-            </span>
-            <span className="text-muted-foreground">
-              En cocina puedes alternar entre «Sugerido» y «Llegada» sin
-              cambiar esta preferencia.
-            </span>
-          </div>
-          <Switch
-            checked={settings.suggestOrder}
-            onCheckedChange={toggle}
-            disabled={!canManage || pending}
-            aria-label="Ordenar la cola de cocina por urgencia"
-          />
-        </div>
-
-        {!canManage ? (
-          <p className="text-xs text-muted-foreground">
-            Solo administración puede cambiar el orden de la cola.
-          </p>
-        ) : null}
-
-        {error ? <FieldError>{error}</FieldError> : null}
+        {auto.error ? <FieldError>{auto.error}</FieldError> : null}
       </CardContent>
     </Card>
   )

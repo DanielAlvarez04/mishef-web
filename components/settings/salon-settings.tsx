@@ -35,6 +35,7 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
   Card,
+  CardAction,
   CardContent,
   CardDescription,
   CardHeader,
@@ -619,23 +620,17 @@ export function SalonSettings({
     <div className="flex flex-col gap-6">
       <Card>
         <CardHeader>
-          <CardTitle>Vista del selector de mesas</CardTitle>
+          <CardTitle>Plano del salón</CardTitle>
           <CardDescription>
-            El plano se abre al elegir mesa en el POS. En teléfono siempre se
-            usan tarjetas.
+            Crea zonas y acomoda mesas redondas, cuadradas, rectangulares o
+            barras. Arrastra una mesa: se ajusta a la cuadrícula y la posición
+            se guarda al soltar. Usa el tirador de la esquina para cambiar el
+            tamaño del área.
           </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <div className="flex flex-wrap items-center justify-between gap-4 rounded-lg border p-4">
-            <div className="flex flex-col gap-0.5">
-              <span className="text-sm font-medium">Vista de salón</span>
-              <span className="text-xs text-muted-foreground">
-                {view === "SALON"
-                  ? "El selector muestra el plano con las mesas acomodadas."
-                  : "El selector muestra tarjetas agrupadas por zona."}
-              </span>
-            </div>
-
+          <Badge variant="outline" className="w-fit">
+            {localTables.filter((table) => table.isActive).length} mesas activas
+          </Badge>
+          <CardAction>
             <div className="flex items-center gap-3">
               <span
                 className={cn(
@@ -666,31 +661,15 @@ export function SalonSettings({
                 Salón
               </span>
             </div>
-          </div>
-
+          </CardAction>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-4">
           {!branch ? (
-            <p className="mt-3 text-xs text-muted-foreground">
+            <p className="text-xs text-muted-foreground">
               Selecciona una sucursal en la barra lateral para configurar su
               salón.
             </p>
           ) : null}
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle>Plano del salón</CardTitle>
-          <CardDescription>
-            Crea zonas y acomoda mesas redondas, cuadradas, rectangulares o
-            barras. Arrastra una mesa: se ajusta a la cuadrícula y la posición
-            se guarda al soltar. Usa el tirador de la esquina para cambiar el
-            tamaño del área.
-          </CardDescription>
-          <Badge variant="outline" className="w-fit">
-            {localTables.filter((table) => table.isActive).length} mesas activas
-          </Badge>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-4">
           <div className="flex flex-wrap items-center gap-2">
             {groups.map((group) => (
               <Button

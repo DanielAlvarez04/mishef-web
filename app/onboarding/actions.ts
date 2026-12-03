@@ -18,14 +18,14 @@ function textArray(formData: FormData, key: string): string[] {
   return value.split(",").map((v) => v.trim()).filter(Boolean)
 }
 
-/** Paso 1: giro principal del negocio. */
+/** Paso 1: tipo de negocio. */
 export async function updateOnboardingBusinessType(
   formData: FormData
 ): Promise<ActionResult> {
   const businessType = text(formData, "businessType")
 
   if (!businessType) {
-    return { ok: false, message: "Selecciona el giro principal de tu negocio." }
+    return { ok: false, message: "Selecciona el tipo de negocio." }
   }
 
   return mutateApi(
@@ -42,7 +42,6 @@ export async function updateOnboardingBusiness(
 ): Promise<ActionResult> {
   const name = text(formData, "name")
   const branchName = text(formData, "branchName")
-  const hasBranches = formData.get("hasBranches") === "true"
 
   if (!name || name.length < 2) {
     return { ok: false, message: "Escribe el nombre de tu negocio." }
@@ -55,7 +54,7 @@ export async function updateOnboardingBusiness(
   const updated = await mutateApi(
     "/organizations/current",
     "PATCH",
-    { name, hasBranches },
+    { name },
     ["/onboarding", "/dashboard", "/settings"]
   )
 
@@ -82,10 +81,19 @@ export async function updateOnboardingBusiness(
   return updated
 }
 
-/** Paso de dirección: disponibilidad y sugerencia del subdominio. */
-export async function suggestOnboardingSlug(name: string) {
-  return readApi<{ slug: string; available: boolean }>(
-    `/public/slug-suggestion?name=${encodeURIComponent(name.trim())}`
+/** Paso de salón: crea o sincroniza zonas y mesas de la sucursal activa. */
+export async function updateOnboardingSalon(
+  zones: Array<{ id?: string; name: string; tables: number }>
+): Promise<
+  ActionResult<{
+    zones: Array<{ id: string; name: string; tables: number }>
+  }>
+> {
+  return mutateApi(
+    "/tables/onboarding",
+    "POST",
+    { zones },
+    ["/onboarding", "/dashboard", "/settings", "/pos"]
   )
 }
 
@@ -97,20 +105,7 @@ export async function checkOnboardingSlug(slug: string) {
   }>(`/public/slug-available?slug=${encodeURIComponent(slug.trim())}`)
 }
 
-export async function updateOnboardingSlug(slug: string): Promise<ActionResult> {
-  if (!slug.trim()) {
-    return { ok: false, message: "Elige una dirección para tu negocio." }
-  }
-
-  return mutateApi(
-    "/organizations/slug",
-    "PATCH",
-    { slug: slug.trim() },
-    ["/onboarding", "/dashboard", "/settings"]
-  )
-}
-
-/** Paso 3: moneda del negocio (MXN o USD). */
+/** Paso 2: moneda del negocio (MXN o USD). */
 export async function updateOnboardingCurrency(
   formData: FormData
 ): Promise<ActionResult> {
@@ -193,8 +188,7 @@ export async function updateOnboardingGoals(
 /** Paso final: fija el subdominio y marca el onboarding como completado. */
 export async function finishOnboarding(
   requestedSlug?: string,
-  branchName?: string,
-  zones?: Array<{ name: string; tables: number }>
+  branchName?: string
 ): Promise<ActionResult<{ redirectTo: string }>> {
   const completed = await mutateApi(
     "/auth/onboarding/complete",
@@ -202,7 +196,6 @@ export async function finishOnboarding(
     {
       slug: requestedSlug?.trim() || undefined,
       branchName: branchName?.trim() || undefined,
-      ...(zones?.length ? { zones } : {}),
     },
     ["/onboarding", "/dashboard"]
   )
@@ -247,17 +240,21 @@ export async function finishOnboarding(
     /^\d+\.\d+\.\d+\.\d+$/.test(host)
 
   if (!slug || isLocal) {
-    return { ok: true, data: { redirectTo: "/dashboard" } }
+    return {
+      ok: true,
+      data: { redirectTo: "/dashboard?tour=primer-articulo" },
+    }
   }
 
   const alreadyOnTenant = host === `${slug}.${baseDomain}`
+  const tourQuery = "?tour=primer-articulo"
 
   return {
     ok: true,
     data: {
       redirectTo: alreadyOnTenant
-        ? "/dashboard"
-        : `https://${slug}.${baseDomain}/dashboard`,
+        ? `/dashboard${tourQuery}`
+        : `https://${slug}.${baseDomain}/dashboard${tourQuery}`,
     },
   }
 }

@@ -139,7 +139,7 @@ export const getCurrentUser = cache(async (): Promise<SessionUser | null> => {
       organizationCurrency: data.organization?.currency ?? "MXN",
       organizationTheme: data.organization?.theme ?? "default",
       organizationUseCoreSuggestions:
-        data.organization?.useCoreSuggestions ?? true,
+        data.organization?.useCoreSuggestions ?? false,
       organizationUseCoreOptionGroups:
         data.organization?.useCoreOptionGroups ?? true,
       organizationPracticeMode: data.organization?.practiceMode ?? false,

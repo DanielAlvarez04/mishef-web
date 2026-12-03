@@ -11,10 +11,14 @@ import { OfflineProvider } from "@/components/offline/offline-provider"
 import { InstallAppDialog } from "@/components/offline/install-app-dialog"
 import { PracticeModeWatcher } from "@/components/practice-mode-watcher"
 import { SiteHeader } from "@/components/site-header"
+import { FirstArticleTour } from "@/components/tour/first-article-tour"
 import { Button } from "@/components/ui/button"
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar"
 import { apiFetch } from "@/lib/api"
-import { resendVerificationForm } from "@/app/(app)/settings/security-actions"
+import {
+  resendVerificationForm,
+  snoozeVerificationForm,
+} from "@/app/(app)/settings/security-actions"
 import type { Branch } from "@/lib/branches"
 import { getActiveBranch, getBranches } from "@/lib/branch-server"
 import { CurrencyProvider } from "@/lib/currency"
@@ -25,6 +29,7 @@ import {
 } from "@/lib/features"
 import { displayName, isAdmin, requireUser } from "@/lib/session"
 import { getTenant } from "@/lib/tenant"
+import { VERIFY_SNOOZE_COOKIE } from "@/lib/verify-email"
 
 /**
  * Rutas del panel de plataforma. Un superadmin no ve el panel del negocio:
@@ -143,6 +148,8 @@ export default async function AppLayout({
   // aquí para que el sidebar arranque colapsado si el usuario lo dejó así.
   const cookieStore = await cookies()
   const sidebarOpen = cookieStore.get("sidebar_state")?.value !== "false"
+  const verifyReminderSnoozed =
+    cookieStore.get(VERIFY_SNOOZE_COOKIE)?.value === user.id
 
   return (
     <CurrencyProvider currency={user.organizationCurrency}>
@@ -180,25 +187,40 @@ export default async function AppLayout({
               role: user.roles[0],
             }}
           />
-          <SidebarInset className="no-scrollbar h-svh overflow-y-auto max-lg:landscape:pl-[calc(4rem_+_env(safe-area-inset-left))]">
+          <SidebarInset className="no-scrollbar h-svh scroll-pb-[calc(4.5rem+env(safe-area-inset-bottom))] overflow-y-auto max-lg:landscape:scroll-pb-0 max-lg:landscape:pl-[calc(4rem_+_env(safe-area-inset-left))] lg:scroll-pb-0">
             <SiteHeader
               branchName={
                 branches.length > 1 ? (activeBranch?.name ?? null) : null
               }
               showClock={!platformMode}
             />
-            {!user.isPlatformAdmin && user.email && !user.emailVerified ? (
+            {!user.isPlatformAdmin &&
+            user.email &&
+            !user.emailVerified &&
+            !verifyReminderSnoozed ? (
               <div className="border-b bg-amber-500/10 px-4 py-2 text-sm lg:px-6">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-amber-800 dark:text-amber-300">
                     Verifica tu correo <strong>{user.email}</strong> para
                     desbloquear facturación, dominio propio y 2FA.
                   </span>
-                  <form action={resendVerificationForm}>
-                    <Button type="submit" size="sm" variant="outline">
-                      Reenviar verificación
-                    </Button>
-                  </form>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <form action={resendVerificationForm}>
+                      <Button type="submit" size="sm" variant="outline">
+                        Reenviar verificación
+                      </Button>
+                    </form>
+                    <form action={snoozeVerificationForm}>
+                      <Button
+                        type="submit"
+                        size="sm"
+                        variant="ghost"
+                        className="text-amber-800 hover:bg-amber-500/15 dark:text-amber-300"
+                      >
+                        Recuérdame en 3 días
+                      </Button>
+                    </form>
+                  </div>
                 </div>
               </div>
             ) : null}
@@ -210,7 +232,9 @@ export default async function AppLayout({
               />
             ) : null}
             <BillingBanner enabled={isAdmin(user) && !user.isPlatformAdmin} />
-            <div className="flex min-h-0 flex-1 flex-col pb-[calc(4.5rem+env(safe-area-inset-bottom))] max-lg:landscape:pb-0 lg:pb-0">
+            {/* Sin `min-h-0`: el contenido alto debe arrastrar el padding
+                inferior para que la barra móvil no tape el final de la página. */}
+            <div className="flex flex-1 flex-col pb-[calc(4.5rem+env(safe-area-inset-bottom))] max-lg:landscape:pb-0 lg:pb-0">
               <FeatureRouteGate>{children}</FeatureRouteGate>
             </div>
           </SidebarInset>
@@ -218,6 +242,9 @@ export default async function AppLayout({
             isPlatformAdmin={user.isPlatformAdmin}
             roles={user.roles}
             features={features}
+          />
+          <FirstArticleTour
+            enabled={isAdmin(user) && features.catalog !== false}
           />
           <InstallAppDialog />
         </SidebarProvider>

@@ -6,10 +6,26 @@ import {
   Loader2Icon,
   PencilIcon,
   PlusIcon,
+  Trash2Icon,
 } from "lucide-react"
 import { toast } from "sonner"
 
-import { createCategory, updateCategory } from "@/app/(app)/catalog/actions"
+import {
+  createCategory,
+  deactivateCategory,
+  updateCategory,
+} from "@/app/(app)/catalog/actions"
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogMedia,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
@@ -53,6 +69,8 @@ export function CategoriesTab({
 
   const [open, setOpen] = React.useState(false)
   const [editing, setEditing] = React.useState<Category | null>(null)
+  const [confirmDelete, setConfirmDelete] =
+    React.useState<Category | null>(null)
   const [name, setName] = React.useState("")
   const [description, setDescription] = React.useState("")
 
@@ -119,8 +137,25 @@ export function CategoriesTab({
     formData.set("kind", "ARTICLE")
 
     void form.run(() => createCategory(formData)).then((ok) => {
-      if (ok) toast.success("Categoría creada")
+      if (ok) {
+        toast.success("Categoría creada")
+        window.dispatchEvent(new Event("np:category-created"))
+      }
     })
+  }
+
+  async function removeCategory(category: Category) {
+    setConfirmDelete(null)
+
+    const result = await deactivateCategory(category.id)
+
+    if (result.ok) {
+      toast.success("Categoría eliminada")
+      router.refresh()
+      return
+    }
+
+    toast.error(result.message ?? "No se pudo eliminar la categoría")
   }
 
   return (
@@ -129,12 +164,16 @@ export function CategoriesTab({
         <div>
           <h2 className="text-base font-medium">Categorías de artículos</h2>
           <p className="text-sm text-muted-foreground">
-            Organiza el catálogo. Las categorías core son compartidas; puedes
-            personalizar su descripción.
+            Organiza el catálogo. Las categorías core son compartidas; las
+            categorías propias se pueden eliminar.
           </p>
         </div>
         {canManage ? (
-          <Button type="button" onClick={openCreate}>
+          <Button
+            type="button"
+            onClick={openCreate}
+            data-tour="new-category"
+          >
             <PlusIcon />
             Nueva categoría
           </Button>
@@ -180,6 +219,19 @@ export function CategoriesTab({
 
                 {/* Mismo footer que la card de artículo. */}
                 <div className="flex min-h-11 items-center justify-end gap-1 border-t bg-muted px-2 py-2">
+                  {canManage && !category.isCore ? (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon-sm"
+                      className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+                      aria-label={`Eliminar ${category.name}`}
+                      title="Eliminar categoría"
+                      onClick={() => setConfirmDelete(category)}
+                    >
+                      <Trash2Icon className="size-4" />
+                    </Button>
+                  ) : null}
                   {canManage ? (
                     <Button
                       type="button"
@@ -265,13 +317,50 @@ export function CategoriesTab({
             >
               Cancelar
             </Button>
-            <Button type="button" disabled={form.pending} onClick={save}>
+            <Button
+              type="button"
+              disabled={form.pending}
+              onClick={save}
+              data-tour={editing ? undefined : "create-category"}
+            >
               {form.pending ? <Loader2Icon className="animate-spin" /> : null}
               {editing ? "Guardar" : "Crear"}
             </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <AlertDialog
+        open={confirmDelete !== null}
+        onOpenChange={(open) => {
+          if (!open) setConfirmDelete(null)
+        }}
+      >
+        <AlertDialogContent size="sm">
+          <AlertDialogHeader>
+            <AlertDialogMedia className="bg-destructive/10 text-destructive dark:bg-destructive/20 dark:text-destructive">
+              <Trash2Icon />
+            </AlertDialogMedia>
+            <AlertDialogTitle>¿Eliminar esta categoría?</AlertDialogTitle>
+            <AlertDialogDescription>
+              «{confirmDelete?.name ?? "Categoría"}» se quitará del catálogo. Si
+              tiene artículos activos, primero muévelos o desactívalos para
+              poder eliminarla.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              onClick={() => {
+                if (confirmDelete) void removeCategory(confirmDelete)
+              }}
+            >
+              Eliminar
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   )
 }

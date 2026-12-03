@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation"
 import { useState } from "react"
-import { TagsIcon, TriangleAlertIcon } from "lucide-react"
+import { BookOpenIcon, TagsIcon, TriangleAlertIcon } from "lucide-react"
 import { toast } from "sonner"
 
 import { setCoreCategoryGroupActive } from "@/app/(app)/settings/actions"
@@ -20,6 +20,7 @@ import {
 import { Badge } from "@/components/ui/badge"
 import {
   Card,
+  CardAction,
   CardContent,
   CardDescription,
   CardHeader,
@@ -30,7 +31,7 @@ import { Switch } from "@/components/ui/switch"
 import { useActionForm } from "@/hooks/use-action-form"
 import type { Category, CategoryKind } from "@/lib/catalog"
 
-function CoreGroupToggle({
+function CategoryGroupCard({
   title,
   description,
   categories,
@@ -56,44 +57,55 @@ function CoreGroupToggle({
     0
   )
   const noun = kind === "ARTICLE" ? "artículo" : "receta"
+  const Icon = kind === "ARTICLE" ? TagsIcon : BookOpenIcon
 
   return (
-    <section className="flex flex-col gap-3 rounded-lg border p-4">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="flex min-w-0 flex-col gap-1">
-          <h3 className="text-sm font-medium">{title}</h3>
-          <p className="text-xs text-muted-foreground">{description}</p>
-          <p className="text-xs text-muted-foreground">
-            {categories.length} categoría{categories.length === 1 ? "" : "s"} ·{" "}
-            {usage} {noun}
-            {usage === 1 ? "" : "s"} con categoría core
-          </p>
-        </div>
+    <Card>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2">
+          <Icon className="size-4" />
+          {title}
+        </CardTitle>
+        <CardDescription>{description}</CardDescription>
+        <CardAction>
+          <div className="flex items-center gap-2">
+            <span className="text-xs text-muted-foreground">
+              {allActive ? "Activas" : anyActive ? "Parciales" : "Inactivas"}
+            </span>
+            <Switch
+              aria-label={`${allActive ? "Desactivar" : "Activar"} ${title.toLowerCase()}`}
+              data-tour={
+                kind === "ARTICLE"
+                  ? "core-article-categories-toggle"
+                  : undefined
+              }
+              checked={allActive}
+              disabled={!canManage || pending || categories.length === 0}
+              onCheckedChange={(checked) => onToggle(kind, checked)}
+            />
+          </div>
+        </CardAction>
+      </CardHeader>
 
-        <div className="flex shrink-0 items-center gap-2">
-          <span className="text-xs text-muted-foreground">
-            {allActive ? "Activas" : anyActive ? "Parciales" : "Inactivas"}
-          </span>
-          <Switch
-            aria-label={`${allActive ? "Desactivar" : "Activar"} ${title.toLowerCase()}`}
-            checked={allActive}
-            disabled={!canManage || pending || categories.length === 0}
-            onCheckedChange={(checked) => onToggle(kind, checked)}
-          />
-        </div>
-      </div>
+      <CardContent className="flex flex-col gap-3">
+        <p className="text-xs text-muted-foreground">
+          {categories.length} categoría{categories.length === 1 ? "" : "s"} ·{" "}
+          {usage} {noun}
+          {usage === 1 ? "" : "s"} con categoría core
+        </p>
 
-      <div className="flex flex-wrap gap-1.5">
-        {categories.map((category) => (
-          <Badge
-            key={category.id}
-            variant={category.isActive ? "secondary" : "outline"}
-          >
-            {category.name}
-          </Badge>
-        ))}
-      </div>
-    </section>
+        <div className="flex flex-wrap gap-1.5">
+          {categories.map((category) => (
+            <Badge
+              key={category.id}
+              variant={category.isActive ? "secondary" : "outline"}
+            >
+              {category.name}
+            </Badge>
+          ))}
+        </div>
+      </CardContent>
+    </Card>
   )
 }
 
@@ -121,10 +133,12 @@ export function CatalogCategoriesCard({
       setCoreCategoryGroupActive(kind, checked).then((result) => {
         if (result.ok) {
           toast.success(
-            checked
-              ? "Categorías activadas"
-              : "Categorías desactivadas"
+            checked ? "Categorías activadas" : "Categorías desactivadas"
           )
+
+          if (kind === "ARTICLE") {
+            window.dispatchEvent(new Event("np:core-categories-updated"))
+          }
         }
         return result
       })
@@ -156,49 +170,35 @@ export function CatalogCategoriesCard({
   }
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          <TagsIcon className="size-4" />
-          Categorías core del catálogo
-        </CardTitle>
-        <CardDescription>
-          Activa o desactiva de una vez todas las categorías compartidas de
-          artículos o de recetas. Al desactivarlas, se quitan de los registros
-          que las usaban.
-        </CardDescription>
-      </CardHeader>
+    <>
+      <CategoryGroupCard
+        title="Categorías de artículos core"
+        description="Se aplican a los artículos vendibles del catálogo."
+        categories={coreArticles}
+        kind="ARTICLE"
+        canManage={canManage}
+        pending={form.pending}
+        onToggle={handleToggle}
+      />
 
-      <CardContent className="flex flex-col gap-4">
-        <CoreGroupToggle
-          title="Categorías de artículos"
-          description="Se aplican a los artículos vendibles del catálogo."
-          categories={coreArticles}
-          kind="ARTICLE"
-          canManage={canManage}
-          pending={form.pending}
-          onToggle={handleToggle}
-        />
+      <CategoryGroupCard
+        title="Categorías de recetas core"
+        description="Se aplican a recetas y preparaciones."
+        categories={coreRecipes}
+        kind="RECIPE"
+        canManage={canManage}
+        pending={form.pending}
+        onToggle={handleToggle}
+      />
 
-        <CoreGroupToggle
-          title="Categorías de recetas"
-          description="Se aplican a recetas y preparaciones."
-          categories={coreRecipes}
-          kind="RECIPE"
-          canManage={canManage}
-          pending={form.pending}
-          onToggle={handleToggle}
-        />
+      {!canManage ? (
+        <p className="text-xs text-muted-foreground">
+          Solo un administrador o encargado de catálogo puede cambiar las
+          categorías.
+        </p>
+      ) : null}
 
-        {!canManage ? (
-          <p className="text-xs text-muted-foreground">
-            Solo un administrador o encargado de catálogo puede cambiar las
-            categorías.
-          </p>
-        ) : null}
-
-        {form.error ? <FieldError>{form.error}</FieldError> : null}
-      </CardContent>
+      {form.error ? <FieldError>{form.error}</FieldError> : null}
 
       <AlertDialog
         open={confirmToggle !== null}
@@ -229,6 +229,6 @@ export function CatalogCategoriesCard({
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </Card>
+    </>
   )
 }

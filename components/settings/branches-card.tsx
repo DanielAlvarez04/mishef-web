@@ -21,6 +21,7 @@ import {
 } from "@/app/(app)/settings/actions"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { AutoSaveIndicator } from "@/components/settings/auto-save-indicator"
 import {
   Card,
   CardContent,
@@ -36,8 +37,8 @@ import {
 } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { useActionForm } from "@/hooks/use-action-form"
+import { useAutoSave } from "@/hooks/use-auto-save"
 import {
-  MAX_ACTIVE_BRANCHES,
   RECOMMENDED_USERS_PER_BRANCH,
   type Branch,
 } from "@/lib/branches"
@@ -52,42 +53,40 @@ import { isEmptyPatch, sameText } from "@/lib/diff"
 export function BranchesCard({
   branches,
   canManage,
+  maxBranches,
 }: {
   branches: Branch[]
   canManage: boolean
+  /** Máximo de sucursales activas permitido por el plan. */
+  maxBranches: number
 }) {
   const router = useRouter()
   const form = useActionForm(() => {
     resetForm()
     router.refresh()
   })
+  const auto = useAutoSave()
 
   const [editingId, setEditingId] = useState<string | null>(null)
   const [name, setName] = useState("")
-  const [address, setAddress] = useState("")
   const [phone, setPhone] = useState("")
-  const [tipPercent, setTipPercent] = useState("0")
   const [busyId, setBusyId] = useState<string | null>(null)
 
   const activeCount = branches.filter((branch) => branch.isActive).length
-  const atLimit = activeCount >= MAX_ACTIVE_BRANCHES
+  const atLimit = activeCount >= maxBranches
   const editing = branches.find((branch) => branch.id === editingId) ?? null
   const showForm = canManage && (editing !== null || !atLimit)
 
   function resetForm() {
     setEditingId(null)
     setName("")
-    setAddress("")
     setPhone("")
-    setTipPercent("0")
   }
 
   function startEditing(branch: Branch) {
     setEditingId(branch.id)
     setName(branch.name)
-    setAddress(branch.address ?? "")
     setPhone(branch.phone ?? "")
-    setTipPercent(String(branch.defaultTipPercent ?? 0))
   }
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -96,13 +95,7 @@ export function BranchesCard({
     if (editing) {
       const changes: Partial<BranchUpdateInput> = {
         ...(sameText(editing.name, name) ? {} : { name: name.trim() }),
-        ...(sameText(editing.address, address)
-          ? {}
-          : { address: address.trim() }),
         ...(sameText(editing.phone, phone) ? {} : { phone: phone.trim() }),
-        ...(Number(tipPercent) === (editing.defaultTipPercent ?? 0)
-          ? {}
-          : { defaultTipPercent: Number(tipPercent) }),
       }
 
       if (isEmptyPatch(changes)) {
@@ -117,14 +110,43 @@ export function BranchesCard({
 
     const formData = new FormData()
     formData.append("name", name)
-    formData.append("address", address)
     formData.append("phone", phone)
-    formData.append("defaultTipPercent", tipPercent)
 
     form.run(() => createBranch(formData))
   }
 
+  function saveEditField(field: "name" | "phone") {
+    if (!editing) return
+
+    const patch: Partial<BranchUpdateInput> = {}
+
+    if (field === "name" && !sameText(editing.name, name)) {
+      patch.name = name.trim()
+    }
+    if (field === "phone" && !sameText(editing.phone, phone)) {
+      patch.phone = phone.trim()
+    }
+
+    if (isEmptyPatch(patch)) return
+
+    void auto.run(() => updateBranch(editing.id, patch)).then((ok) => {
+      if (ok) router.refresh()
+    })
+  }
+
   async function toggleActive(branch: Branch) {
+    if (branch.isActive && activeCount <= 1) {
+      toast.error("Debe quedar al menos una sucursal activa")
+      return
+    }
+
+    if (!branch.isActive && atLimit) {
+      toast.error(
+        `Tu plan permite hasta ${maxBranches} sucursal(es) activa(s)`
+      )
+      return
+    }
+
     setBusyId(branch.id)
     try {
       const formData = new FormData()
@@ -152,10 +174,12 @@ export function BranchesCard({
       <CardHeader>
         <CardTitle>Sucursales</CardTitle>
         <CardDescription>
-          Crea tus locales y asigna a cada empleado su sucursal principal.
+          {maxBranches === 1
+            ? "Tu plan incluye una sucursal. Aquí puedes editar sus datos."
+            : "Crea tus locales y asigna a cada empleado su sucursal principal."}
         </CardDescription>
         <Badge variant="outline" className="w-fit">
-          {activeCount} de {MAX_ACTIVE_BRANCHES} activas
+          {activeCount} de {maxBranches} activas
         </Badge>
       </CardHeader>
 
@@ -210,7 +234,18 @@ export function BranchesCard({
                       variant="ghost"
                       size="icon-sm"
                       onClick={() => toggleActive(branch)}
-                      disabled={busyId === branch.id}
+                      disabled={
+                        busyId === branch.id ||
+                        (branch.isActive && activeCount <= 1) ||
+                        (!branch.isActive && atLimit)
+                      }
+                      title={
+                        branch.isActive && activeCount <= 1
+                          ? "Debe quedar al menos una sucursal activa"
+                          : !branch.isActive && atLimit
+                            ? "Límite de sucursales activas del plan alcanzado"
+                            : undefined
+                      }
                       aria-label={
                         branch.isActive
                           ? `Desactivar ${branch.name}`
@@ -240,8 +275,15 @@ export function BranchesCard({
 
         {atLimit && !editing ? (
           <p className="text-xs text-muted-foreground">
-            Llegaste al límite de {MAX_ACTIVE_BRANCHES} sucursales activas.
-            Desactiva una para crear otra.
+            {maxBranches === 1
+              ? "Tu plan incluye una sola sucursal activa. Para agregar otra, cambia de plan."
+              : `Llegaste al límite de ${maxBranches} sucursales activas. Desactiva una o cambia de plan para crear otra.`}
+          </p>
+        ) : null}
+
+        {activeCount <= 1 ? (
+          <p className="text-xs text-muted-foreground">
+            Debe quedar al menos una sucursal activa.
           </p>
         ) : null}
 
@@ -251,16 +293,19 @@ export function BranchesCard({
             className="flex flex-col gap-3 rounded-lg border bg-muted/30 p-3"
           >
             <div className="flex items-center justify-between gap-2">
-              <span className="text-sm font-medium">
-                {editing ? `Editar ${editing.name}` : "Nueva sucursal"}
-              </span>
+              <div className="flex items-center gap-2">
+                <span className="text-sm font-medium">
+                  {editing ? `Editar ${editing.name}` : "Nueva sucursal"}
+                </span>
+                {editing ? <AutoSaveIndicator status={auto.status} /> : null}
+              </div>
               {editing ? (
                 <Button
                   type="button"
                   variant="ghost"
                   size="icon-sm"
                   onClick={resetForm}
-                  aria-label="Cancelar edición"
+                  aria-label="Cerrar edición"
                 >
                   <XIcon />
                 </Button>
@@ -277,19 +322,8 @@ export function BranchesCard({
                   placeholder="Sucursal Centro"
                   value={name}
                   onChange={(event) => setName(event.target.value)}
+                  onBlur={() => saveEditField("name")}
                   required
-                />
-              </Field>
-
-              <Field>
-                <FieldLabel htmlFor="branch-address">Dirección (opcional)</FieldLabel>
-                <Input
-                  id="branch-address"
-                  name="address"
-                  maxLength={160}
-                  placeholder="Av. Juárez 123"
-                  value={address}
-                  onChange={(event) => setAddress(event.target.value)}
                 />
               </Field>
 
@@ -302,32 +336,13 @@ export function BranchesCard({
                   placeholder="555 123 4567"
                   value={phone}
                   onChange={(event) => setPhone(event.target.value)}
+                  onBlur={() => saveEditField("phone")}
                 />
-              </Field>
-
-              <Field className="sm:col-span-2">
-                <FieldLabel htmlFor="branch-tip">
-                  Propina sugerida (%)
-                </FieldLabel>
-                <Input
-                  id="branch-tip"
-                  name="defaultTipPercent"
-                  type="number"
-                  min={0}
-                  max={100}
-                  step={1}
-                  value={tipPercent}
-                  onChange={(event) => setTipPercent(event.target.value)}
-                />
-                <FieldDescription>
-                  Se usa para prellenar la propina en el cobro del POS. 0 = sin
-                  sugerencia.
-                </FieldDescription>
               </Field>
             </div>
 
             <FieldDescription>
-              Uso justo: hasta {MAX_ACTIVE_BRANCHES} sucursales activas y{" "}
+              Tu plan permite hasta {maxBranches} sucursal(es) activa(s) y{" "}
               {RECOMMENDED_USERS_PER_BRANCH} usuarios sugeridos por sucursal.
             </FieldDescription>
 
@@ -339,7 +354,7 @@ export function BranchesCard({
                   onClick={resetForm}
                   disabled={form.pending}
                 >
-                  Cancelar
+                  Cerrar
                 </Button>
               ) : null}
               <Button type="submit" disabled={form.pending}>
@@ -350,11 +365,12 @@ export function BranchesCard({
                 ) : (
                   <PlusIcon />
                 )}
-                {editing ? "Guardar cambios" : "Crear sucursal"}
+                {editing ? "Listo" : "Crear sucursal"}
               </Button>
             </div>
 
             {form.error ? <FieldError>{form.error}</FieldError> : null}
+            {auto.error ? <FieldError>{auto.error}</FieldError> : null}
           </form>
         ) : null}
       </CardContent>

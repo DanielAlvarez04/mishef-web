@@ -80,6 +80,7 @@ function SelectContent({
         align={align}
         alignOffset={alignOffset}
         alignItemWithTrigger={alignItemWithTrigger}
+        data-slot="select-positioner"
         className="isolate z-50"
       >
         <SelectPrimitive.Popup

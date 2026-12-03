@@ -508,7 +508,11 @@ export function ArticlesTable({
         actions={
           !isSelectMode && canManage ? (
             <ButtonGroup className="w-full">
-              <Button onClick={() => onCreate?.()} className="min-w-0 flex-1">
+              <Button
+                onClick={() => onCreate?.()}
+                data-tour="catalog-new-product"
+                className="min-w-0 flex-1"
+              >
                 <PlusIcon className="size-4 shrink-0" />
                 <span className="truncate">Nuevo producto</span>
               </Button>

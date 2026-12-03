@@ -15,7 +15,7 @@ import {
   CardTitle,
 } from "@/components/ui/card"
 import { Field, FieldLabel } from "@/components/ui/field"
-import { Input } from "@/components/ui/input"
+import { PasswordInput } from "@/components/password-input"
 import { useActionForm } from "@/hooks/use-action-form"
 
 export function PasswordCard() {
@@ -58,9 +58,8 @@ export function PasswordCard() {
             <FieldLabel htmlFor="current-password">
               Contraseña actual
             </FieldLabel>
-            <Input
+            <PasswordInput
               id="current-password"
-              type="password"
               autoComplete="current-password"
               value={currentPassword}
               onChange={(event) => setCurrentPassword(event.target.value)}
@@ -70,9 +69,8 @@ export function PasswordCard() {
           <div className="grid gap-4 sm:grid-cols-2">
             <Field>
               <FieldLabel htmlFor="new-password">Nueva contraseña</FieldLabel>
-              <Input
+              <PasswordInput
                 id="new-password"
-                type="password"
                 autoComplete="new-password"
                 minLength={8}
                 value={newPassword}
@@ -84,9 +82,8 @@ export function PasswordCard() {
               <FieldLabel htmlFor="confirm-password">
                 Confirmar contraseña
               </FieldLabel>
-              <Input
+              <PasswordInput
                 id="confirm-password"
-                type="password"
                 autoComplete="new-password"
                 minLength={8}
                 value={confirmPassword}

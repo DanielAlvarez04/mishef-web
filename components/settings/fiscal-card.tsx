@@ -1,15 +1,15 @@
 "use client"
 
-import { useRouter } from "next/navigation"
 import { useState } from "react"
-import { FileTextIcon, Loader2Icon, SaveIcon } from "lucide-react"
-import { toast } from "sonner"
+import { useRouter } from "next/navigation"
+import { FileTextIcon } from "lucide-react"
 
 import { saveFiscalProfile } from "@/lib/fiscal-actions"
+import { AutoSaveIndicator } from "@/components/settings/auto-save-indicator"
 import { Badge } from "@/components/ui/badge"
-import { Button } from "@/components/ui/button"
 import {
   Card,
+  CardAction,
   CardContent,
   CardDescription,
   CardHeader,
@@ -29,7 +29,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import { useActionForm } from "@/hooks/use-action-form"
+import { useAutoSave } from "@/hooks/use-auto-save"
 import { sameText } from "@/lib/diff"
 import {
   CFDI_USE_OPTIONS,
@@ -73,29 +73,43 @@ export function FiscalCard({
   canManage: boolean
 }) {
   const router = useRouter()
-  const { pending, error, run } = useActionForm(() => router.refresh())
+  const auto = useAutoSave()
   const [form, setForm] = useState<FormState>(() => initialState(profile))
   const [validation, setValidation] = useState<string | null>(null)
 
   const current = initialState(profile)
+  const pending = auto.status === "saving"
 
   function update<K extends keyof FormState>(key: K, value: FormState[K]) {
     setForm((previous) => ({ ...previous, [key]: value }))
   }
 
-  function submit() {
-    const rfc = normalizeRfc(form.rfc)
-    const legalName = form.legalName.trim()
-    const zipCode = form.zipCode.trim()
-    const email = form.email.trim()
+  function updateAndSave<K extends keyof FormState>(
+    key: K,
+    value: FormState[K]
+  ) {
+    const next = { ...form, [key]: value }
+    setForm(next)
+    save(next)
+  }
+
+  function save(next: FormState = form) {
+    const rfc = normalizeRfc(next.rfc)
+    const legalName = next.legalName.trim()
+    const zipCode = next.zipCode.trim()
+    const email = next.email.trim()
 
     if (!RFC_PATTERN.test(rfc)) {
-      setValidation("Revisa el RFC: debe tener 12 o 13 caracteres con el formato del SAT.")
+      setValidation(
+        "Revisa el RFC: debe tener 12 o 13 caracteres con el formato del SAT."
+      )
       return
     }
 
     if (legalName.length < 2) {
-      setValidation("Escribe la razón social tal como aparece en la constancia fiscal.")
+      setValidation(
+        "Escribe la razón social tal como aparece en la constancia fiscal."
+      )
       return
     }
 
@@ -114,26 +128,27 @@ export function FiscalCard({
     const changed =
       !sameText(current.rfc, rfc) ||
       !sameText(current.legalName, legalName) ||
-      !sameText(current.taxRegime, form.taxRegime) ||
+      !sameText(current.taxRegime, next.taxRegime) ||
       !sameText(current.zipCode, zipCode) ||
-      !sameText(current.cfdiUse, form.cfdiUse) ||
+      !sameText(current.cfdiUse, next.cfdiUse) ||
       !sameText(current.email.trim(), email)
 
-    if (!changed) {
-      toast.info("Sin cambios")
-      return
-    }
+    if (!changed) return
 
-    run(() =>
-      saveFiscalProfile({
-        rfc,
-        legalName,
-        taxRegime: form.taxRegime,
-        zipCode,
-        cfdiUse: form.cfdiUse,
-        email: email || undefined,
+    void auto
+      .run(() =>
+        saveFiscalProfile({
+          rfc,
+          legalName,
+          taxRegime: next.taxRegime,
+          zipCode,
+          cfdiUse: next.cfdiUse,
+          email: email || undefined,
+        })
+      )
+      .then((ok) => {
+        if (ok) router.refresh()
       })
-    )
   }
 
   return (
@@ -152,15 +167,12 @@ export function FiscalCard({
           Se usarán para emitir el CFDI de tu suscripción. Por ahora solo se
           guardan y validan; la emisión se activa en la fase 2.
         </CardDescription>
+        <CardAction>
+          <AutoSaveIndicator status={auto.status} />
+        </CardAction>
       </CardHeader>
       <CardContent>
-        <form
-          className="flex flex-col gap-4"
-          onSubmit={(event) => {
-            event.preventDefault()
-            submit()
-          }}
-        >
+        <div className="flex flex-col gap-4">
           <div className="grid gap-3 sm:grid-cols-2">
             <Field>
               <FieldLabel htmlFor="fiscal-rfc">
@@ -170,12 +182,15 @@ export function FiscalCard({
                 id="fiscal-rfc"
                 value={form.rfc}
                 onChange={(event) => update("rfc", event.target.value)}
+                onBlur={() => save()}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") event.currentTarget.blur()
+                }}
                 placeholder="XAXX010101000"
                 maxLength={13}
                 autoCapitalize="characters"
                 spellCheck={false}
                 disabled={!canManage || pending}
-                required
               />
               <FieldDescription>
                 Como aparece en tu constancia de situación fiscal.
@@ -190,10 +205,13 @@ export function FiscalCard({
                 id="fiscal-legal-name"
                 value={form.legalName}
                 onChange={(event) => update("legalName", event.target.value)}
+                onBlur={() => save()}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") event.currentTarget.blur()
+                }}
                 placeholder="Mi Negocio S.A. de C.V."
                 maxLength={200}
                 disabled={!canManage || pending}
-                required
               />
             </Field>
 
@@ -204,7 +222,7 @@ export function FiscalCard({
               <Select
                 value={form.taxRegime}
                 onValueChange={(next) => {
-                  if (next) update("taxRegime", next)
+                  if (next) updateAndSave("taxRegime", next)
                 }}
                 items={[...TAX_REGIME_OPTIONS]}
                 disabled={!canManage || pending}
@@ -234,11 +252,14 @@ export function FiscalCard({
                 id="fiscal-zip"
                 value={form.zipCode}
                 onChange={(event) => update("zipCode", event.target.value)}
+                onBlur={() => save()}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") event.currentTarget.blur()
+                }}
                 placeholder="06700"
                 inputMode="numeric"
                 maxLength={5}
                 disabled={!canManage || pending}
-                required
               />
               <FieldDescription>
                 Domicilio fiscal registrado ante el SAT.
@@ -250,7 +271,7 @@ export function FiscalCard({
               <Select
                 value={form.cfdiUse}
                 onValueChange={(next) => {
-                  if (next) update("cfdiUse", next)
+                  if (next) updateAndSave("cfdiUse", next)
                 }}
                 items={[...CFDI_USE_OPTIONS]}
                 disabled={!canManage || pending}
@@ -279,6 +300,10 @@ export function FiscalCard({
                 type="email"
                 value={form.email}
                 onChange={(event) => update("email", event.target.value)}
+                onBlur={() => save()}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") event.currentTarget.blur()
+                }}
                 placeholder="facturacion@minegocio.com"
                 maxLength={200}
                 disabled={!canManage || pending}
@@ -289,26 +314,15 @@ export function FiscalCard({
             </Field>
           </div>
 
-          {canManage ? (
-            <div>
-              <Button type="submit" disabled={pending}>
-                {pending ? (
-                  <Loader2Icon className="animate-spin" />
-                ) : (
-                  <SaveIcon />
-                )}
-                Guardar datos fiscales
-              </Button>
-            </div>
-          ) : (
+          {!canManage ? (
             <p className="text-xs text-muted-foreground">
               Solo administración puede editar los datos fiscales.
             </p>
-          )}
+          ) : null}
 
           {validation ? <FieldError>{validation}</FieldError> : null}
-          {error ? <FieldError>{error}</FieldError> : null}
-        </form>
+          {auto.error ? <FieldError>{auto.error}</FieldError> : null}
+        </div>
       </CardContent>
     </Card>
   )

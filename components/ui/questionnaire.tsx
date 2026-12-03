@@ -55,14 +55,20 @@ interface QuestionnaireProps {
   defaultItem?: string
   items: readonly { name: string; required: boolean }[]
   onSubmit?: (event: React.FormEvent<HTMLFormElement>) => void
+  /** Se llama cada vez que cambia el paso activo. */
+  onItemChange?: (name: string) => void
   className?: string
 }
 
 export const Questionnaire = React.forwardRef<HTMLFormElement, QuestionnaireProps>(
-  ({ children, defaultItem, items, onSubmit, className, ...props }, ref) => {
+  ({ children, defaultItem, items, onSubmit, onItemChange, className, ...props }, ref) => {
     const [currentItem, setCurrentItem] = React.useState(defaultItem ?? items[0]?.name ?? "")
     const [completedItems, setCompletedItems] = React.useState<Set<string>>(new Set())
     const [/* registeredItems */] = React.useState(() => new Map(items.map((item) => [item.name, item.required])))
+
+    React.useEffect(() => {
+      onItemChange?.(currentItem)
+    }, [currentItem, onItemChange])
 
     // const totalItems = items.length
 
@@ -348,7 +354,7 @@ export function QuestionnaireChoice({
       >
         <CheckIcon className="size-3" strokeWidth={3} />
       </span>
-      <span className="text-sm font-medium leading-snug capitalize">
+      <span className="text-sm font-medium leading-snug first-letter:uppercase">
         {children}
       </span>
     </Label>
@@ -417,6 +423,34 @@ export function QuestionnairePrevious({ className, children = "Atrás", ...props
 }
 
 QuestionnairePrevious.displayName = "QuestionnairePrevious"
+
+// QuestionnaireSkip
+type QuestionnaireSkipProps = React.ButtonHTMLAttributes<HTMLButtonElement>
+
+/** Avanza sin guardar nada, para pasos opcionales. */
+export function QuestionnaireSkip({
+  className,
+  children = "Omitir",
+  ...props
+}: QuestionnaireSkipProps) {
+  const { nextItem, canGoNext } = useQuestionnaireContext()
+
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      size="lg"
+      onClick={nextItem}
+      disabled={!canGoNext}
+      className={cn("flex items-center gap-2", className)}
+      {...props}
+    >
+      {children}
+    </Button>
+  )
+}
+
+QuestionnaireSkip.displayName = "QuestionnaireSkip"
 
 // QuestionnaireNext
 type QuestionnaireNextProps = Omit<

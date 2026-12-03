@@ -1,0 +1,205 @@
+/* Tema del tour de primer artículo. driver.js usa CSS plano y `all: unset`,
+   así que estas reglas viven fuera de Tailwind y toman los tokens del tema. */
+
+:root {
+  --driver-raised-highlight-color: var(--primary);
+  --driver-raised-highlight-background: color-mix(
+    in oklch,
+    var(--primary) 8%,
+    transparent
+  );
+}
+
+.np-tour.driver-popover {
+  --driver-popover-font-family: var(--font-sans), ui-sans-serif, system-ui,
+    sans-serif;
+  --driver-instruction-background: var(--muted);
+  --driver-instruction-color: var(--foreground);
+  --driver-instruction-indicator-color: var(--primary);
+  --driver-instruction-next-color: var(--muted-foreground);
+  --driver-instruction-done-background: color-mix(
+    in oklch,
+    var(--primary) 14%,
+    transparent
+  );
+  --driver-instruction-done-color: var(--primary);
+  --driver-feedback-color: var(--destructive);
+  width: max-content;
+  max-width: min(22rem, calc(100vw - 1.5rem));
+  padding: 1rem;
+  color: var(--popover-foreground);
+  background: var(--popover);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  box-shadow:
+    0 18px 45px -18px rgb(0 0 0 / 0.35),
+    0 4px 14px -8px rgb(0 0 0 / 0.2);
+}
+
+.np-tour.np-tour-category.driver-popover {
+  max-width: min(18rem, calc(100vw - 1.5rem));
+}
+
+.np-tour .driver-popover-title {
+  padding-right: 1.75rem;
+  font-family: var(--font-heading, var(--font-sans)), sans-serif;
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--foreground);
+}
+
+.np-tour .driver-popover-description {
+  margin-top: 0.375rem;
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  color: var(--muted-foreground);
+}
+
+.np-tour .driver-popover-footer {
+  gap: 0.5rem;
+  margin-top: 0.875rem;
+}
+
+.np-tour .driver-popover-footer-btn {
+  padding: 0.375rem 0.75rem;
+  font-family: var(--font-sans), sans-serif;
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1.35;
+  color: var(--foreground);
+  background: var(--background);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.04);
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease,
+    color 120ms ease;
+}
+
+.np-tour .driver-popover-footer-btn:hover,
+.np-tour .driver-popover-footer-btn:focus-visible {
+  background: var(--muted);
+  border-color: var(--border);
+}
+
+.np-tour .driver-popover-footer-btn:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.np-tour .driver-popover-next-btn,
+.np-tour .driver-popover-done-btn {
+  color: var(--primary-foreground);
+  background: var(--primary);
+  border-color: var(--primary);
+}
+
+.np-tour .driver-popover-next-btn:hover,
+.np-tour .driver-popover-done-btn:hover,
+.np-tour .driver-popover-next-btn:focus-visible,
+.np-tour .driver-popover-done-btn:focus-visible {
+  color: var(--primary-foreground);
+  background: color-mix(in oklch, var(--primary) 88%, black);
+  border-color: color-mix(in oklch, var(--primary) 88%, black);
+}
+
+.np-tour .driver-popover-close-btn {
+  width: 1.75rem;
+  height: 1.75rem;
+  font-size: 1.25rem;
+  line-height: 1;
+  color: var(--muted-foreground);
+  border-radius: var(--radius-md);
+}
+
+.np-tour .driver-popover-close-btn:hover,
+.np-tour .driver-popover-close-btn:focus-visible {
+  color: var(--foreground);
+  background: var(--muted);
+}
+
+.np-tour .driver-popover-instruction {
+  margin-top: 0.75rem;
+  padding: 0.625rem 0.75rem;
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+
+.np-tour .driver-popover-feedback {
+  margin-top: 0.5rem;
+  font-size: 0.75rem;
+  line-height: 1.4;
+}
+
+.np-tour .driver-popover-arrow-side-left {
+  border-left-color: var(--popover);
+}
+
+.np-tour .driver-popover-arrow-side-right {
+  border-right-color: var(--popover);
+}
+
+.np-tour .driver-popover-arrow-side-top {
+  border-top-color: var(--popover);
+}
+
+.np-tour .driver-popover-arrow-side-bottom {
+  border-bottom-color: var(--popover);
+}
+
+.np-tour-choice {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin-top: 0.875rem;
+}
+
+.np-tour-choice-btn {
+  box-sizing: border-box;
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: center;
+  padding: 0.5rem 0.75rem;
+  appearance: none;
+  font-family: var(--font-sans), sans-serif;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 1.35;
+  color: var(--foreground);
+  background: var(--background);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease;
+}
+
+.np-tour-choice-btn:hover,
+.np-tour-choice-btn:focus-visible {
+  background: var(--muted);
+  outline: none;
+}
+
+.np-tour-choice-btn:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.np-tour-choice-primary {
+  color: var(--primary-foreground);
+  background: var(--primary);
+  border-color: var(--primary);
+}
+
+.np-tour-choice-primary:hover,
+.np-tour-choice-primary:focus-visible {
+  color: var(--primary-foreground);
+  background: color-mix(in oklch, var(--primary) 88%, black);
+  border-color: color-mix(in oklch, var(--primary) 88%, black);
+}

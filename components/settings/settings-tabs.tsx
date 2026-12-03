@@ -9,7 +9,6 @@ import {
   MapIcon,
   PackageIcon,
   PaletteIcon,
-  ReceiptTextIcon,
   UserIcon,
 } from "lucide-react"
 
@@ -21,7 +20,6 @@ const SETTINGS_TABS = [
   "business",
   "salon",
   "payments",
-  "ticket",
   "catalog",
   "kitchen",
   "inventory",
@@ -39,7 +37,6 @@ export function SettingsTabs({
   business,
   salon,
   payments,
-  ticket,
   catalog,
   kitchen,
   inventory,
@@ -51,7 +48,6 @@ export function SettingsTabs({
   business: ReactNode
   salon: ReactNode
   payments: ReactNode
-  ticket: ReactNode
   catalog: ReactNode
   kitchen: ReactNode
   inventory: ReactNode
@@ -103,11 +99,7 @@ export function SettingsTabs({
               <CreditCardIcon className="size-4" />
               Pagos
             </TabsTrigger>
-            <TabsTrigger value="ticket">
-              <ReceiptTextIcon className="size-4" />
-              Ticket
-            </TabsTrigger>
-            <TabsTrigger value="catalog">
+            <TabsTrigger value="catalog" data-tour="settings-tab-catalog">
               <CookingPotIcon className="size-4" />
               Catálogo
             </TabsTrigger>
@@ -138,9 +130,6 @@ export function SettingsTabs({
       </TabsContent>
       <TabsContent value="payments" className="flex min-w-0 flex-col gap-6">
         {payments}
-      </TabsContent>
-      <TabsContent value="ticket" className="flex min-w-0 flex-col gap-6">
-        {ticket}
       </TabsContent>
       <TabsContent
         value="catalog"

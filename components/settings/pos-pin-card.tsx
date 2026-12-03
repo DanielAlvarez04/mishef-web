@@ -7,6 +7,7 @@ import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import {
   Card,
+  CardAction,
   CardContent,
   CardDescription,
   CardHeader,
@@ -65,7 +66,12 @@ export function PosPinCard() {
           vinculada, sin escribir tu contraseña, y registras tus checadas en el
           checador.
         </CardDescription>
-        <KeyRoundIcon className="absolute top-6 right-6 size-4 text-muted-foreground" />
+        <CardAction>
+          <KeyRoundIcon
+            className="size-4 text-muted-foreground"
+            aria-hidden="true"
+          />
+        </CardAction>
       </CardHeader>
       <CardContent className="gap-3">
         <div className="grid gap-3 sm:grid-cols-2">

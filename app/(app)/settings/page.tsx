@@ -1,49 +1,33 @@
-import Link from "next/link"
 import {
   CheckCircle2Icon,
   CircleAlertIcon,
-  LinkIcon,
-  ShieldCheckIcon,
-  UsersIcon,
 } from "lucide-react"
-
-import { OrganizationCard } from "@/components/settings/organization-card"
-import { OrganizationBrandingCard } from "@/components/settings/organization-branding-card"
-import { AddressCard } from "@/components/settings/address-card"
-import { StorageCard } from "@/components/settings/storage-card"
-import { CustomDomainCard } from "@/components/settings/custom-domain-card"
+import { BusinessCard } from "@/components/settings/business-card"
+import { LocationCard } from "@/components/settings/location-card"
 import {
-  KitchenOrderCard,
   KitchenPrepCard,
 } from "@/components/settings/kitchen-settings-card"
 import { KitchenConfigCard } from "@/components/settings/kitchen-config-card"
 import { SalonSettings } from "@/components/settings/salon-settings"
-import { PracticeModeCard } from "@/components/settings/practice-mode-card"
 import { BranchesCard } from "@/components/settings/branches-card"
 import { PosDevicesCard } from "@/components/settings/pos-devices-card"
 import { PosDisplaysCard } from "@/components/settings/pos-displays-card"
 import { PosPinCard } from "@/components/settings/pos-pin-card"
 import { FiscalCard } from "@/components/settings/fiscal-card"
 import { MercadoPagoCard } from "@/components/settings/mercadopago-card"
-import { ReceiptFieldsCard } from "@/components/settings/receipt-fields-card"
 import { CatalogCategoriesCard } from "@/components/settings/catalog-categories-card"
 import { CoreOptionGroupsCard } from "@/components/settings/core-option-groups-card"
 import { CoreProductsCard } from "@/components/settings/core-products-card"
-import { CurrencyCard } from "@/components/settings/currency-card"
 import { InventoryPreferencesCard } from "@/components/settings/inventory-preferences-card"
 import { SettingsTabs } from "@/components/settings/settings-tabs"
 import { PasswordCard } from "@/components/settings/password-card"
-import { ProfileCard } from "@/components/settings/profile-card"
+import { AccountCard } from "@/components/settings/account-card"
 import { SessionCard, type AuthSessionInfo } from "@/components/settings/session-card"
 import { TaxSettingsCard } from "@/components/settings/tax-settings-card"
-import { TwoFactorCard } from "@/components/settings/two-factor-card"
 import { UnitsCard } from "@/components/settings/units-card"
-import { InstallApp } from "@/components/offline/install-app"
-import { Badge } from "@/components/ui/badge"
-import { buttonVariants } from "@/components/ui/button"
+import { ThemeCard } from "@/components/settings/theme-card"
 import {
   Card,
-  CardAction,
   CardContent,
   CardDescription,
   CardHeader,
@@ -54,6 +38,8 @@ import { apiFetch } from "@/lib/api"
 import { googleLinkNotice } from "@/lib/auth-errors"
 import { getActiveBranch } from "@/lib/branch-server"
 import type { Branch } from "@/lib/branches"
+import { MAX_ACTIVE_BRANCHES } from "@/lib/branches"
+import type { Subscription } from "@/lib/billing"
 import {
   canManageCatalog,
   canManageInventory,
@@ -63,14 +49,12 @@ import {
   type IngredientLocation,
   type OptionGroupPreset,
 } from "@/lib/catalog"
-import { roleLabel } from "@/lib/roles"
 import { isAdmin, requireUser } from "@/lib/session"
 import type { FiscalProfile } from "@/lib/fiscal"
 import type { KitchenSettings } from "@/lib/kitchen"
 import type { KitchenConfig } from "@/lib/kitchen-config"
 import type { DiningTable, DiningZone } from "@/lib/tables"
 import type { MercadoPagoStatus } from "@/lib/mercadopago"
-import type { OrganizationReceiptsData } from "@/lib/receipts"
 import type { PosPairedDevice } from "@/lib/pos-device"
 import type { PosDisplayInfo } from "@/lib/pos-display"
 import type { StorageUsage } from "@/lib/storage"
@@ -80,21 +64,6 @@ type SearchParams = Promise<Record<string, string | string[] | undefined>>
 
 function first(value: string | string[] | undefined): string | undefined {
   return Array.isArray(value) ? value[0] : value
-}
-
-function DefinitionRow({
-  label,
-  children,
-}: {
-  label: string
-  children: React.ReactNode
-}) {
-  return (
-    <div className="flex flex-col gap-1 border-b border-border/60 pb-3 last:border-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
-      <dt className="text-muted-foreground">{label}</dt>
-      <dd className="font-medium sm:text-right">{children}</dd>
-    </div>
-  )
 }
 
 function Notice({
@@ -261,8 +230,12 @@ export default async function SettingsPage({
     ? ((await branchesResponse.json()) as Branch[])
     : []
 
-  const receiptsResponse = admin ? await apiFetch("/receipts/settings") : null
-  const receipts = await readJson<OrganizationReceiptsData>(receiptsResponse)
+  const subscriptionResponse = admin
+    ? await apiFetch("/billing/subscription")
+    : null
+  const subscription = await readJson<Subscription>(subscriptionResponse)
+  const maxBranches =
+    subscription?.plan.maxBranches ?? MAX_ACTIVE_BRANCHES
 
   const posDevicesResponse = admin ? await apiFetch("/pos/devices") : null
   const posDevices: PosPairedDevice[] = posDevicesResponse?.ok
@@ -401,122 +374,16 @@ export default async function SettingsPage({
         canManage={admin}
         account={
           <>
-            <Card>
-              <CardHeader>
-                <CardTitle>Cuenta</CardTitle>
-                <CardDescription>
-                  Datos de tu acceso a{" "}
-                  {user.organizationName ?? "Mishef"}.
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                <dl className="flex flex-col gap-3 text-sm">
-                  <DefinitionRow label="Nombre">
-                    {user.name ?? "Sin nombre"}
-                  </DefinitionRow>
-                  {user.username ? (
-                    <DefinitionRow label="Usuario">
-                      <span className="font-mono">{user.username}</span>
-                    </DefinitionRow>
-                  ) : null}
-                  <DefinitionRow label="Correo">
-                    {user.email ? (
-                      <span className="inline-flex flex-wrap items-center justify-end gap-2">
-                        <span className="break-all">{user.email}</span>
-                        {user.emailVerified ? (
-                          <Badge variant="secondary">
-                            <ShieldCheckIcon data-icon="inline-start" />
-                            Verificado
-                          </Badge>
-                        ) : (
-                          <Badge variant="outline">Sin verificar</Badge>
-                        )}
-                      </span>
-                    ) : (
-                      <span className="text-muted-foreground">
-                        Sin correo (cuenta interna)
-                      </span>
-                    )}
-                  </DefinitionRow>
-                  <DefinitionRow label="Roles">
-                    <span className="inline-flex flex-wrap justify-end gap-1">
-                      {user.roles.length > 0 ? (
-                        user.roles.map((role) => (
-                          <Badge key={role} variant="outline">
-                            {roleLabel(role) ?? role}
-                          </Badge>
-                        ))
-                      ) : (
-                        <span className="text-muted-foreground">Sin roles</span>
-                      )}
-                    </span>
-                  </DefinitionRow>
-                  <DefinitionRow label="Organización">
-                    {user.organizationName ?? "Sin organización activa"}
-                  </DefinitionRow>
-                </dl>
-              </CardContent>
-            </Card>
-
-            <ProfileCard
+            <AccountCard
               name={user.name}
               username={user.username}
               email={user.email}
               emailVerified={user.emailVerified}
-            />
-
-            <Card>
-              <CardHeader>
-                <CardTitle>Acceso con Google</CardTitle>
-                <CardDescription>
-                  Inicia sesión con Google aunque su correo sea distinto al de tu
-                  cuenta.
-                </CardDescription>
-                <CardAction>
-                  {user.googleLinked ? (
-                    <Badge variant="secondary">
-                      <CheckCircle2Icon data-icon="inline-start" />
-                      Vinculado
-                    </Badge>
-                  ) : (
-                    <Badge variant="outline">Sin vincular</Badge>
-                  )}
-                </CardAction>
-              </CardHeader>
-              <CardContent className="gap-4">
-                {user.googleLinked ? (
-                  <p className="text-sm text-muted-foreground">
-                    Ya puedes entrar con el botón de Google. Si quieres usar otra
-                    identidad de Google, pide a un administrador que restablezca
-                    el vínculo.
-                  </p>
-                ) : (
-                  <>
-                    <p className="text-sm text-muted-foreground">
-                      Vincula la cuenta de Google que prefieras. Se guardará su
-                      identificador, no su contraseña, y podrás seguir entrando
-                      con tu correo y contraseña.
-                    </p>
-                    <a
-                      href={`${API_BASE_URL}/auth/google/link`}
-                      className={cn(
-                        buttonVariants({ variant: "outline" }),
-                        "w-fit"
-                      )}
-                    >
-                      <LinkIcon data-icon="inline-start" />
-                      Vincular Google
-                    </a>
-                  </>
-                )}
-              </CardContent>
-            </Card>
-
-            <TwoFactorCard
-              enabled={user.twoFactorEnabled}
-              totpEnabled={user.twoFactorTotpEnabled}
-              email={user.email}
-              emailVerified={user.emailVerified}
+              googleLinked={user.googleLinked}
+              roles={user.roles}
+              organizationName={user.organizationName}
+              twoFactorEnabled={user.twoFactorEnabled}
+              twoFactorTotpEnabled={user.twoFactorTotpEnabled}
             />
 
             <PasswordCard />
@@ -524,121 +391,51 @@ export default async function SettingsPage({
             <SessionCard sessions={sessions} />
 
             <PosPinCard />
-
-            <Card>
-              <CardHeader>
-                <CardTitle>Aplicación instalable</CardTitle>
-                <CardDescription>
-                  Instala la PWA en el móvil o la tablet del local.
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="gap-3">
-                <InstallApp />
-                <p className="text-xs text-muted-foreground">
-                  Sin conexión solo se guardan comandas en el dispositivo.
-                  Registrar pagos y cerrar cuentas siempre requiere conexión.
-                </p>
-              </CardContent>
-            </Card>
           </>
         }
         business={
           <>
-            <Card>
-              <CardHeader>
-                <CardTitle>Negocio</CardTitle>
-                <CardDescription>
-                  Nombre de la organización y cuentas del equipo.
-                </CardDescription>
-                {admin ? (
-                  <CardAction>
-                    <Link
-                      href="/users"
-                      className={cn(
-                        buttonVariants({ variant: "outline", size: "sm" }),
-                        "w-fit"
-                      )}
-                    >
-                      <UsersIcon data-icon="inline-start" />
-                      Usuarios
-                    </Link>
-                  </CardAction>
-                ) : null}
-              </CardHeader>
-              <CardContent className="gap-4">
-                <OrganizationCard
-                  name={user.organizationName ?? "Sin organización activa"}
-                  canManage={admin}
-                />
-                <AddressCard
-                  slug={organization?.slug ?? ""}
-                  slugChanges={organization?.slugChanges ?? 0}
-                  canManage={admin}
-                />
-                <StorageCard storage={organization?.storage ?? null} />
-                <Card>
-                  <CardHeader>
-                    <CardTitle>Configuración inicial</CardTitle>
-                    <CardDescription>
-                      Puedes repetir el asistente para revisar o cambiar los
-                      datos del negocio. Nada de lo que ya funciona se borra.
-                    </CardDescription>
-                  </CardHeader>
-                  <CardContent>
-                    <Link
-                      href="/onboarding"
-                      className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
-                    >
-                      Volver a ejecutar la configuración
-                    </Link>
-                  </CardContent>
-                </Card>
-                <CustomDomainCard
-                  domain={organization?.domain ?? null}
-                  domainToken={organization?.domainToken ?? null}
-                  domainVerifiedAt={organization?.domainVerifiedAt ?? null}
-                  enabled={organization?.customDomainEnabled ?? false}
-                  cnameTarget={
-                    process.env.NEXT_PUBLIC_SAAS_ORIGIN ?? "saas.mishef.co"
-                  }
-                  canManage={admin}
-                />
-                <OrganizationBrandingCard
-                  brandColor={organization?.brandColor ?? null}
-                  theme={organization?.theme ?? "default"}
-                  logoUrl={organization?.logoUrl ?? null}
-                  address={organization?.address ?? null}
-                  latitude={organization?.latitude ?? null}
-                  longitude={organization?.longitude ?? null}
-                  canManage={admin}
-                />
-                <PracticeModeCard
-                  active={user.organizationPracticeActive}
-                  expired={practiceExpired}
-                  until={user.organizationPracticeUntil}
-                  canManage={admin}
-                />
-                <div className="flex flex-col gap-1 text-sm">
-                  <span className="font-medium">Equipo</span>
-                  <span className="text-muted-foreground">
-                    {admin
-                      ? "Crea cuentas internas con usuario y contraseña, sin que cada empleado registre su correo."
-                      : "Un administrador gestiona las cuentas y roles del equipo."}
-                  </span>
-                </div>
-              </CardContent>
-            </Card>
-
-            <CurrencyCard
+            <BusinessCard
+              name={user.organizationName ?? "Sin organización activa"}
+              slug={organization?.slug ?? ""}
+              slugChanges={organization?.slugChanges ?? 0}
+              canManage={admin}
+              customDomain={{
+                domain: organization?.domain ?? null,
+                domainToken: organization?.domainToken ?? null,
+                domainVerifiedAt: organization?.domainVerifiedAt ?? null,
+                enabled: organization?.customDomainEnabled ?? false,
+                cnameTarget:
+                  process.env.NEXT_PUBLIC_SAAS_ORIGIN ?? "saas.mishef.co",
+              }}
+              practice={{
+                active: user.organizationPracticeActive,
+                expired: practiceExpired,
+                until: user.organizationPracticeUntil,
+              }}
+              logoUrl={organization?.logoUrl ?? null}
               currency={user.organizationCurrency}
+            />
+
+            <LocationCard
+              address={organization?.address ?? null}
+              latitude={organization?.latitude ?? null}
+              longitude={organization?.longitude ?? null}
               canManage={admin}
             />
-            <BranchesCard branches={branches} canManage={admin} />
+
+            <BranchesCard
+              branches={branches}
+              canManage={admin}
+              maxBranches={maxBranches}
+            />
+
             <PosDevicesCard
               devices={posDevices}
               branches={branches}
               canManage={admin}
             />
+
             <PosDisplaysCard
               displays={posDisplays}
               branches={branches}
@@ -719,29 +516,6 @@ export default async function SettingsPage({
             </Card>
           </>
         }
-        ticket={
-          receipts ? (
-            <ReceiptFieldsCard
-              data={receipts}
-              activeBranchId={activeBranch?.id ?? null}
-            />
-          ) : (
-            <Card>
-              <CardHeader>
-                <CardTitle>Ticket de la terminal</CardTitle>
-                <CardDescription>
-                  Estructura del ticket que se imprime en la terminal Point.
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                <p className="text-sm text-muted-foreground">
-                  No se pudo cargar la plantilla del ticket. Recarga la página
-                  e inténtalo de nuevo.
-                </p>
-              </CardContent>
-            </Card>
-          )
-        }
         catalog={
           <>
             <CatalogCategoriesCard
@@ -774,16 +548,10 @@ export default async function SettingsPage({
             ) : null}
 
             {kitchenSettings ? (
-              <>
-                <KitchenPrepCard
-                  settings={kitchenSettings}
-                  canManage={admin}
-                />
-                <KitchenOrderCard
-                  settings={kitchenSettings}
-                  canManage={admin}
-                />
-              </>
+              <KitchenPrepCard
+                settings={kitchenSettings}
+                canManage={admin}
+              />
             ) : (
               <p className="text-sm text-muted-foreground">
                 No se pudo cargar la configuración de cocina.
@@ -814,6 +582,11 @@ export default async function SettingsPage({
         }
         personalization={
           <>
+            <ThemeCard
+              theme={organization?.theme ?? "default"}
+              canManage={admin}
+            />
+
             <TaxSettingsCard
               taxRate={user.organizationTaxRate}
               canManage={admin}

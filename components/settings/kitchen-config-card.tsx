@@ -123,6 +123,10 @@ export function KitchenConfigCard({
     })
   }
 
+  const modeOptions = Object.entries(KITCHEN_MODE_LABELS)
+    .filter(([value]) => value === "GENERAL" || config.mode === "ADVANCED")
+    .map(([value, label]) => ({ value, label }))
+
   return (
     <div className="flex flex-col gap-6">
       <Card>
@@ -132,10 +136,8 @@ export function KitchenConfigCard({
             Operación de cocina
           </CardTitle>
           <CardDescription>
-            General usa el tablero simple de tres columnas. Avanzado divide las
-            comandas por estación, asigna puestos de cocina y rutea cada
-            artículo a su partida. En ambos casos la pestaña «Por artículo»
-            permite seguir cada platillo y elegir cómo se entrega.
+            General usa el tablero simple de tres columnas. En la pestaña «Por
+            artículo» puedes seguir cada platillo y elegir cómo se entrega.
           </CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-3">
@@ -149,18 +151,16 @@ export function KitchenConfigCard({
                   "Modo de cocina actualizado"
                 )
               }
-              items={Object.entries(KITCHEN_MODE_LABELS).map(
-                ([value, label]) => ({ value, label })
-              )}
+              items={modeOptions}
               disabled={!canManage || pending}
             >
               <SelectTrigger id="kitchen-mode">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                {Object.entries(KITCHEN_MODE_LABELS).map(([value, label]) => (
-                  <SelectItem key={value} value={value}>
-                    {label}
+                {modeOptions.map((option) => (
+                  <SelectItem key={option.value} value={option.value}>
+                    {option.label}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -168,9 +168,12 @@ export function KitchenConfigCard({
           </div>
 
           <div className="flex flex-col gap-2 sm:max-w-xs">
-            <Label htmlFor="kitchen-delivery-policy">
-              Entrega de los artículos
-            </Label>
+            <div className="flex items-center gap-1">
+              <Label htmlFor="kitchen-delivery-policy">
+                Entrega de los artículos
+              </Label>
+              <InfoHint text="Los artículos listos se retienen hasta completar la ronda. Se liberan solos al terminar o con «Adelantar»." />
+            </div>
             <Select
               value={config.deliveryPolicy}
               onValueChange={(value) =>
@@ -200,18 +203,11 @@ export function KitchenConfigCard({
                 )}
               </SelectContent>
             </Select>
-            <p className="text-xs text-muted-foreground">
-              {config.deliveryPolicy === "TOGETHER"
-                ? "Los artículos listos se retienen hasta completar la ronda. Se liberan solos al terminar o con «Adelantar»."
-                : "Cada artículo se puede entregar en cuanto la cocina lo marca listo, sin esperar al resto de la ronda."}
-            </p>
           </div>
 
           {config.mode === "GENERAL" ? (
             <p className="text-sm text-muted-foreground">
-              El modo General no requiere configuración. Al activar Avanzado se
-              crean los puestos preset de cocina y una estación inicial; la
-              cocina seguirá funcionando igual hasta que configures el ruteo.
+              El modo General no requiere configuración adicional.
             </p>
           ) : null}
         </CardContent>

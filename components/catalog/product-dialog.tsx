@@ -2239,6 +2239,11 @@ export function ProductDialog({
                             (isComboProduct && option.value !== "combo")
                           }
                           className={saveAsChipClass(saveAs === option.value)}
+                          data-tour={
+                            option.value === "article"
+                              ? "product-type-article"
+                              : undefined
+                          }
                           onClick={() => handleSaveAsChange(option.value)}
                         >
                           <Icon className="size-3.5" />
@@ -2465,7 +2470,15 @@ export function ProductDialog({
                     </FieldLabel>
                     <Select
                       value={categoryValue || null}
-                      onValueChange={(value) => setCategoryValue(value ?? "")}
+                      onValueChange={(value) => {
+                        setCategoryValue(value ?? "")
+
+                        if (isNew && saveAs === "article") {
+                          window.dispatchEvent(
+                            new Event("np:product-category-selected")
+                          )
+                        }
+                      }}
                       items={categoryOptions.map((category) => ({
                         value: category.id,
                         label: category.name,
@@ -3009,7 +3022,12 @@ export function ProductDialog({
           >
             Cancelar
           </Button>
-          <Button type="button" onClick={save} disabled={form.pending}>
+          <Button
+            type="button"
+            onClick={save}
+            disabled={form.pending}
+            data-tour="product-save"
+          >
             {form.pending ? <Loader2Icon className="animate-spin" /> : <SaveIcon />}
             {saveLabel}
           </Button>

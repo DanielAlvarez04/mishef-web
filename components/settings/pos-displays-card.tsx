@@ -3,6 +3,8 @@
 import * as React from "react"
 import { useRouter } from "next/navigation"
 import {
+  CopyIcon,
+  ExternalLinkIcon,
   Loader2Icon,
   MonitorPlayIcon,
   PlusIcon,
@@ -120,6 +122,17 @@ export function PosDisplaysCard({
     }
   }
 
+  const copyCreatedLink = async () => {
+    if (!created) return
+
+    try {
+      await navigator.clipboard.writeText(created.url)
+      toast.success("Enlace copiado")
+    } catch {
+      toast.error("No se pudo copiar el enlace")
+    }
+  }
+
   const closeDialog = (next: boolean) => {
     setOpen(next)
 
@@ -225,6 +238,31 @@ export function PosDisplaysCard({
               <code className="w-full break-all rounded-md bg-muted px-2 py-1 text-center text-xs">
                 {created.url}
               </code>
+              <div className="flex flex-wrap justify-center gap-2">
+                <Button
+                  nativeButton={false}
+                  render={
+                    <a
+                      href={created.url}
+                      target="_blank"
+                      rel="noreferrer"
+                    />
+                  }
+                  size="sm"
+                >
+                  <ExternalLinkIcon data-icon="inline-start" />
+                  Abrir pantalla
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={copyCreatedLink}
+                >
+                  <CopyIcon data-icon="inline-start" />
+                  Copiar enlace
+                </Button>
+              </div>
             </div>
           ) : (
             <div className="flex flex-col gap-3">

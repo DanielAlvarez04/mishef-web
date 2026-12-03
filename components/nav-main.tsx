@@ -38,10 +38,17 @@ export function NavMain({
             <SidebarMenuItem key={item.title}>
               <SidebarMenuButton
                 tooltip={item.title}
+                data-nav-url={item.url}
                 isActive={
                   pathname === item.url || pathname.startsWith(`${item.url}/`)
                 }
-                render={<Link href={item.url} onClick={onNavigate} />}
+                render={
+                  <Link
+                    href={item.url}
+                    data-nav-url={item.url}
+                    onClick={onNavigate}
+                  />
+                }
               >
                 {item.icon}
                 <span>{item.title}</span>
