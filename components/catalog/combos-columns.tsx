@@ -344,9 +344,17 @@ export function createComboColumns(
 
         return (
           <div className="flex items-center gap-1.5">
-            <span className="font-medium whitespace-nowrap">
+            <button
+              type="button"
+              onClick={(event) => {
+                event.stopPropagation()
+                actions.onEdit(row.original)
+              }}
+              aria-label={`Editar ${row.original.name}`}
+              className="cursor-pointer font-medium whitespace-nowrap hover:underline focus-visible:underline focus-visible:outline-none"
+            >
               {row.original.name}
-            </span>
+            </button>
             {promotion ? <ComboPromotionHint promotion={promotion} /> : null}
             {row.original.isActive ? null : (
               <Badge

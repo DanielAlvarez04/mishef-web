@@ -287,7 +287,17 @@ export function createIngredientColumns(
                 />
               )
             ) : null}
-            <span className="whitespace-nowrap">{row.original.name}</span>
+            <button
+              type="button"
+              onClick={(event) => {
+                event.stopPropagation()
+                actions.onEdit(row.original)
+              }}
+              aria-label={`Editar ${row.original.name}`}
+              className="cursor-pointer whitespace-nowrap hover:underline focus-visible:underline focus-visible:outline-none"
+            >
+              {row.original.name}
+            </button>
           </div>
         )
       },
