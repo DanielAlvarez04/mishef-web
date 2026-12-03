@@ -173,6 +173,7 @@ export default async function AppLayout({
           <AppSidebar
             variant="inset"
             organizationName={user.organizationName}
+            organizationLogoUrl={user.organizationLogoUrl}
             isAdmin={isAdmin(user)}
             isPlatformAdmin={user.isPlatformAdmin}
             roles={user.roles}

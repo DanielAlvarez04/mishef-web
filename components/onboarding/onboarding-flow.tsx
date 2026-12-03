@@ -7,7 +7,6 @@ import { useState } from "react"
 import {
   ChevronDownIcon,
   ClockIcon,
-  GalleryVerticalEndIcon,
   MinusIcon,
   PlusIcon,
   SparklesIcon,
@@ -26,6 +25,7 @@ import {
   updateOnboardingServiceTypes,
 } from "@/app/onboarding/actions"
 import { AvailabilityLabel } from "@/components/availability-field"
+import { MishefLogo } from "@/components/brand/mishef-logo"
 import { InfoHint } from "@/components/info-hint"
 import {
   useSuggestedUsername,
@@ -580,13 +580,10 @@ export function OnboardingFlow({
 
       <Link
         href="/"
-        className="absolute top-6 left-6 flex items-center gap-2 text-sm font-medium"
+        className="absolute top-6 left-6 flex items-center"
         aria-label="Mishef"
       >
-        <span className="flex size-6 items-center justify-center rounded-md bg-primary text-primary-foreground">
-          <GalleryVerticalEndIcon className="size-4" />
-        </span>
-        Mishef
+        <MishefLogo variant="wordmark" className="h-7" />
       </Link>
 
       <div className="flex min-h-full items-center justify-center p-4 md:p-8">

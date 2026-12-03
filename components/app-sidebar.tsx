@@ -4,6 +4,7 @@ import * as React from "react"
 import Link from "next/link"
 
 import { BranchSelect } from "@/components/branch-select"
+import { MishefLogo } from "@/components/brand/mishef-logo"
 import { NavMain } from "@/components/nav-main"
 import { NavSecondary } from "@/components/nav-secondary"
 import { NavUser, type NavUserData } from "@/components/nav-user"
@@ -31,11 +32,7 @@ import {
   sortServiceNav,
   type NavItem,
 } from "@/lib/navigation"
-import {
-  GalleryVerticalEndIcon,
-  ReceiptTextIcon,
-  UsersIcon,
-} from "lucide-react"
+import { ReceiptTextIcon, UsersIcon } from "lucide-react"
 
 /** Convierte la definición compartida en items con el icono ya renderizado. */
 function withIcons(items: NavItem[]) {
@@ -52,6 +49,7 @@ const navSecondaryBase = withIcons([SETTINGS_NAV])
 export function AppSidebar({
   user,
   organizationName,
+  organizationLogoUrl = null,
   isAdmin = false,
   isPlatformAdmin = false,
   roles = [],
@@ -63,6 +61,8 @@ export function AppSidebar({
 }: React.ComponentProps<typeof Sidebar> & {
   user: NavUserData
   organizationName?: string | null
+  /** Logo propio del negocio; si no existe se usa la marca Mishef. */
+  organizationLogoUrl?: string | null
   isAdmin?: boolean
   isPlatformAdmin?: boolean
   roles?: string[]
@@ -139,7 +139,16 @@ export function AppSidebar({
               }
               render={<Link href={isPlatformAdmin ? "/platform" : "/dashboard"} onClick={closeMobileSidebar} />}
             >
-              <GalleryVerticalEndIcon className="size-5!" />
+              {organizationLogoUrl && !isPlatformAdmin ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={organizationLogoUrl}
+                  alt=""
+                  className="size-5! shrink-0 rounded-md object-cover"
+                />
+              ) : (
+                <MishefLogo variant="mark" className="size-5!" />
+              )}
               <span className="truncate text-base font-semibold">
                 {isPlatformAdmin
                   ? "Mishef Plataforma"

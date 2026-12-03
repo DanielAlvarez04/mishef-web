@@ -1,6 +1,6 @@
 import Link from "next/link"
-import { GalleryVerticalEndIcon } from "lucide-react"
 
+import { MishefLogo } from "@/components/brand/mishef-logo"
 import { brandStyle } from "@/lib/brand"
 
 /**
@@ -43,12 +43,12 @@ export function AuthShell({
               alt=""
               className="size-6 rounded-md object-cover"
             />
+          ) : name === "Mishef" ? (
+            <MishefLogo variant="wordmark" className="h-7" />
           ) : (
-            <div className="flex size-6 items-center justify-center rounded-md bg-primary text-primary-foreground">
-              <GalleryVerticalEndIcon className="size-4" />
-            </div>
+            <MishefLogo variant="mark" className="size-6" />
           )}
-          {name}
+          {logoUrl || name !== "Mishef" ? <span>{name}</span> : null}
         </Link>
         <div className="flex flex-1 items-center justify-center">
           <div className="w-full max-w-sm">{children}</div>

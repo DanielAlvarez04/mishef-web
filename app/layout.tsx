@@ -23,8 +23,8 @@ export const metadata: Metadata = {
   applicationName: "Mishef",
   manifest: "/manifest.webmanifest",
   icons: {
-    icon: "/favicon.ico",
-    apple: "/icons/icon-180-v2.png",
+    icon: "/favicon.ico?v=3",
+    apple: "/icons/icon-180-v3.png",
   },
   appleWebApp: {
     capable: true,
@@ -35,7 +35,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#085C81",
+  themeColor: "#1970B0",
   width: "device-width",
   initialScale: 1,
   // La barra inferior usa `env(safe-area-inset-bottom)` en iPhone/PWA.
