@@ -7,9 +7,12 @@ import {
   ArrowUpFromLineIcon,
   ChevronDownIcon,
   CreditCardIcon,
+  FileDownIcon,
   Loader2Icon,
   LockIcon,
+  PrinterIcon,
   ReceiptTextIcon,
+  ScissorsIcon,
 } from "lucide-react"
 import { toast } from "sonner"
 
@@ -55,12 +58,18 @@ import { useMoney } from "@/lib/currency"
 import {
   addCashMovement,
   closeCashSession,
+  createCashCut,
   getCashReconciliation,
+  listCashCuts,
   openCashSession,
+  printCashCut,
 } from "@/lib/cash-actions"
 import { reconcilePayment } from "@/lib/payment-actions"
 import {
   CASH_MOVEMENT_LABELS,
+  type CashCut,
+  type CashCutDetail,
+  type CashCutPrintResult,
   type CashMovementType,
   type CashReconciliation,
   type CashSession,
@@ -93,6 +102,7 @@ export function CashSessionActions({
   const offline = useOfflineSync()
   const [openOpen, setOpenOpen] = React.useState(false)
   const [openClose, setOpenClose] = React.useState(false)
+  const [openCut, setOpenCut] = React.useState(false)
   const [openMovement, setOpenMovement] = React.useState(false)
   const closePending = session
     ? offline.hasPendingCashClose(session.id)
@@ -128,6 +138,13 @@ export function CashSessionActions({
               <span className="sr-only">Más acciones de caja</span>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
+              <DropdownMenuItem
+                disabled={closePending}
+                onClick={() => setOpenCut(true)}
+              >
+                <ScissorsIcon />
+                Corte de caja
+              </DropdownMenuItem>
               <DropdownMenuItem onClick={() => setOpenMovement(true)}>
                 <ArrowDownToLineIcon />
                 Movimiento
@@ -158,6 +175,14 @@ export function CashSessionActions({
           }}
         />
       ) : null}
+      {session && openCut ? (
+        <CashCutDialog
+          open
+          onOpenChange={setOpenCut}
+          session={session}
+          onDone={() => router.refresh()}
+        />
+      ) : null}
       {session ? (
         <MovementDialog
           open={openMovement}
@@ -170,7 +195,7 @@ export function CashSessionActions({
   )
 }
 
-export type CashSessionAction = "open" | "close" | "movement"
+export type CashSessionAction = "open" | "close" | "cut" | "movement"
 
 /**
  * Diálogos de caja controlados desde fuera de la barra.
@@ -211,6 +236,14 @@ export function CashSessionDialog({
           }}
         />
       ) : null}
+      {session && action === "cut" ? (
+        <CashCutDialog
+          open
+          onOpenChange={(open) => onActionChange(open ? "cut" : null)}
+          session={session}
+          onDone={() => router.refresh()}
+        />
+      ) : null}
       {session ? (
         <MovementDialog
           open={action === "movement"}
@@ -221,6 +254,428 @@ export function CashSessionDialog({
       ) : null}
     </>
   )
+}
+
+function CashCutDialog({
+  open,
+  onOpenChange,
+  session,
+  onDone,
+}: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  session: CashSession
+  onDone: () => void
+}) {
+  const money = useMoney()
+  const [countedCash, setCountedCash] = React.useState("")
+  const [notes, setNotes] = React.useState("")
+  const [pending, setPending] = React.useState(false)
+  const [result, setResult] = React.useState<CashCutDetail | null>(null)
+  const [printResult, setPrintResult] =
+    React.useState<CashCutPrintResult | null>(null)
+  const [history, setHistory] = React.useState<CashCut[]>([])
+
+  React.useEffect(() => {
+    let cancelled = false
+
+    void listCashCuts(session.id).then((response) => {
+      if (!cancelled && response.ok && response.data) {
+        setHistory(response.data)
+      }
+    })
+
+    return () => {
+      cancelled = true
+    }
+  }, [session.id])
+
+  async function refreshHistory() {
+    const response = await listCashCuts(session.id)
+
+    if (response.ok && response.data) setHistory(response.data)
+  }
+
+  async function printAndFallback(cutId: string) {
+    const printed = await printCashCut(cutId)
+
+    if (printed.ok && printed.data) {
+      setPrintResult(printed.data)
+
+      if (printed.data.printed) {
+        toast.success("Corte impreso en la terminal")
+      } else {
+        toast.info("No se pudo imprimir en Point", {
+          description:
+            printed.data.message ?? "Se descargó el PDF del corte.",
+        })
+        downloadCutPdf(cutId)
+      }
+      return
+    }
+
+    setPrintResult({ printed: false, message: printed.message })
+    toast.error(printed.message ?? "No se pudo imprimir el corte")
+    downloadCutPdf(cutId)
+  }
+
+  const submit = async () => {
+    const value = Number(countedCash)
+
+    if (!Number.isFinite(value) || value < 0) {
+      toast.error("Escribe el total contado")
+      return
+    }
+
+    setPending(true)
+
+    try {
+      const created = await createCashCut(session.id, {
+        countedCash: Math.round(value * 100) / 100,
+        notes: notes.trim() || undefined,
+        idempotencyKey: crypto.randomUUID(),
+      })
+
+      if (!created.ok || !created.data) {
+        toast.error(created.message ?? "No se pudo generar el corte")
+        return
+      }
+
+      setResult(created.data)
+      onDone()
+      await printAndFallback(created.data.id)
+      await refreshHistory()
+    } finally {
+      setPending(false)
+    }
+  }
+
+  const reprint = async (cutId: string) => {
+    const printed = await printCashCut(cutId)
+
+    if (printed.ok && printed.data?.printed) {
+      toast.success("Corte enviado a la terminal")
+      return
+    }
+
+    toast.info("No se pudo imprimir en Point", {
+      description:
+        printed.data?.message ??
+        printed.message ??
+        "Se descargó el PDF del corte.",
+    })
+    downloadCutPdf(cutId)
+  }
+
+  const differenceTone =
+    result === null
+      ? ""
+      : result.difference === 0
+        ? "text-emerald-600 dark:text-emerald-400"
+        : "text-destructive"
+
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!pending) onOpenChange(next)
+      }}
+    >
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Corte de caja ciego</DialogTitle>
+          <DialogDescription>
+            Cuenta el efectivo sin ver el esperado. La caja sigue abierta; la
+            diferencia se muestra al generar el corte.
+          </DialogDescription>
+        </DialogHeader>
+
+        {result ? (
+          <div className="flex flex-col gap-3">
+            <div className="flex flex-col gap-1 rounded-lg border bg-muted/30 p-3 text-sm">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-muted-foreground">Contado</span>
+                <span className="font-medium tabular-nums">
+                  {money(result.countedCash)}
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-muted-foreground">Esperado</span>
+                <span className="font-medium tabular-nums">
+                  {money(result.expectedCash)}
+                </span>
+              </div>
+              <div
+                className={`flex items-center justify-between gap-2 border-t pt-1 font-medium ${differenceTone}`}
+              >
+                <span>Diferencia</span>
+                <span className="tabular-nums">
+                  {result.difference > 0 ? "+" : ""}
+                  {money(result.difference)}
+                </span>
+              </div>
+            </div>
+
+            <p className="text-xs text-muted-foreground">
+              La caja sigue abierta. Este corte es una foto del turno y no
+              reinicia el efectivo esperado.
+            </p>
+
+            {result.pendingReviewCount > 0 ? (
+              <p className="rounded-md border border-amber-500/30 bg-amber-500/5 p-2 text-xs text-amber-800 dark:text-amber-300">
+                Hay {result.pendingReviewCount} pago(s) por conciliar. No se
+                incluyen en este corte.
+              </p>
+            ) : null}
+
+            <div className="flex flex-col gap-1">
+              <p className="text-sm font-medium">Resumen por usuario</p>
+              {result.summary.byUser.length > 0 ? (
+                <ul className="flex flex-col gap-1 text-xs">
+                  {result.summary.byUser.map((user) => (
+                    <li
+                      key={user.userId ?? user.name}
+                      className="flex items-center justify-between gap-2 rounded-md border px-2 py-1.5"
+                    >
+                      <span className="min-w-0 truncate font-medium">
+                        {user.name || user.username || "Sin usuario"}
+                      </span>
+                      <span className="shrink-0 text-right text-muted-foreground">
+                        {user.count} cobro(s) · {money(user.total)}
+                        {user.tips > 0
+                          ? ` · propinas ${money(user.tips)}`
+                          : ""}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-xs text-muted-foreground">
+                  Sin cobros registrados en el turno.
+                </p>
+              )}
+            </div>
+
+            {result.movements.length > 0 ? (
+              <div className="flex flex-col gap-1">
+                <p className="text-sm font-medium">Movimientos</p>
+                <ul className="flex flex-col gap-1 text-xs">
+                  {result.movements.map((movement) => (
+                    <li
+                      key={movement.id}
+                      className="flex items-center justify-between gap-2 rounded-md border px-2 py-1.5"
+                    >
+                      <span className="min-w-0 truncate">
+                        <span className="font-medium">
+                          {CASH_MOVEMENT_LABELS[movement.type]}
+                        </span>{" "}
+                        ·{" "}
+                        {movement.user?.name ??
+                          movement.user?.username ??
+                          "Sin usuario"}
+                        {movement.reason ? ` · ${movement.reason}` : ""}
+                      </span>
+                      <span className="shrink-0 tabular-nums">
+                        {movement.type === "WITHDRAWAL" ||
+                        movement.type === "EXPENSE"
+                          ? "-"
+                          : "+"}
+                        {money(movement.amount)}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+
+            <p className="text-xs text-muted-foreground">
+              {printResult
+                ? printResult.printed
+                  ? "Corte enviado a la terminal Point."
+                  : `No se imprimió: ${printResult.message ?? "sin terminal disponible"}. Descarga el PDF como respaldo.`
+                : "Preparando la impresión del corte…"}
+            </p>
+
+            <CashCutHistory
+              cuts={history}
+              onDownload={downloadCutPdf}
+              onPrint={(cutId) => void reprint(cutId)}
+            />
+          </div>
+        ) : (
+          <div className="flex flex-col gap-3">
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="cash-cut-counted">Total contado</Label>
+              <Input
+                id="cash-cut-counted"
+                type="number"
+                inputMode="decimal"
+                min="0"
+                step="0.01"
+                value={countedCash}
+                onChange={(event) => setCountedCash(event.target.value)}
+                placeholder="0.00"
+              />
+              <p className="text-xs text-muted-foreground">
+                No verás el efectivo esperado hasta generar el corte.
+              </p>
+            </div>
+
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="cash-cut-notes">Notas (opcional)</Label>
+              <Textarea
+                id="cash-cut-notes"
+                value={notes}
+                onChange={(event) => setNotes(event.target.value)}
+                maxLength={500}
+                rows={2}
+                placeholder="Ej. Corte antes del cambio de turno"
+              />
+            </div>
+
+            <CashCutHistory
+              cuts={history}
+              onDownload={downloadCutPdf}
+              onPrint={(cutId) => void reprint(cutId)}
+              showAmounts={false}
+            />
+          </div>
+        )}
+
+        <DialogFooter>
+          {result ? (
+            <>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => downloadCutPdf(result.id)}
+                disabled={pending}
+              >
+                <FileDownIcon />
+                PDF
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => void printAndFallback(result.id)}
+                disabled={pending}
+              >
+                <PrinterIcon />
+                Reimprimir
+              </Button>
+              <Button
+                type="button"
+                onClick={() => onOpenChange(false)}
+                disabled={pending}
+              >
+                Cerrar
+              </Button>
+            </>
+          ) : (
+            <>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => onOpenChange(false)}
+                disabled={pending}
+              >
+                Cancelar
+              </Button>
+              <Button type="button" onClick={submit} disabled={pending}>
+                {pending ? <Loader2Icon className="animate-spin" /> : null}
+                Generar corte
+              </Button>
+            </>
+          )}
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+function CashCutHistory({
+  cuts,
+  onDownload,
+  onPrint,
+  showAmounts = true,
+}: {
+  cuts: CashCut[]
+  onDownload: (cutId: string) => void
+  onPrint: (cutId: string) => void
+  /** En el formulario ciego no se muestran importes de cortes anteriores. */
+  showAmounts?: boolean
+}) {
+  const money = useMoney()
+
+  if (cuts.length === 0) return null
+
+  return (
+    <div className="flex flex-col gap-1.5">
+      <p className="text-sm font-medium">Cortes de este turno</p>
+      <ul className="flex flex-col gap-1">
+        {cuts.slice(0, 5).map((cut) => (
+          <li
+            key={cut.id}
+            className="flex items-center justify-between gap-2 rounded-md border px-2 py-1.5 text-xs"
+          >
+            <div className="min-w-0">
+              <p className="truncate font-medium">
+                {cutTime(cut.createdAt)} ·{" "}
+                {cut.user?.name ?? cut.user?.username ?? "Sin usuario"}
+              </p>
+              {showAmounts ? (
+                <p className="truncate text-muted-foreground">
+                  {money(cut.countedCash)} · dif.{" "}
+                  {cut.difference > 0 ? "+" : ""}
+                  {money(cut.difference)}
+                </p>
+              ) : null}
+            </div>
+            <div className="flex shrink-0 gap-0.5">
+              <Button
+                type="button"
+                size="icon-xs"
+                variant="ghost"
+                aria-label="Descargar PDF del corte"
+                onClick={() => onDownload(cut.id)}
+              >
+                <FileDownIcon />
+              </Button>
+              <Button
+                type="button"
+                size="icon-xs"
+                variant="ghost"
+                aria-label="Reimprimir corte"
+                onClick={() => onPrint(cut.id)}
+              >
+                <PrinterIcon />
+              </Button>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
+function cutTime(value: string): string {
+  const date = new Date(value)
+
+  if (Number.isNaN(date.getTime())) return value
+
+  return new Intl.DateTimeFormat("es-MX", {
+    hour: "2-digit",
+    minute: "2-digit",
+  }).format(date)
+}
+
+function downloadCutPdf(cutId: string) {
+  const anchor = document.createElement("a")
+  anchor.href = `/api/cash-cuts/${cutId}/pdf`
+  anchor.download = ""
+  document.body.appendChild(anchor)
+  anchor.click()
+  anchor.remove()
 }
 
 function OpenDialog({

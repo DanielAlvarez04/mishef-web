@@ -111,6 +111,17 @@ const METHOD_ICONS: Record<PaymentMethod, typeof BanknoteIcon> = {
   MERCADO_PAGO_LINK: LinkIcon,
 }
 
+/** Motivos predefinidos para anular un cobro pendiente. */
+const VOID_REASONS = [
+  "Error de captura",
+  "Monto incorrecto",
+  "Método de pago incorrecto",
+  "Cobro duplicado",
+  "El cliente cambió de forma de pago",
+  "Prueba o capacitación",
+  "Otro",
+] as const
+
 type ChargeStep = "review" | "payment" | "terminal" | "close"
 
 /** Hora local de un cobro, para la lista de pendientes. */
@@ -2824,13 +2835,25 @@ export function ChargeDialog({
           </AlertDialogHeader>
           <div className="flex flex-col gap-2">
             <Label htmlFor="void-reason">Motivo</Label>
-            <Input
-              id="void-reason"
+            <Select
               value={voidReason}
-              maxLength={200}
-              placeholder="Error de captura"
-              onChange={(event) => setVoidReason(event.target.value)}
-            />
+              onValueChange={(value) => setVoidReason(value ?? "")}
+              items={VOID_REASONS.map((reason) => ({
+                value: reason,
+                label: reason,
+              }))}
+            >
+              <SelectTrigger id="void-reason" className="w-full">
+                <SelectValue placeholder="Selecciona un motivo" />
+              </SelectTrigger>
+              <SelectContent>
+                {VOID_REASONS.map((reason) => (
+                  <SelectItem key={reason} value={reason}>
+                    {reason}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </div>
           <AlertDialogFooter>
             <AlertDialogCancel disabled={pending !== null}>

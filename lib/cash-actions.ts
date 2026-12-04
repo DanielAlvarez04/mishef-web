@@ -2,6 +2,9 @@
 
 import { mutateApi, readApi, type ActionResult } from "@/lib/server-api"
 import type {
+  CashCut,
+  CashCutDetail,
+  CashCutPrintResult,
   CashMovement,
   CashMovementType,
   CashReconciliation,
@@ -42,6 +45,36 @@ export async function addCashMovement(
     "POST",
     input,
     CASH_PATHS
+  )
+}
+
+/** Corte parcial ciego: no cierra el turno. */
+export async function createCashCut(
+  sessionId: string,
+  input: { countedCash: number; notes?: string; idempotencyKey?: string }
+): Promise<ActionResult<CashCutDetail>> {
+  return mutateApi<CashCutDetail>(
+    `/cash/sessions/${sessionId}/cuts`,
+    "POST",
+    input,
+    CASH_PATHS
+  )
+}
+
+export async function listCashCuts(
+  sessionId: string
+): Promise<ActionResult<CashCut[]>> {
+  return readApi<CashCut[]>(`/cash/sessions/${sessionId}/cuts`)
+}
+
+export async function printCashCut(
+  cutId: string
+): Promise<ActionResult<CashCutPrintResult>> {
+  return mutateApi<CashCutPrintResult>(
+    `/cash/cuts/${cutId}/print`,
+    "POST",
+    undefined,
+    []
   )
 }
 

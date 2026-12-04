@@ -40,7 +40,7 @@ export function KpiCard({
                   {valueNote}
                 </span>
               ) : null}
-              <span className="text-3xl leading-none font-semibold tabular-nums">
+              <span className="text-lg leading-tight font-semibold tabular-nums sm:text-3xl">
                 {value}
               </span>
             </span>

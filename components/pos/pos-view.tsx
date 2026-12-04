@@ -8,7 +8,6 @@ import {
   BanknoteXIcon,
   CakeIcon,
   ConciergeBellIcon,
-  CopyIcon,
   CreditCardIcon,
   GroupIcon,
   LayoutGridIcon,
@@ -25,6 +24,7 @@ import {
   SaveCheckIcon,
   SaveIcon,
   SearchIcon,
+  ScissorsIcon,
   SparklesIcon,
   Trash2Icon,
   Undo2Icon,
@@ -5315,6 +5315,15 @@ export function PosView({
                 </DropdownMenuItem>
               ) : null}
               {cash.session ? (
+                <DropdownMenuItem
+                  disabled={cashClosePending}
+                  onClick={() => setCashAction("cut")}
+                >
+                  <ScissorsIcon />
+                  Corte de caja
+                </DropdownMenuItem>
+              ) : null}
+              {cash.session ? (
                 <DropdownMenuItem onClick={() => setCashAction("movement")}>
                   <ArrowDownToLineIcon />
                   Movimiento
@@ -7212,87 +7221,6 @@ function AddItemDialog({
     })
   }
 
-  const updatePreparation = (
-    index: number,
-    updater: (prep: Preparation) => Preparation
-  ) => {
-    updateConfig((current) => {
-      if (!current.preparations) return current
-
-      return {
-        ...current,
-        preparations: current.preparations.map((prep, position) =>
-          position === index ? updater(prep) : prep
-        ),
-      }
-    })
-  }
-
-  const removePreparation = (index: number) => {
-    updateConfig((current) => {
-      if (!current.preparations) return current
-
-      const preparations = current.preparations.filter(
-        (_, position) => position !== index
-      )
-
-      return preparations.length > 0
-        ? { ...current, preparations }
-        : {
-            ...current,
-            preparations: null,
-            quantity: 0,
-            variantQuantities: {},
-          }
-    })
-    setPrepIndex(0)
-  }
-
-  const duplicatePreparation = (index: number) => {
-    updateConfig((current) => {
-      if (!current.preparations) return current
-
-      const source = current.preparations[index]
-      if (!source) return current
-
-      return {
-        ...current,
-        preparations: [
-          ...current.preparations,
-          {
-            ...source,
-            id: newPreparationKey(),
-            selectedOptions: { ...source.selectedOptions },
-            extraIds: [...source.extraIds],
-            excludedIds: [...source.excludedIds],
-          },
-        ],
-      }
-    })
-  }
-
-  const applyPreparationToAll = () => {
-    updateConfig((current) => {
-      if (!current.preparations || current.preparations.length === 0) {
-        return current
-      }
-
-      const index = Math.min(prepIndex, current.preparations.length - 1)
-      const source = current.preparations[index]
-
-      return {
-        ...current,
-        preparations: current.preparations.map((prep) => ({
-          ...prep,
-          selectedOptions: { ...source.selectedOptions },
-          extraIds: [...source.extraIds],
-          excludedIds: [...source.excludedIds],
-          notes: source.notes,
-        })),
-      }
-    })
-  }
-
   const decrementVariantUnit = (variantId: string | null) => {
     updateConfig((current) => {
       if (!current.preparations) return current
@@ -7883,157 +7811,30 @@ function AddItemDialog({
               </div>
 
               {config.preparations ? (
-                <>
-                  <ul className="flex flex-col gap-1.5">
-                    {config.preparations.map((prep, index) => {
-                      const variant = prep.variantId
-                        ? variants.find(
-                            (candidate) => candidate.id === prep.variantId
-                          )
-                        : null
-                      const active =
-                        index ===
-                        Math.min(
-                          prepIndex,
-                          (config.preparations?.length ?? 1) - 1
-                        )
-                      const summary = [
-                        variant?.name,
-                        ...groups.map((group) =>
-                          group.values
-                            .filter((value) =>
-                              prep.selectedOptions[group.selectionKey]?.includes(
-                                value.id
-                              )
-                            )
-                            .map((value) => itemOptionValueName(value))
-                            .join(", ")
-                        ),
-                        prep.extraIds.length > 0
-                          ? `+${prep.extraIds.length} extra(s)`
-                          : null,
-                        prep.excludedIds.length > 0
-                          ? `sin ${exclusions
-                              .filter((exclusion) =>
-                                prep.excludedIds.includes(
-                                  exclusion.ingredient.id
-                                )
-                              )
-                              .map((exclusion) => exclusion.ingredient.name)
-                              .join(", ")}`
-                          : null,
-                        prep.notes.trim() ? `“${prep.notes.trim()}”` : null,
-                      ]
-                        .filter(Boolean)
-                        .join(" · ")
-
-                      return (
-                        <li
-                          key={prep.id}
-                          className={cn(
-                            "flex flex-wrap items-center gap-1.5 rounded-md border px-2 py-1.5",
-                            active && "border-primary bg-primary/5"
-                          )}
-                        >
-                          <button
-                            type="button"
-                            onClick={() => setPrepIndex(index)}
-                            className="min-w-0 flex-1 text-left text-xs"
-                          >
-                            <span className="font-medium">
-                              Preparación {index + 1}
-                            </span>
-                            {summary ? (
-                              <span className="text-muted-foreground">
-                                {" "}
-                                · {summary}
-                              </span>
-                            ) : null}
-                          </button>
-                          <div className="flex items-center gap-0.5">
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="icon-sm"
-                              aria-label={`Quitar una unidad de la preparación ${index + 1}`}
-                              disabled={prep.quantity <= 1}
-                              onClick={() =>
-                                updatePreparation(index, (current) => ({
-                                  ...current,
-                                  quantity: Math.max(1, current.quantity - 1),
-                                }))
-                              }
-                            >
-                              <MinusIcon />
-                            </Button>
-                            <span className="w-5 text-center text-xs tabular-nums">
-                              {prep.quantity}
-                            </span>
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="icon-sm"
-                              aria-label={`Añadir una unidad a la preparación ${index + 1}`}
-                              disabled={configQuantity(config) >= 99}
-                              onClick={() =>
-                                updatePreparation(index, (current) => ({
-                                  ...current,
-                                  quantity: Math.min(
-                                    99,
-                                    current.quantity + 1
-                                  ),
-                                }))
-                              }
-                            >
-                              <PlusIcon />
-                            </Button>
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="icon-sm"
-                              aria-label={`Duplicar la preparación ${index + 1}`}
-                              disabled={configQuantity(config) >= 99}
-                              onClick={() => duplicatePreparation(index)}
-                            >
-                              <CopyIcon />
-                            </Button>
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="icon-sm"
-                              aria-label={`Quitar la preparación ${index + 1}`}
-                              onClick={() => removePreparation(index)}
-                            >
-                              <Trash2Icon />
-                            </Button>
-                          </div>
-                        </li>
+                <div className="flex flex-wrap gap-1.5">
+                  {config.preparations.map((prep, index) => {
+                    const active =
+                      index ===
+                      Math.min(
+                        prepIndex,
+                        (config.preparations?.length ?? 1) - 1
                       )
-                    })}
-                  </ul>
-                  <div className="flex flex-wrap gap-1.5">
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      disabled={configQuantity(config) >= 99}
-                      onClick={() =>
-                        addPreparation(editingPrep?.variantId ?? null)
-                      }
-                    >
-                      <PlusIcon />
-                      Agregar otra
-                    </Button>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="ghost"
-                      onClick={applyPreparationToAll}
-                    >
-                      Aplicar a todas
-                    </Button>
-                  </div>
-                </>
+
+                    return (
+                      <Button
+                        key={prep.id}
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        aria-pressed={active}
+                        className={jalapenoChipClass(active)}
+                        onClick={() => setPrepIndex(index)}
+                      >
+                        Preparación {index + 1}
+                      </Button>
+                    )
+                  })}
+                </div>
               ) : null}
             </div>
           ) : null}

@@ -85,6 +85,35 @@ export interface CashMovement {
   user: CashUserRef | null
 }
 
+export interface CashCut {
+  id: string
+  sessionId: string
+  branchId: string | null
+  branchName: string | null
+  userId: string | null
+  user: CashUserRef | null
+  countedCash: number
+  expectedCash: number
+  difference: number
+  notes: string | null
+  createdAt: string
+}
+
+/** Corte parcial con la foto del turno al momento de contar. */
+export interface CashCutDetail extends CashCut {
+  summary: CashSummary
+  movements: CashMovement[]
+  pendingReviewCount: number
+}
+
+export interface CashCutPrintResult {
+  printed: boolean
+  terminalId?: string
+  ticket?: { actionId: string; status: string }
+  warnings?: string[]
+  message?: string
+}
+
 export interface CashSessionPayload {
   session: CashSession | null
   summary: CashSummary | null

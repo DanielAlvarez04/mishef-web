@@ -131,6 +131,8 @@ interface PresentationDraft {
   maxStock: string
   locationId: string
   extraPrice: string
+  /** Precio de esta presentación en el POS (vacío = hereda). */
+  posPrice: string
   /** Imagen propia de la presentación. */
   imageUrl: string | null
   imageAssetId: string | null
@@ -161,6 +163,23 @@ function recipeSignature(
     yield: Number(yieldValue.replace(",", ".")) || 0,
     notes: notes.trim(),
   })
+}
+
+/** Firma de los precios POS por presentación para detectar cambios. */
+function posPresentationSignature(
+  rows: Array<{ presentationId?: string; name: string; price: string | number }>
+): string {
+  return JSON.stringify(
+    rows
+      .map((row) => [
+        row.presentationId ?? "",
+        row.name.trim(),
+        Number(String(row.price).replace(",", ".")) || 0,
+      ])
+      .sort((left, right) =>
+        String(left[1]).localeCompare(String(right[1]), "es")
+      )
+  )
 }
 
 /** Rendimiento guardado, expresado en la unidad visible del insumo. */
@@ -268,10 +287,15 @@ function SortablePresentationCard({
   disabled,
   canRemove,
   locationItems,
+  posEnabled,
+  posCategoryItems,
+  posCategoryId,
+  currency,
   onUpdate,
   onRemove,
   onImageSelect,
   onImageRemove,
+  onPosCategoryChange,
 }: {
   row: PresentationDraft
   index: number
@@ -280,10 +304,15 @@ function SortablePresentationCard({
   disabled: boolean
   canRemove: boolean
   locationItems: Array<{ value: string; label: string }>
+  posEnabled: boolean
+  posCategoryItems: Array<{ value: string; label: string }>
+  posCategoryId: string
+  currency: string
   onUpdate: (changes: Partial<PresentationDraft>) => void
   onRemove: () => void
   onImageSelect: (file: File) => void
   onImageRemove: () => void
+  onPosCategoryChange: (value: string) => void
 }) {
   const [open, setOpen] = useState(index === 0)
   const {
@@ -492,6 +521,63 @@ function SortablePresentationCard({
               </SelectContent>
             </Select>
           </Field>
+
+          {posEnabled ? (
+            <>
+              <Field>
+                <FieldLabel>
+                  Categoría POS <span className="text-destructive">*</span>
+                </FieldLabel>
+                <Select
+                  value={posCategoryId}
+                  onValueChange={(value) =>
+                    onPosCategoryChange(value ?? "")
+                  }
+                  items={posCategoryItems}
+                  disabled={disabled || posCategoryItems.length === 0}
+                >
+                  <SelectTrigger
+                    className="w-full"
+                    aria-label="Categoría del artículo en el POS"
+                  >
+                    <SelectValue placeholder="Seleccionar categoría" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {posCategoryItems.map((category) => (
+                      <SelectItem key={category.value} value={category.value}>
+                        {category.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </Field>
+
+              <Field>
+                <FieldLabel>
+                  Precio{" "}
+                  {row.isDefault ? (
+                    <span className="text-destructive">*</span>
+                  ) : null}
+                </FieldLabel>
+                <InputGroup>
+                  <InputGroupAddon align="inline-start">
+                    <InputGroupText>{currency}</InputGroupText>
+                  </InputGroupAddon>
+                  <InputGroupInput
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    placeholder="0"
+                    value={row.posPrice}
+                    disabled={disabled}
+                    onChange={(event) =>
+                      onUpdate({ posPrice: event.target.value })
+                    }
+                  />
+                </InputGroup>
+              </Field>
+            </>
+          ) : null}
         </div>
       </CollapsibleContent>
     </Collapsible>
@@ -536,6 +622,7 @@ export function IngredientDialog({
     categoryId: "",
     price: "",
     taxRate: null as number | null,
+    presentations: "",
   })
 
   // Borrador: lo que se escribe se guarda al cerrar y se recupera al reabrir.
@@ -599,6 +686,7 @@ export function IngredientDialog({
           presentation.extraPrice && Number(presentation.extraPrice) !== 0
             ? presentation.extraPrice
             : "",
+        posPrice: "",
         imageUrl: presentation.imageUrl ?? null,
         imageAssetId: presentation.imageAssetId ?? null,
         imageFile: null,
@@ -618,6 +706,7 @@ export function IngredientDialog({
         maxStock: "",
         locationId: "",
         extraPrice: "",
+        posPrice: "",
         imageUrl: null,
         imageAssetId: null,
         imageFile: null,
@@ -656,6 +745,7 @@ export function IngredientDialog({
           maxStock: "",
           locationId: "",
           extraPrice: "",
+          posPrice: "",
           imageUrl: null,
           imageAssetId: null,
           imageFile: null,
@@ -798,6 +888,7 @@ export function IngredientDialog({
                   minStock: values.minStock ?? row.minStock,
                   maxStock: values.maxStock ?? row.maxStock,
                   locationId: values.locationId ?? row.locationId,
+                  posPrice: row.posPrice || posPrice,
                 }
               : row
           )
@@ -819,6 +910,7 @@ export function IngredientDialog({
           maxStock: single.maxStock,
           locationId: single.locationId,
         }))
+        setPosPrice(single.posPrice)
         setFormKey((key) => key + 1)
       }
     }
@@ -860,6 +952,12 @@ export function IngredientDialog({
     }
   }, [ingredient?.id])
 
+  const presentationsRef = useRef(presentations)
+
+  useEffect(() => {
+    presentationsRef.current = presentations
+  }, [presentations])
+
   useEffect(() => {
     if (!ingredient?.id || !ingredient.soldItemId) return
     let cancelled = false
@@ -867,14 +965,41 @@ export function IngredientDialog({
     void getIngredientPos(ingredient.id).then((result) => {
       if (cancelled || !result.ok || !result.data) return
 
+      const basePrice = String(result.data.price)
+      const savedPresentations = result.data.presentations ?? []
+      const nextPresentations = presentationsRef.current.map((row) => {
+        if (!row.id) return row
+
+        if (row.isDefault) {
+          return { ...row, posPrice: basePrice }
+        }
+
+        const saved = savedPresentations.find(
+          (presentation) => presentation.presentationId === row.id
+        )
+
+        return { ...row, posPrice: saved ? String(saved.price) : "" }
+      })
+
       setPosEnabled(true)
       setPosCategoryId(result.data.categoryId ?? "")
-      setPosPrice(String(result.data.price))
+      setPosPrice(basePrice)
       setPosTaxRate(result.data.taxRate ?? null)
+      setPresentations(nextPresentations)
       setPosSnapshot({
         categoryId: result.data.categoryId ?? "",
-        price: String(result.data.price),
+        price: basePrice,
         taxRate: result.data.taxRate ?? null,
+        presentations: posPresentationSignature(
+          nextPresentations
+            .map((row, index) => ({ row, index }))
+            .filter(({ row }) => row.isActive)
+            .map(({ row, index }) => ({
+              presentationId: row.id,
+              name: row.name.trim() || `Presentación ${index + 1}`,
+              price: row.posPrice,
+            }))
+        ),
       })
     })
 
@@ -890,12 +1015,6 @@ export function IngredientDialog({
       }
     }
   }, [])
-
-  const presentationsRef = useRef(presentations)
-
-  useEffect(() => {
-    presentationsRef.current = presentations
-  }, [presentations])
 
   useEffect(() => {
     return () => {
@@ -1081,7 +1200,12 @@ export function IngredientDialog({
     setPosCategoryId("")
     setPosPrice("")
     setPosTaxRate(null)
-    setPosSnapshot({ categoryId: "", price: "", taxRate: null })
+    setPosSnapshot({
+      categoryId: "",
+      price: "",
+      taxRate: null,
+      presentations: "",
+    })
 
     for (const row of presentations) {
       if (row.imagePreviewUrl) URL.revokeObjectURL(row.imagePreviewUrl)
@@ -1099,6 +1223,7 @@ export function IngredientDialog({
         maxStock: "",
         locationId: "",
         extraPrice: "",
+        posPrice: "",
         imageUrl: null,
         imageAssetId: null,
         imageFile: null,
@@ -1296,8 +1421,6 @@ export function IngredientDialog({
             let pos: IngredientPosInput | undefined
 
             if (posEnabled) {
-              const price = Number(posPrice.replace(",", "."))
-
               if (!posCategoryId) {
                 setFormError(
                   "Selecciona la categoría del artículo en el POS."
@@ -1305,15 +1428,82 @@ export function IngredientDialog({
                 return
               }
 
-              if (!posPrice.trim() || !Number.isFinite(price) || price < 0) {
-                setFormError("Indica un precio válido para el POS.")
-                return
-              }
+              if (presentationsEnabled) {
+                const defaultRow =
+                  presentations.find((row) => row.isDefault) ??
+                  presentations.find((row) => row.isActive) ??
+                  presentations[0]
+                const basePrice = Number(
+                  (defaultRow?.posPrice ?? "").replace(",", ".")
+                )
 
-              pos = {
-                categoryId: posCategoryId,
-                price,
-                ...(posTaxRate !== null ? { taxRate: posTaxRate } : {}),
+                if (
+                  !defaultRow?.posPrice.trim() ||
+                  !Number.isFinite(basePrice) ||
+                  basePrice < 0
+                ) {
+                  setFormError(
+                    "Indica el precio de la presentación principal en el POS."
+                  )
+                  return
+                }
+
+                const priceRows = presentations
+                  .map((row, index) => ({ row, index }))
+                  .filter(
+                    ({ row }) =>
+                      row.isActive &&
+                      !row.isDefault &&
+                      row.posPrice.trim() !== ""
+                  )
+
+                for (const { row, index } of priceRows) {
+                  const value = Number(row.posPrice.replace(",", "."))
+
+                  if (!Number.isFinite(value) || value < 0) {
+                    setFormError(
+                      `Indica un precio válido para la presentación ${index + 1}.`
+                    )
+                    return
+                  }
+                }
+
+                pos = {
+                  categoryId: posCategoryId,
+                  price: basePrice,
+                  ...(posTaxRate !== null ? { taxRate: posTaxRate } : {}),
+                  ...(priceRows.length > 0
+                    ? {
+                        presentations: priceRows.map(({ row, index }) => ({
+                          ...(row.id
+                            ? { presentationId: row.id }
+                            : {}),
+                          name:
+                            row.name.trim() ||
+                            `Presentación ${index + 1}`,
+                          price: Number(row.posPrice.replace(",", ".")),
+                          priceOverridden: true,
+                        })),
+                      }
+                    : {}),
+                }
+              } else {
+                const price = Number(posPrice.replace(",", "."))
+
+                if (
+                  !posPrice.trim() ||
+                  !Number.isFinite(price) ||
+                  price < 0
+                ) {
+                  setFormError("Indica un precio válido para el POS.")
+                  return
+                }
+
+                pos = {
+                  categoryId: posCategoryId,
+                  price,
+                  ...(posTaxRate !== null ? { taxRate: posTaxRate } : {}),
+                }
               }
             }
 
@@ -1693,10 +1883,22 @@ export function IngredientDialog({
                 : { presentations: presentationInputs }),
             }
 
+            const presentationPosSignature = posPresentationSignature(
+              presentations
+                .map((row, index) => ({ row, index }))
+                .filter(({ row }) => row.isActive)
+                .map(({ row, index }) => ({
+                  presentationId: row.id,
+                  name: row.name.trim() || `Presentación ${index + 1}`,
+                  price: row.posPrice,
+                }))
+            )
             const posChanged =
               posEnabled &&
               (posCategoryId !== posSnapshot.categoryId ||
-                posPrice.trim() !== posSnapshot.price)
+                (presentationsEnabled
+                  ? presentationPosSignature !== posSnapshot.presentations
+                  : posPrice.trim() !== posSnapshot.price))
 
             if (
               isEmptyPatch(changes) &&
@@ -1924,7 +2126,7 @@ export function IngredientDialog({
                       </Field>
                     </div>
 
-                    {posEnabled ? (
+                    {posEnabled && !presentationsEnabled ? (
                       <div className="grid gap-3 sm:grid-cols-2">
                         <Field>
                           <FieldLabel htmlFor="ingredient-pos-category">
@@ -2222,6 +2424,11 @@ export function IngredientDialog({
                                       disabled={pending}
                                       canRemove={presentations.length > 1}
                                       locationItems={locationItems}
+                                      posEnabled={posEnabled}
+                                      posCategoryItems={posCategoryItems}
+                                      posCategoryId={posCategoryId}
+                                      currency={currency}
+                                      onPosCategoryChange={setPosCategoryId}
                                       onUpdate={(changes) =>
                                         updatePresentation(row.key, changes)
                                       }
