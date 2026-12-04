@@ -14,6 +14,10 @@ import { API_BASE_URL } from "@/lib/api-base"
 import { formatMoney } from "@/lib/catalog"
 import { useCurrency } from "@/lib/currency"
 import { apiErrorMessage } from "@/lib/http-error"
+import {
+  PAYMENT_METHOD_LABELS,
+  type PaymentMethod,
+} from "@/lib/orders"
 import type { PosDisplayPublic, PosDisplayState } from "@/lib/pos-display"
 import { cn } from "@/lib/utils"
 import { useWakeLock } from "@/hooks/use-wake-lock"
@@ -47,6 +51,8 @@ export function CustomerDisplay({
   const [error, setError] = React.useState<string | null>(null)
   const [savingTip, setSavingTip] = React.useState<number | null>(null)
   const [confirming, setConfirming] = React.useState(false)
+  const [paymentMethod, setPaymentMethod] =
+    React.useState<PaymentMethod>("CASH")
 
   React.useEffect(() => {
     if (!token) return
@@ -136,7 +142,11 @@ export function CustomerDisplay({
     try {
       const response = await fetch(
         `${API_BASE_URL}/pos/display/${encodeURIComponent(token)}/confirm`,
-        { method: "POST" }
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ paymentMethod }),
+        }
       )
 
       if (!response.ok) return
@@ -247,10 +257,31 @@ export function CustomerDisplay({
               ) : null}
             </div>
 
+            <div className="flex flex-col gap-2">
+              <span className="text-sm font-medium">¿Cómo vas a pagar?</span>
+              <div className="grid grid-cols-3 gap-2">
+                {(["CASH", "CARD", "TRANSFER"] as const).map((method) => (
+                  <Button
+                    key={method}
+                    type="button"
+                    variant={paymentMethod === method ? "default" : "outline"}
+                    className="h-11 text-sm"
+                    disabled={confirmed || confirming}
+                    onClick={() => setPaymentMethod(method)}
+                  >
+                    {PAYMENT_METHOD_LABELS[method]}
+                  </Button>
+                ))}
+              </div>
+            </div>
+
             {confirmed ? (
               <div className="flex items-center gap-2 rounded-lg border border-emerald-600/40 bg-emerald-500/10 p-3 text-emerald-700 dark:text-emerald-400">
                 <CheckCircle2Icon className="size-5" />
-                <span className="font-medium">Pedido confirmado</span>
+                <span className="font-medium">
+                  Pedido confirmado ·{" "}
+                  {PAYMENT_METHOD_LABELS[state.paymentMethod ?? paymentMethod]}
+                </span>
               </div>
             ) : (
               <Button

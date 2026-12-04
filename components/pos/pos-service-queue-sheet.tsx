@@ -625,6 +625,22 @@ function ReadyRoundItem({
           </Button>
         )}
       </div>
+      {needsPickup ? (
+        <Button
+          type="button"
+          variant="success"
+          className="w-full"
+          disabled={busyKey !== null}
+          onClick={() => onDeliver(round, deliverKey)}
+        >
+          {busyKey === deliverKey ? (
+            <Loader2Icon data-icon="inline-start" className="animate-spin" />
+          ) : (
+            <CheckIcon data-icon="inline-start" />
+          )}
+          Entregar
+        </Button>
+      ) : null}
     </Item>
   )
 }

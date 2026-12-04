@@ -19,7 +19,7 @@ setup("authenticate", async ({ page }) => {
   await page.waitForTimeout(1000)
   await page.locator("#identifier").fill(email)
   await page.locator("#password").fill(password)
-  await page.getByRole("button", { name: "Entrar" }).click()
+  await page.getByRole("button", { name: "Iniciar sesión" }).click()
 
   await page.waitForURL("**/dashboard", { timeout: 30_000 })
 

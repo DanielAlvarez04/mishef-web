@@ -96,6 +96,7 @@ export function KardexTable({
 
       return (
         movement.ingredientName.toLowerCase().includes(term) ||
+        (movement.presentationName ?? "").toLowerCase().includes(term) ||
         (movement.reason ?? "").toLowerCase().includes(term) ||
         userName.toLowerCase().includes(term)
       )
@@ -148,8 +149,13 @@ export function KardexTable({
             <MovementColumnHeader title="Insumo" column={column} />
           ),
           cell: ({ row }) => (
-            <span className="flex items-center gap-1.5 font-medium">
+            <span className="flex flex-wrap items-center gap-1.5 font-medium">
               {row.original.ingredientName}
+              {row.original.presentationName ? (
+                <span className="text-xs font-normal text-muted-foreground">
+                  · {row.original.presentationName}
+                </span>
+              ) : null}
               {row.original.ingredient === null ? (
                 <span className="text-xs font-normal text-muted-foreground">
                   (eliminado)

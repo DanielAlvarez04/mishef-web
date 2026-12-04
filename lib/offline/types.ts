@@ -18,7 +18,12 @@ export interface QueuedRoundItem {
   quantity: number
   notes?: string
   extras?: { extraId: string }[]
+  options?: Array<{
+    itemOptionValueId: string
+    comboComponentId?: string | null
+  }>
   excludedIngredientIds?: string[]
+  guestId?: string
 }
 
 interface QueuedOperationBase {

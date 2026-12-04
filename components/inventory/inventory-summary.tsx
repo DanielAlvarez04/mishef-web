@@ -8,14 +8,7 @@ import {
   TrendingDownIcon,
 } from "lucide-react"
 
-import { Badge } from "@/components/ui/badge"
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card"
+import { KpiCard } from "@/components/kpi-card"
 import type { Branch } from "@/lib/branches"
 import {
   formatQuantity,
@@ -138,117 +131,75 @@ export function InventorySummary({
     }
   }, [ingredients, report, branches, isGlobal])
 
+  const statusHint = [
+    `Bajo mínimo: ${metrics.lowStock}`,
+    `Agotados: ${metrics.outOfStock}`,
+    `Inactivos: ${metrics.inactive}`,
+    isGlobal
+      ? `Evaluado en ${metrics.branchCount} ${
+          metrics.branchCount === 1 ? "sucursal" : "sucursales"
+        }`
+      : null,
+  ]
+    .filter(Boolean)
+    .join(" · ")
+
+  const valueHint = `${
+    metrics.withoutCost > 0
+      ? `${metrics.withoutCost} ${
+          metrics.withoutCost === 1 ? "insumo" : "insumos"
+        } sin costo registrado`
+      : "Todos los insumos tienen costo registrado"
+  }. ${branch ? branch.name : "Toda la organización"}.`
+
+  const consumptionHint =
+    report === null
+      ? "Reporte no disponible."
+      : metrics.consumption.length === 0
+        ? "Sin consumo registrado."
+        : `Mayor consumo: ${metrics.consumption
+            .map(
+              (row) =>
+                `${row.name} (${formatQuantity(row.quantity)} ${unitLabel(row.unit)})`
+            )
+            .join(" · ")}.`
+
+  const coverageHint =
+    metrics.critical.length === 0
+      ? `Ningún insumo de alto consumo se agota en menos de ${CRITICAL_DAYS} días.`
+      : `Se agotan en menos de ${CRITICAL_DAYS} días: ${metrics.critical
+          .map((row) => {
+            const days = row.days < 1 ? "<1" : Math.floor(row.days)
+            return `${row.name} (${days} ${days === 1 ? "día" : "días"})`
+          })
+          .join(" · ")}.`
+
   return (
-    <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-      <Card size="sm">
-        <CardHeader className="pb-2">
-          <CardDescription className="flex items-center gap-1.5">
-            <PackageIcon className="size-4" />
-            Estado del inventario
-          </CardDescription>
-          <CardTitle className="text-2xl tabular-nums">
-            {metrics.active} insumo{metrics.active === 1 ? "" : "s"}
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-2">
-          <div className="flex flex-row flex-wrap gap-1.5">
-            <Badge variant={metrics.lowStock > 0 ? "destructive" : "success"}>
-              {metrics.lowStock} bajo mínimo
-            </Badge>
-            <Badge variant="secondary">{metrics.outOfStock} agotados</Badge>
-            <Badge variant="outline">{metrics.inactive} inactivos</Badge>
-          </div>
-          {isGlobal ? (
-            <p className="text-xs text-muted-foreground">
-              Evaluado en {metrics.branchCount} sucursal
-              {metrics.branchCount === 1 ? "" : "es"}.
-            </p>
-          ) : null}
-        </CardContent>
-      </Card>
-
-      <Card size="sm">
-        <CardHeader className="pb-2">
-          <CardDescription className="flex items-center gap-1.5">
-            <CircleDollarSignIcon className="size-4" />
-            Valor del inventario
-          </CardDescription>
-          <CardTitle className="text-2xl tabular-nums">
-            {money(metrics.value)}
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="text-xs text-muted-foreground">
-          {metrics.withoutCost > 0
-            ? `${metrics.withoutCost} insumo(s) sin costo registrado.`
-            : "Todos los insumos tienen costo registrado."}{" "}
-          {branch ? branch.name : "Toda la organización"}.
-        </CardContent>
-      </Card>
-
-      <Card size="sm">
-        <CardHeader className="pb-2">
-          <CardDescription className="flex items-center gap-1.5">
-            <TrendingDownIcon className="size-4" />
-            Consumo · últimos {CONSUMPTION_DAYS} días
-          </CardDescription>
-          <CardTitle className="text-2xl tabular-nums">
-            {report === null ? "—" : metrics.consumedCount}
-            <span className="ml-1 text-xs font-normal text-muted-foreground">
-              insumo(s)
-            </span>
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-1 text-xs">
-          {report === null ? (
-            <span className="text-muted-foreground">
-              Reporte no disponible.
-            </span>
-          ) : metrics.consumption.length === 0 ? (
-            <span className="text-muted-foreground">Sin consumo registrado.</span>
-          ) : (
-            metrics.consumption.map((row) => (
-              <div key={row.name} className="flex items-center justify-between gap-2">
-                <span className="truncate">{row.name}</span>
-                <span className="shrink-0 tabular-nums text-muted-foreground">
-                  {formatQuantity(row.quantity)} {unitLabel(row.unit)}
-                </span>
-              </div>
-            ))
-          )}
-        </CardContent>
-      </Card>
-
-      <Card size="sm">
-        <CardHeader className="pb-2">
-          <CardDescription className="flex items-center gap-1.5">
-            <ClockIcon className="size-4" />
-            Cobertura de stock
-          </CardDescription>
-          <CardTitle className="text-2xl tabular-nums">
-            {metrics.criticalCount}
-            <span className="ml-1 text-xs font-normal text-muted-foreground">
-              en riesgo
-            </span>
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-1 text-xs">
-          {metrics.critical.length === 0 ? (
-            <span className="text-muted-foreground">
-              Ningún insumo de alto consumo se agota en menos de{" "}
-              {CRITICAL_DAYS} días.
-            </span>
-          ) : (
-            metrics.critical.map((row) => (
-              <div key={row.name} className="flex items-center justify-between gap-2">
-                <span className="truncate">{row.name}</span>
-                <span className="shrink-0 tabular-nums text-destructive">
-                  {row.days < 1 ? "<1" : Math.floor(row.days)} día(s)
-                </span>
-              </div>
-            ))
-          )}
-        </CardContent>
-      </Card>
+    <div className="grid auto-rows-fr grid-cols-2 gap-4 sm:grid-cols-4">
+      <KpiCard
+        icon={PackageIcon}
+        value={metrics.active}
+        title="Insumos activos"
+        hint={`${statusHint}.`}
+      />
+      <KpiCard
+        icon={CircleDollarSignIcon}
+        value={money(metrics.value)}
+        title="Valor del inventario"
+        hint={valueHint}
+      />
+      <KpiCard
+        icon={TrendingDownIcon}
+        value={report === null ? "—" : metrics.consumedCount}
+        title={`Consumo · ${CONSUMPTION_DAYS} días`}
+        hint={consumptionHint}
+      />
+      <KpiCard
+        icon={ClockIcon}
+        value={metrics.criticalCount}
+        title="Insumos en riesgo"
+        hint={coverageHint}
+      />
     </div>
   )
 }

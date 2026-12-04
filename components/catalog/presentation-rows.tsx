@@ -28,9 +28,9 @@ import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
 import { EntityImage } from "@/components/ui/entity-image"
+import { primaryChipClass } from "@/lib/chips"
 import { scrollAncestorToBottom } from "@/lib/scroll"
 import { PRESENTATION_PRESETS } from "@/lib/catalog"
-import { useCurrency } from "@/lib/currency"
 import type { ImageAssets } from "@/lib/images"
 import { IMAGE_ACCEPT, validateImageFile } from "@/lib/uploads"
 import {
@@ -249,10 +249,8 @@ export function PresentationRows({
             aria-pressed={mode === "variant"}
             disabled={disabled}
             className={cn(
-              "h-6 gap-1 rounded-full px-2 text-[11px] shadow-none",
-              mode === "variant"
-                ? "border-chart-2/60 bg-chart-2/10 text-chart-2 hover:bg-chart-2/20 hover:text-chart-2 dark:border-chart-2/50 dark:bg-chart-2/15 dark:hover:bg-chart-2/25"
-                : "border-muted-foreground/30 text-muted-foreground hover:bg-muted hover:text-foreground"
+              "h-6 gap-1 px-2 text-[11px]",
+              primaryChipClass(mode === "variant")
             )}
             onClick={() => onModeChange("variant")}
           >
@@ -265,10 +263,8 @@ export function PresentationRows({
             aria-pressed={mode === "size"}
             disabled={disabled}
             className={cn(
-              "h-6 gap-1 rounded-full px-2 text-[11px] shadow-none",
-              mode === "size"
-                ? "border-chart-2/60 bg-chart-2/10 text-chart-2 hover:bg-chart-2/20 hover:text-chart-2 dark:border-chart-2/50 dark:bg-chart-2/15 dark:hover:bg-chart-2/25"
-                : "border-muted-foreground/30 text-muted-foreground hover:bg-muted hover:text-foreground"
+              "h-6 gap-1 px-2 text-[11px]",
+              primaryChipClass(mode === "size")
             )}
             onClick={() => onModeChange("size")}
           >
@@ -293,7 +289,7 @@ export function PresentationRows({
             }}
             disabled={disabled}
             aria-label="Presentación principal"
-            className="grid grid-cols-2 gap-2 sm:grid-cols-3"
+            className="grid grid-cols-2 gap-2 sm:flex sm:flex-col sm:gap-2"
           >
             {rows.map((row, index) => (
               <SortablePresentationRow
@@ -483,7 +479,6 @@ function SortablePresentationRow({
     isDragging,
   } = useSortable({ id: row.key, disabled })
 
-  const currency = useCurrency()
 
   const style = {
     transform: CSS.Transform.toString(transform),
@@ -528,11 +523,32 @@ function SortablePresentationRow({
       ref={setNodeRef}
       style={style}
       className={cn(
-        "relative flex min-w-0 flex-col overflow-hidden rounded-lg border bg-card",
+        "relative flex min-w-0 flex-col overflow-hidden rounded-lg border bg-card sm:flex-row sm:items-center sm:gap-2 sm:rounded-none sm:border-0",
         isDragging && "z-10 opacity-70"
       )}
     >
-      <div className="relative aspect-[4/3] w-full bg-muted">
+      <Button
+        type="button"
+        variant="secondary"
+        size="icon-sm"
+        aria-label={`Reordenar ${row.name.trim() || suggestedName}`}
+        className="absolute top-1 left-1 z-10 size-7 cursor-grab touch-none bg-background/85 shadow-sm backdrop-blur active:cursor-grabbing sm:static sm:order-first sm:bg-transparent sm:shadow-none sm:backdrop-blur-none"
+        disabled={disabled}
+        {...attributes}
+        {...listeners}
+      >
+        <GripVerticalIcon />
+      </Button>
+
+      <div className="absolute top-1 right-1 rounded-full bg-background/90 p-1 shadow-sm sm:static sm:bg-transparent sm:p-0 sm:shadow-none">
+        <RadioGroupItem
+          value={row.key}
+          aria-label={`Marcar ${row.name.trim() || suggestedName} como principal`}
+          disabled={disabled}
+        />
+      </div>
+
+      <div className="relative aspect-[4/3] w-full bg-muted sm:aspect-auto sm:size-8 sm:shrink-0 sm:overflow-hidden sm:rounded-md">
         <PresentationImageButton
           row={row}
           fallbackUrl={fallbackImageUrl}
@@ -542,37 +558,16 @@ function SortablePresentationRow({
           onSelect={selectImage}
           onRemove={removeImage}
         />
-
-        <Button
-          type="button"
-          variant="secondary"
-          size="icon-sm"
-          aria-label={`Reordenar ${row.name.trim() || suggestedName}`}
-          className="absolute top-1 left-1 size-7 cursor-grab touch-none bg-background/85 shadow-sm backdrop-blur active:cursor-grabbing"
-          disabled={disabled}
-          {...attributes}
-          {...listeners}
-        >
-          <GripVerticalIcon />
-        </Button>
-
-        <div className="absolute top-1 right-1 rounded-full bg-background/90 p-1 shadow-sm">
-          <RadioGroupItem
-            value={row.key}
-            aria-label={`Marcar ${row.name.trim() || suggestedName} como principal`}
-            disabled={disabled}
-          />
-        </div>
       </div>
 
-      <div className="flex flex-1 flex-col gap-2 p-2">
+      <div className="flex flex-1 flex-col gap-2 p-2 sm:flex-row sm:items-center sm:gap-2 sm:p-0">
         <Input
           aria-label="Nombre de la presentación"
           value={row.name}
           maxLength={80}
           placeholder={suggestedName}
           disabled={disabled}
-          className="h-8 min-w-0"
+          className="h-8 min-w-0 sm:flex-1"
           onChange={(event) =>
             update({ name: event.target.value, linkedName: false })
           }
@@ -580,7 +575,7 @@ function SortablePresentationRow({
 
         <div
           className={cn(
-            "grid gap-1.5",
+            "grid gap-1.5 sm:flex sm:items-center sm:gap-2",
             showFactor ? "grid-cols-2" : "grid-cols-1"
           )}
         >
@@ -594,12 +589,12 @@ function SortablePresentationRow({
               placeholder={row.recipeFactorPlaceholder ?? "1"}
               disabled={disabled}
               title="Multiplicador de consumo de la receta"
-              className="h-8"
+              className="h-8 sm:w-20"
               onChange={(event) => update({ recipeFactor: event.target.value })}
             />
           ) : null}
 
-          <InputGroup className="h-8">
+          <InputGroup className="h-8 sm:w-28">
             <InputGroupAddon align="inline-start">
               <InputGroupText>$</InputGroupText>
             </InputGroupAddon>
@@ -617,16 +612,13 @@ function SortablePresentationRow({
                   : update({ price: event.target.value })
               }
             />
-            <InputGroupAddon align="inline-end">
-              <InputGroupText className="text-[10px]">{currency}</InputGroupText>
-            </InputGroupAddon>
           </InputGroup>
         </div>
 
-        <div className="mt-auto flex items-center justify-between gap-1">
+        <div className="mt-auto flex items-center justify-between gap-1 sm:mt-0 sm:ml-auto">
           <span
             className={cn(
-              "truncate rounded-full px-1.5 py-0.5 text-[10px] font-medium",
+              "truncate rounded-full px-1.5 py-0.5 text-[10px] font-medium sm:hidden",
               row.isPrimary
                 ? "bg-primary/10 text-primary"
                 : "text-muted-foreground"
@@ -639,7 +631,7 @@ function SortablePresentationRow({
             variant="ghost"
             size="icon-sm"
             aria-label="Quitar presentación"
-            className="-mr-1 -mb-1 text-muted-foreground hover:text-destructive"
+            className="-mr-1 -mb-1 text-destructive hover:bg-destructive/10 hover:text-destructive sm:mr-0 sm:mb-0"
             disabled={disabled || rows.length <= 1}
             onClick={() => onRemove(row.key)}
           >

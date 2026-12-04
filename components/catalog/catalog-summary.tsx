@@ -10,14 +10,6 @@ import {
   UtensilsCrossedIcon,
 } from "lucide-react"
 
-import { Badge } from "@/components/ui/badge"
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card"
 import {
   formatMarginPercent,
   priceWithoutTax,
@@ -26,7 +18,8 @@ import {
   type Recipe,
 } from "@/lib/catalog"
 import { useMoney } from "@/lib/currency"
-import { Separator } from "@/components/ui/separator"
+
+import { KpiCard } from "@/components/kpi-card"
 
 export function CatalogSummary({
   mode,
@@ -112,7 +105,41 @@ export function CatalogSummary({
       .filter((article) => article.isActive)
       .flatMap((article) => {
         const recipe = costByProduct.get(article.id)
-        if (!recipe) return []
+        const manualCost =
+          article.manualCost === null ? null : Number(article.manualCost)
+        const usableManualCost =
+          manualCost !== null && Number.isFinite(manualCost) && manualCost > 0
+            ? manualCost
+            : null
+
+        if (!recipe) {
+          if (usableManualCost === null) return []
+
+          const articleTaxRate = article.taxRate ?? taxRate
+          const variants = article.variants.filter(
+            (variant) => variant.isActive
+          )
+
+          if (variants.length === 0) {
+            const netPrice = priceWithoutTax(
+              Number(article.price),
+              articleTaxRate
+            )
+            if (netPrice === null || netPrice <= 0) return []
+            return [{ price: netPrice, amount: netPrice - usableManualCost }]
+          }
+
+          return variants.flatMap((variant) => {
+            const netPrice = priceWithoutTax(
+              Number(article.price) + Number(variant.priceAdjust),
+              articleTaxRate
+            )
+            if (netPrice === null || netPrice <= 0) return []
+            return [
+              { price: netPrice, amount: netPrice - usableManualCost },
+            ]
+          })
+        }
 
         const articleTaxRate = article.taxRate ?? taxRate
         const variants = article.variants.filter((variant) => variant.isActive)
@@ -186,154 +213,81 @@ export function CatalogSummary({
 
   if (mode === "recipes") {
     return (
-      <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-        <Card size="sm">
-          <CardHeader className="pb-2">
-            <CardDescription className="flex items-center gap-1.5">
-              <BlenderIcon className="size-4" />
-              Recetas
-            </CardDescription>
-            <CardTitle className="text-2xl tabular-nums">
-              {metrics.activeRecipes} activa
-              {metrics.activeRecipes === 1 ? "" : "s"}
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="flex flex-row flex-wrap gap-1.5">
-            <Badge variant="secondary">{recipes.length} en total</Badge>
-            <Badge variant="outline">
-              {metrics.inactiveRecipes} inactiva
-              {metrics.inactiveRecipes === 1 ? "" : "s"}
-            </Badge>
-          </CardContent>
-        </Card>
-
-        <Card size="sm">
-          <CardHeader className="pb-2">
-            <CardDescription className="flex items-center gap-1.5">
-              <SoupIcon className="size-4" />
-              Publicadas como artículo
-            </CardDescription>
-            <CardTitle className="text-2xl tabular-nums">
-              {metrics.published}
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="text-xs text-muted-foreground">
-            {metrics.standalone} solo existen como receta.
-          </CardContent>
-        </Card>
-
-        <Card size="sm">
-          <CardHeader className="pb-2">
-            <CardDescription className="flex items-center gap-1.5">
-              <PackageIcon className="size-4" />
-              Producen insumo
-            </CardDescription>
-            <CardTitle className="text-2xl tabular-nums">
-              {metrics.produces}
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="text-xs text-muted-foreground">
-            Pueden producirse por lote y usarse en otras recetas.
-          </CardContent>
-        </Card>
-
-        <Card size="sm">
-          <CardHeader className="pb-2">
-            <CardDescription className="flex items-center gap-1.5">
-              <CircleDollarSignIcon className="size-4" />
-              Costo promedio
-            </CardDescription>
-            <CardTitle className="flex items-center gap-2 text-xl tabular-nums">
-              {metrics.averageCost === null
-                ? "—"
-                : money(metrics.averageCost)}
-              <Separator orientation="vertical" className="h-5 self-center" />
-              {metrics.averageCostPercent === null
-                ? "—"
-                : formatMarginPercent(metrics.averageCostPercent)}
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="text-xs text-muted-foreground">
-            Insumos default con costo registrado y porcentaje sobre el precio
-            sin IVA.
-          </CardContent>
-        </Card>
+      <div className="grid auto-rows-fr grid-cols-2 gap-4 sm:grid-cols-4">
+        <KpiCard
+          icon={BlenderIcon}
+          value={metrics.activeRecipes}
+          title="Recetas activas"
+          hint={`${recipes.length} en total, ${metrics.inactiveRecipes} ${
+            metrics.inactiveRecipes === 1 ? "inactiva" : "inactivas"
+          }.`}
+        />
+        <KpiCard
+          icon={SoupIcon}
+          value={metrics.published}
+          title="Publicadas como artículo"
+          hint={`${metrics.standalone} solo existen como receta.`}
+        />
+        <KpiCard
+          icon={PackageIcon}
+          value={metrics.produces}
+          title="Producen insumo"
+          hint="Pueden producirse por lote y usarse en otras recetas."
+        />
+        <KpiCard
+          icon={CircleDollarSignIcon}
+          value={
+            metrics.averageCost === null
+              ? "—"
+              : money(metrics.averageCost)
+          }
+          valueNote={
+            metrics.averageCostPercent === null
+              ? "—"
+              : formatMarginPercent(metrics.averageCostPercent)
+          }
+          title="Costo promedio"
+          hint="Insumos default con costo registrado y porcentaje sobre el precio sin IVA."
+        />
       </div>
     )
   }
 
   return (
-    <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-      <Card size="sm">
-        <CardHeader className="pb-2">
-          <CardDescription className="flex items-center gap-1.5">
-            <SoupIcon className="size-4" />
-            Artículos
-          </CardDescription>
-          <CardTitle className="text-2xl tabular-nums">
-            {metrics.activeArticles} activo
-            {metrics.activeArticles === 1 ? "" : "s"}
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="flex flex-row flex-wrap gap-1.5">
-          <Badge variant="secondary">{articles.length} en total</Badge>
-          <Badge variant="outline">
-            {metrics.inactiveArticles} inactivo
-            {metrics.inactiveArticles === 1 ? "" : "s"}
-          </Badge>
-        </CardContent>
-      </Card>
-
-      <Card size="sm">
-        <CardHeader className="pb-2">
-          <CardDescription className="flex items-center gap-1.5">
-            <BlenderIcon className="size-4" />
-            Con receta
-          </CardDescription>
-          <CardTitle className="text-2xl tabular-nums">
-            {metrics.withRecipe}
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="text-xs text-muted-foreground">
-          Descuentan inventario al venderse.
-        </CardContent>
-      </Card>
-
-      <Card size="sm">
-        <CardHeader className="pb-2">
-          <CardDescription className="flex items-center gap-1.5">
-            <UtensilsCrossedIcon className="size-4" />
-            Sin receta
-          </CardDescription>
-          <CardTitle className="text-2xl tabular-nums">
-            {metrics.withoutRecipe}
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="text-xs text-muted-foreground">
-          No modifican el inventario.
-        </CardContent>
-      </Card>
-
-      <Card size="sm">
-        <CardHeader className="pb-2">
-          <CardDescription className="flex items-center gap-1.5">
-            <PercentIcon className="size-4" />
-            Margen promedio
-          </CardDescription>
-          <CardTitle className="flex items-center gap-2 text-xl tabular-nums">
-            {metrics.averageMargin === null
-              ? "—"
-              : money(metrics.averageMargin)}
-            <Separator orientation="vertical" className="h-5 self-center" />
-            {metrics.averageMarginPercent === null
-              ? "—"
-              : formatMarginPercent(metrics.averageMarginPercent)}
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="text-xs text-muted-foreground">
-          Precio sin IVA menos costo de cada presentación, promedio ponderado.
-        </CardContent>
-      </Card>
+    <div className="grid auto-rows-fr grid-cols-2 gap-4 sm:grid-cols-4">
+      <KpiCard
+        icon={SoupIcon}
+        value={metrics.activeArticles}
+        title="Artículos activos"
+        hint={`${articles.length} en total, ${metrics.inactiveArticles} ${
+          metrics.inactiveArticles === 1 ? "inactivo" : "inactivos"
+        }.`}
+      />
+      <KpiCard
+        icon={BlenderIcon}
+        value={metrics.withRecipe}
+        title="Con receta"
+        hint="Descuentan inventario al venderse."
+      />
+      <KpiCard
+        icon={UtensilsCrossedIcon}
+        value={metrics.withoutRecipe}
+        title="Sin receta"
+        hint="No modifican el inventario."
+      />
+      <KpiCard
+        icon={PercentIcon}
+        value={
+          metrics.averageMargin === null ? "—" : money(metrics.averageMargin)
+        }
+        valueNote={
+          metrics.averageMarginPercent === null
+            ? "—"
+            : formatMarginPercent(metrics.averageMarginPercent)
+        }
+        title="Margen promedio"
+        hint="Precio sin IVA menos costo de cada presentación, promedio ponderado."
+      />
     </div>
   )
 }

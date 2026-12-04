@@ -54,6 +54,7 @@ import {
 import type { Branch } from "@/lib/branches"
 import {
   createPosDisplay,
+  getPosDisplayLink,
   revokePosDisplay,
 } from "@/lib/pos-display-actions"
 import type { PosDisplayCreated, PosDisplayInfo } from "@/lib/pos-display"
@@ -80,6 +81,12 @@ export function PosDisplaysCard({
   const [created, setCreated] = React.useState<PosDisplayCreated | null>(null)
   const [pending, setPending] = React.useState(false)
   const [revoking, setRevoking] = React.useState<PosDisplayInfo | null>(null)
+  const [links, setLinks] = React.useState<Record<string, string>>({})
+  const [linkingId, setLinkingId] = React.useState<string | null>(null)
+  const [qrDisplay, setQrDisplay] = React.useState<{
+    name: string
+    url: string
+  } | null>(null)
 
   const create = async () => {
     setPending(true)
@@ -131,6 +138,54 @@ export function PosDisplaysCard({
     } catch {
       toast.error("No se pudo copiar el enlace")
     }
+  }
+
+  /**
+   * Devuelve el enlace de una pantalla. Las pantallas antiguas no guardaron su
+   * token: se genera uno nuevo y se avisa que el enlace anterior deja de servir.
+   */
+  const resolveDisplayUrl = async (
+    display: PosDisplayInfo
+  ): Promise<string | null> => {
+    const existing = links[display.id] ?? display.url
+    if (existing) return existing
+
+    setLinkingId(display.id)
+
+    try {
+      const result = await getPosDisplayLink(display.id)
+
+      if (!result.ok || !result.data) {
+        toast.error(result.message ?? "No se pudo generar el enlace")
+        return null
+      }
+
+      setLinks((current) => ({
+        ...current,
+        [display.id]: result.data!.url,
+      }))
+      toast.info("Se generó un enlace nuevo; el anterior dejó de funcionar")
+      return result.data.url
+    } finally {
+      setLinkingId(null)
+    }
+  }
+
+  const copyDisplayLink = async (display: PosDisplayInfo) => {
+    const url = await resolveDisplayUrl(display)
+    if (!url) return
+
+    try {
+      await navigator.clipboard.writeText(url)
+      toast.success("Enlace copiado")
+    } catch {
+      toast.error("No se pudo copiar el enlace")
+    }
+  }
+
+  const showDisplayQr = async (display: PosDisplayInfo) => {
+    const url = await resolveDisplayUrl(display)
+    if (url) setQrDisplay({ name: display.name, url })
   }
 
   const closeDialog = (next: boolean) => {
@@ -200,17 +255,42 @@ export function PosDisplaysCard({
                   </div>
                 </div>
 
-                {canManage ? (
+                <div className="flex items-center gap-1">
                   <Button
                     type="button"
                     variant="ghost"
                     size="icon-sm"
-                    aria-label={`Revocar ${display.name}`}
-                    onClick={() => setRevoking(display)}
+                    aria-label={`Copiar enlace de ${display.name}`}
+                    title="Copiar enlace"
+                    disabled={linkingId === display.id}
+                    onClick={() => void copyDisplayLink(display)}
                   >
-                    <Trash2Icon />
+                    <CopyIcon />
                   </Button>
-                ) : null}
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label={`Mostrar QR de ${display.name}`}
+                    title="Mostrar QR"
+                    disabled={linkingId === display.id}
+                    onClick={() => void showDisplayQr(display)}
+                  >
+                    <QrCodeIcon />
+                  </Button>
+                  {canManage ? (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label={`Revocar ${display.name}`}
+                      title="Revocar pantalla"
+                      onClick={() => setRevoking(display)}
+                    >
+                      <Trash2Icon />
+                    </Button>
+                  ) : null}
+                </div>
               </li>
             ))}
           </ul>
@@ -335,6 +415,51 @@ export function PosDisplaysCard({
                 </Button>
               </>
             )}
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={qrDisplay !== null}
+        onOpenChange={(next) => !next && setQrDisplay(null)}
+      >
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle>QR de {qrDisplay?.name}</DialogTitle>
+            <DialogDescription>
+              Escanea este código o comparte el enlace para abrir la pantalla.
+            </DialogDescription>
+          </DialogHeader>
+
+          {qrDisplay ? (
+            <div className="flex flex-col items-center gap-3">
+              <div className="rounded-xl border bg-white p-3">
+                <QRCode value={qrDisplay.url} size={180} />
+              </div>
+              <code className="w-full break-all rounded-md bg-muted px-2 py-1 text-center text-xs">
+                {qrDisplay.url}
+              </code>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  void navigator.clipboard
+                    .writeText(qrDisplay.url)
+                    .then(() => toast.success("Enlace copiado"))
+                    .catch(() => toast.error("No se pudo copiar el enlace"))
+                }}
+              >
+                <CopyIcon data-icon="inline-start" />
+                Copiar enlace
+              </Button>
+            </div>
+          ) : null}
+
+          <DialogFooter>
+            <Button type="button" onClick={() => setQrDisplay(null)}>
+              Listo
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

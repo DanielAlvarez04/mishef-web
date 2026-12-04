@@ -105,6 +105,7 @@ export interface ItemUpdateInput {
   sku?: string | null
   categoryId?: string | null
   price?: number
+  manualCost?: number | null
   isCombo?: boolean
   isActive?: boolean
   isSoldOut?: boolean
@@ -253,8 +254,12 @@ export interface RecipeIngredientInput {
   ingredientId: string
   quantity: number
   unit?: UnitCode
+  /** Presentación del insumo que se consume. */
+  presentationId?: string | null
   /** Presentación a la que aplica; omitido/null = común. */
   variantId?: string | null
+  /** Presentación del insumo producido a la que aplica; null = común. */
+  scopePresentationId?: string | null
   label?: string
   isOptional?: boolean
   alternatives?: Array<{
@@ -296,6 +301,7 @@ export interface RecipeInput {
   ingredients?: RecipeIngredientInput[]
   publish?: RecipePublishInput
   produce?: {
+    ingredientId?: string
     displayUnit: UnitCode
     yieldQuantity: number
     /** Categoría de inventario del insumo producido. */
@@ -425,6 +431,8 @@ export interface ArticleInput {
   description?: string | null
   categoryId?: string | null
   price: number
+  /** Costo manual cuando el artículo no tiene receta. */
+  manualCost?: number | null
   /** Clave del objeto en R2; `null` quita la imagen. */
   imageKey?: string | null
   isCombo?: boolean
@@ -469,6 +477,8 @@ export interface OptionGroupAssignmentInput {
       recipeIngredientId?: string
       replacesIngredientId?: string
       ingredientId?: string
+      /** Presentación concreta del insumo en el efecto. */
+      presentationId?: string
       quantity?: number
       unit?: UnitCode
     }>

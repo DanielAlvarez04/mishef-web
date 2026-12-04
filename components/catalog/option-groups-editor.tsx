@@ -63,7 +63,7 @@ import {
   isNoPriceOptionGroup,
   type Ingredient,
 } from "@/lib/catalog"
-import { useCurrency } from "@/lib/currency"
+import { primaryChipClass } from "@/lib/chips"
 import {
   Collapsible,
   CollapsibleContent,
@@ -80,6 +80,10 @@ export interface OptionGroupDraftValue {
   customName: string | null
   name: string
   kitchenLabel: string | null
+  /** Presentación del insumo que representa el valor (grupo administrado). */
+  presentationId: string | null
+  /** Opción «Sin …»: no cobra y quita el ingrediente. */
+  isNoOption: boolean
   priceDelta: string
   /** Multiplicador de consumo (tamaños); "1" por defecto. */
   scaleFactor: string
@@ -94,6 +98,8 @@ export interface OptionGroupDraftValue {
 export interface OptionGroupDraft {
   groupId: string
   groupName: string
+  /** Si existe, el grupo pertenece a un insumo y no se edita a mano. */
+  ingredientId: string | null
   isRequired: boolean
   selection: OptionSelection
   minSelect: number
@@ -108,6 +114,7 @@ export function optionGroupDrafts(
   return (groups ?? []).map((group) => ({
     groupId: group.groupId,
     groupName: group.group.name,
+    ingredientId: group.group.ingredientId ?? null,
     isRequired: group.isRequired,
     selection: group.selection,
     minSelect: group.minSelect,
@@ -120,6 +127,8 @@ export function optionGroupDrafts(
       kitchenLabel: value.customName
         ? null
         : (value.value?.kitchenLabel ?? null),
+      presentationId: value.value?.presentationId ?? null,
+      isNoOption: Boolean(value.value?.isNoOption),
       priceDelta:
         Number(value.priceDelta) === 0
           ? ""
@@ -146,9 +155,10 @@ export function optionGroupPayload(
       ...(value.valueId
         ? { valueId: value.valueId }
         : { customName: value.customName ?? value.name }),
-      priceDelta: isNoPriceOptionGroup(group.groupName)
-        ? 0
-        : Number(value.priceDelta) || 0,
+      priceDelta:
+        isNoPriceOptionGroup(group.groupName) || value.isNoOption
+          ? 0
+          : Number(value.priceDelta) || 0,
       scaleFactor: Number(value.scaleFactor) || 1,
       isActive: value.isActive,
       isDefault: value.isDefault,
@@ -167,6 +177,9 @@ export function optionGroupPayload(
             ? { replacesIngredientId: effect.replacesIngredientId }
             : {}),
           ...(effect.ingredientId ? { ingredientId: effect.ingredientId } : {}),
+          ...(effect.presentationId
+            ? { presentationId: effect.presentationId }
+            : {}),
           ...(effect.quantity
             ? {
                 quantity:
@@ -317,13 +330,15 @@ function libraryToDraft(
   group: OptionGroup,
   selection?: OptionSelection
 ): OptionGroupDraft {
-  const nextSelection = selection ?? "SINGLE"
+  const nextSelection = selection ?? "MULTIPLE"
   const values = group.values.map((value) => ({
     key: value.id,
     valueId: value.id,
     customName: null,
     name: value.name,
     kitchenLabel: value.kitchenLabel,
+    presentationId: value.presentationId ?? null,
+    isNoOption: Boolean(value.isNoOption),
     priceDelta: "",
     scaleFactor: "1",
     isActive: true,
@@ -335,6 +350,7 @@ function libraryToDraft(
   return {
     groupId: group.id,
     groupName: group.name,
+    ingredientId: group.ingredientId ?? null,
     isRequired: false,
     selection: nextSelection,
     minSelect: 0,
@@ -423,7 +439,11 @@ export function OptionGroupsEditor({
   // La fila muestra todos los grupos disponibles sin excepción: los de la
   // biblioteca (activos o no, con o sin opciones) y todas las plantillas core.
   // Los que ya están en el artículo se marcan como activos, no se ocultan.
-  const librarySuggestions: Suggestion[] = knownGroups.map((group) => ({
+  // Los grupos de insumo se asignan solos al guardar la receta; no se ofrecen
+  // como sugerencia para no duplicarlos a mano.
+  const librarySuggestions: Suggestion[] = knownGroups
+    .filter((group) => !group.ingredientId)
+    .map((group) => ({
     kind: "library" as const,
     key: `library:${group.id}`,
     name: group.name,
@@ -704,6 +724,8 @@ export function OptionGroupsEditor({
             customName: null,
             name: created.name,
             kitchenLabel: created.kitchenLabel,
+            presentationId: null,
+            isNoOption: false,
             priceDelta: "",
             scaleFactor: "1",
             isActive: true,
@@ -826,10 +848,8 @@ export function OptionGroupsEditor({
                       : `Añadir grupo ${suggestion.name}`
                   }
                   className={cn(
-                    "h-6 gap-1 rounded-full px-2 text-[11px] shadow-none",
-                    suggestion.active
-                      ? "border-chart-2/60 bg-chart-2/10 text-chart-2 hover:bg-chart-2/20 hover:text-chart-2 dark:border-chart-2/50 dark:bg-chart-2/15 dark:hover:bg-chart-2/25"
-                      : "border-muted-foreground/30 text-muted-foreground hover:bg-muted hover:text-foreground",
+                    "h-6 gap-1 px-2 text-[11px]",
+                    primaryChipClass(suggestion.active),
                     inactive && "opacity-60"
                   )}
                   onClick={() => handleSuggestionClick(suggestion)}
@@ -1171,6 +1191,7 @@ function SortableGroupCard({
     selectableValues.every((item) => item.isActive)
   const anyActive = selectableValues.some((item) => item.isActive)
   const activeCount = selectableValues.filter((item) => item.isActive).length
+  const managed = Boolean(group.ingredientId)
 
   function handleValueDragEnd(event: DragEndEvent) {
     const { active, over } = event
@@ -1234,13 +1255,18 @@ function SortableGroupCard({
           <Badge variant="outline" className="bg-background">
             {group.selection === "SINGLE" ? "Una opción" : "Múltiples opciones"}
           </Badge>
+          {managed ? (
+            <Badge variant="secondary" className="shrink-0">
+              Del insumo
+            </Badge>
+          ) : null}
         </CollapsibleTrigger>
 
         <label className="flex items-center gap-2 text-xs text-muted-foreground">
           Obligatorio
           <Switch
             checked={group.isRequired}
-            disabled={disabled}
+            disabled={disabled || managed}
             onCheckedChange={(checked) => {
               const changes: Partial<OptionGroupDraft> = {
                 isRequired: checked,
@@ -1280,7 +1306,12 @@ function SortableGroupCard({
           variant="ghost"
           size="icon-sm"
           aria-label={`Quitar ${group.groupName}`}
-          disabled={disabled}
+          disabled={disabled || managed}
+          title={
+            managed
+              ? "Este grupo se genera desde las presentaciones del insumo"
+              : undefined
+          }
           onClick={onRemove}
         >
           <Trash2Icon />
@@ -1295,7 +1326,7 @@ function SortableGroupCard({
                 <Checkbox
                   checked={allActive}
                   indeterminate={anyActive && !allActive}
-                  disabled={disabled || selectableValues.length === 0}
+                  disabled={disabled || managed || selectableValues.length === 0}
                   onCheckedChange={(checked) =>
                     onUpdate({
                       values: group.values.map((item) =>
@@ -1315,7 +1346,7 @@ function SortableGroupCard({
                 <Switch
                   id={`selection-${group.groupId}`}
                   checked={group.selection === "MULTIPLE"}
-                  disabled={disabled}
+                  disabled={disabled || managed}
                   aria-label="Múltiples opciones"
                   onCheckedChange={(checked) => {
                     if (checked) {
@@ -1375,7 +1406,7 @@ function SortableGroupCard({
                       Math.max(1, group.maxSelect ?? activeCount)
                     )}
                     fallback={group.isRequired ? 1 : 0}
-                    disabled={disabled}
+                    disabled={disabled || managed}
                     onCommit={(minSelect) =>
                       onUpdate({
                         minSelect,
@@ -1397,7 +1428,7 @@ function SortableGroupCard({
                     )}
                     max={Math.max(1, activeCount)}
                     fallback={Math.max(1, activeCount)}
-                    disabled={disabled}
+                    disabled={disabled || managed}
                     title="Puede ser menor que las opciones disponibles en comanda"
                     onCommit={(maxSelect) => onUpdate({ maxSelect })}
                   />
@@ -1436,11 +1467,13 @@ function SortableGroupCard({
             </SortableContext>
           </DndContext>
 
-          <OptionValueComposer
-            group={group}
-            disabled={disabled}
-            onAdd={onAddValue}
-          />
+          {managed ? null : (
+            <OptionValueComposer
+              group={group}
+              disabled={disabled}
+              onAdd={onAddValue}
+            />
+          )}
         </div>
       </CollapsibleContent>
     </Collapsible>
@@ -1477,7 +1510,6 @@ function SortableOptionValue({
     isDragging,
   } = useSortable({ id: item.key, disabled })
 
-  const currency = useCurrency()
 
   const style = {
     transform: CSS.Transform.toString(transform),
@@ -1485,7 +1517,9 @@ function SortableOptionValue({
   }
 
   // En "Sin ..." la opción quita un ingrediente, no suma un cargo.
-  const noPrice = isNoPriceOptionGroup(group.groupName)
+  const noPrice =
+    isNoPriceOptionGroup(group.groupName) || item.isNoOption
+  const managed = Boolean(group.ingredientId)
 
   return (
     <div
@@ -1508,7 +1542,7 @@ function SortableOptionValue({
             size="icon-xs"
             aria-label={`Reordenar ${item.name}`}
             className="shrink-0 cursor-grab touch-none text-muted-foreground active:cursor-grabbing"
-            disabled={disabled}
+            disabled={disabled || managed}
             {...attributes}
             {...listeners}
           >
@@ -1518,7 +1552,7 @@ function SortableOptionValue({
 
         <Checkbox
           checked={item.isActive}
-          disabled={disabled || item.libraryInactive}
+          disabled={disabled || managed || item.libraryInactive}
           title={
             item.libraryInactive
               ? "Opción desactivada en la biblioteca del negocio"
@@ -1539,7 +1573,26 @@ function SortableOptionValue({
           ) : null}
         </span>
 
-        {ingredients && effectsEnabled && !noPrice ? (
+        {noPrice ? null : (
+          <div className="flex h-7 w-24 shrink-0 items-center gap-1 rounded-md border border-input px-1.5 sm:w-28">
+            <span className="text-xs text-muted-foreground">+$</span>
+            <Input
+              type="number"
+              min={0}
+              step="0.01"
+              value={item.priceDelta}
+              placeholder="0"
+              disabled={disabled}
+              className="h-6 min-w-0 flex-1 border-0 bg-transparent px-0 text-right text-sm shadow-none ring-0 focus-visible:border-0 focus-visible:ring-0 dark:bg-transparent"
+              aria-label={`Cargo de ${item.name}`}
+              onChange={(event) =>
+                onUpdateValue({ priceDelta: event.target.value })
+              }
+            />
+          </div>
+        )}
+
+        {ingredients && effectsEnabled && !noPrice && !managed ? (
           <Popover>
             <PopoverTrigger
               render={
@@ -1594,30 +1647,7 @@ function SortableOptionValue({
         )}
       </div>
 
-      {noPrice ? null : (
-        <div className="flex items-center gap-2 border-t px-2 py-1.5">
-          <span className="text-[11px] text-muted-foreground">Cargo</span>
-          <div className="ml-auto flex h-7 w-32 items-center gap-1">
-            <span className="text-xs text-muted-foreground">
-              <span className="font-bold">+</span>$
-            </span>
-            <Input
-              type="number"
-              min={0}
-              step="0.01"
-              value={item.priceDelta}
-              placeholder="0"
-              disabled={disabled}
-              className="h-7 min-w-0 flex-1 border-0 bg-transparent px-0 text-right text-sm shadow-none ring-0 focus-visible:border-0 focus-visible:ring-0 dark:bg-transparent"
-              aria-label={`Cargo de ${item.name}`}
-              onChange={(event) =>
-                onUpdateValue({ priceDelta: event.target.value })
-              }
-            />
-            <span className="text-xs text-muted-foreground">{currency}</span>
-          </div>
-        </div>
-      )}
+
     </div>
   )
 }

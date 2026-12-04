@@ -154,6 +154,10 @@ export interface Variant {
   name: string
   /** SKU propio: el del artículo más el sufijo de la presentación (XVA101A). */
   sku: string | null
+  /** Presentación de inventario que descuenta esta variante. */
+  presentationId?: string | null
+  /** El precio es una excepción y no se sobrescribe con el extra global. */
+  priceOverridden?: boolean
   /** Presentación que el menú muestra por defecto. */
   isPrimary: boolean
   priceAdjust: string
@@ -227,6 +231,10 @@ export interface OptionValue {
   id: string
   name: string
   kitchenLabel: string | null
+  /** Presentación del insumo que representa la opción. */
+  presentationId?: string | null
+  /** Opción «Sin …»: no cobra y quita el ingrediente. */
+  isNoOption?: boolean
   sortOrder: number
   isActive: boolean
 }
@@ -236,6 +244,8 @@ export interface OptionGroup {
   id: string
   name: string
   description: string | null
+  /** Si existe, el grupo se administra desde las presentaciones del insumo. */
+  ingredientId?: string | null
   sortOrder: number
   isActive: boolean
   values: OptionValue[]
@@ -263,6 +273,7 @@ export interface OptionEffect {
   recipeIngredientId: string | null
   replacesIngredientId: string | null
   ingredientId: string | null
+  presentationId?: string | null
   quantity: string | null
   /** Multiplicador de la cantidad al agregar (solo UI; no se persiste). */
   multiplier?: number
@@ -277,6 +288,8 @@ export interface ItemOptionValue {
   /** Opción propia del artículo; no modifica la biblioteca. */
   customName: string | null
   priceDelta: string
+  /** El precio es una excepción de este artículo. */
+  priceOverridden?: boolean
   /** Multiplicador de consumo de la receta (tamaños). */
   scaleFactor: string
   isDefault: boolean
@@ -286,6 +299,8 @@ export interface ItemOptionValue {
     id: string
     name: string
     kitchenLabel: string | null
+    presentationId?: string | null
+    isNoOption?: boolean
     isActive: boolean
   } | null
   effects?: OptionEffect[]
@@ -321,7 +336,13 @@ export interface ItemOptionGroup {
   minSelect: number
   maxSelect: number | null
   sortOrder: number
-  group: { id: string; name: string; description?: string | null }
+  group: {
+    id: string
+    name: string
+    description?: string | null
+    isActive?: boolean
+    ingredientId?: string | null
+  }
   values: ItemOptionValue[]
 }
 
@@ -379,6 +400,8 @@ export interface ItemListItem {
    */
   imageName: string | null
   price: string
+  /** Costo manual cuando el artículo no tiene receta. */
+  manualCost: string | null
   taxRate: string | null
   /** Estación primaria de cocina para el modo Avanzado. */
   defaultStationId: string | null
@@ -431,7 +454,15 @@ export interface Exclusion {
 export interface ComboComponent {
   id: string
   quantity: number
-  componentItem: { id: string; name: string; price: string; isActive: boolean }
+  componentItem: {
+    id: string
+    name: string
+    price: string
+    isActive: boolean
+    manualCost: string | null
+    /** Grupos de opciones del artículo del combo. */
+    optionGroups?: ItemOptionGroup[]
+  }
   variant: { id: string; name: string; priceAdjust: string } | null
 }
 
@@ -454,6 +485,11 @@ export interface RecipeIngredient {
   /** `null` = común a todas las presentaciones. */
   variantId: string | null
   variantName: string | null
+  /** Presentación del insumo consumido. */
+  presentationId: string | null
+  /** Presentación del insumo producido a la que aplica (recetas de insumo). */
+  scopePresentationId: string | null
+  scopePresentationName: string | null
   quantity: string
   label: string | null
   isOptional: boolean
@@ -534,9 +570,35 @@ export interface ItemDetail extends ItemListItem {
 export type ArticleListItem = ItemListItem
 export type ArticleDetail = ItemDetail
 
+export interface IngredientPresentation {
+  id: string
+  name: string
+  sku: string | null
+  isDefault: boolean
+  isActive: boolean
+  sortOrder: number
+  /** Imagen propia de la presentación (opcional). */
+  imageUrl?: string | null
+  imageAssetId?: string | null
+  currentStock: string
+  organizationStock: string
+  minStock: string
+  maxStock: string | null
+  unitCost: string | null
+  extraPrice: string
+  location: { id: string; name: string; isCore: boolean } | null
+  isLowStock: boolean
+  branchStocks?: Array<{
+    branchId: string
+    branch?: { id: string; name: string }
+    quantity: string
+  }>
+}
+
 export interface Ingredient {
   id: string
   name: string
+  notes?: string | null
   sku: string | null
   /** Unidad canónica de almacenamiento (G, ML o UNIT). */
   baseUnit: UnitCode
@@ -560,6 +622,8 @@ export interface Ingredient {
   minStock: string
   maxStock: string | null
   unitCost: string | null
+  /** Presentaciones de la familia; el stock del insumo es el total. */
+  presentations?: IngredientPresentation[]
   isActive: boolean
   isLowStock: boolean
   deficit: string
@@ -631,6 +695,8 @@ export interface InventoryMovement {
   createdAt: string
   /** Nombre del insumo en el momento del movimiento (snapshot). */
   ingredientName: string
+  /** Nombre de la presentación en el momento del movimiento. */
+  presentationName?: string | null
   /** Unidad visible del insumo en ese momento. */
   displayUnit: UnitCode
   /** `null` si el producto se eliminó; el kardex se conserva. */
@@ -683,9 +749,13 @@ export function unitLabel(unit: UnitCode): string {
 const moneyFormatters = new Map<string, Intl.NumberFormat>()
 
 /** Formateador por moneda; se cachea porque `Intl` es costoso de crear. */
-function moneyFormatter(currency: string): Intl.NumberFormat {
+function moneyFormatter(
+  currency: string,
+  display: "code" | "narrowSymbol"
+): Intl.NumberFormat {
   const code = currency || "MXN"
-  const cached = moneyFormatters.get(code)
+  const key = `${code}:${display}`
+  const cached = moneyFormatters.get(key)
   if (cached) return cached
 
   let formatter: Intl.NumberFormat
@@ -693,18 +763,18 @@ function moneyFormatter(currency: string): Intl.NumberFormat {
     formatter = new Intl.NumberFormat("es-MX", {
       style: "currency",
       currency: code,
-      currencyDisplay: "code",
+      currencyDisplay: display,
     })
   } catch {
     // Código inválido: se cae a la moneda por defecto del negocio.
     formatter = new Intl.NumberFormat("es-MX", {
       style: "currency",
       currency: "MXN",
-      currencyDisplay: "code",
+      currencyDisplay: display,
     })
   }
 
-  moneyFormatters.set(code, formatter)
+  moneyFormatters.set(key, formatter)
   return formatter
 }
 
@@ -741,7 +811,20 @@ export function formatMoney(
   value: string | number,
   currency = "MXN"
 ): string {
-  return moneyFormatter(currency).format(Number(value))
+  return moneyFormatter(currency, "code").format(Number(value))
+}
+
+/**
+ * Importe con solo el símbolo de la moneda (`$1,234.50`).
+ *
+ * Se usa en Catálogo e Inventario, donde el código ISO (`MXN`) distrae; POS y
+ * cobros siguen mostrando el código.
+ */
+export function formatMoneySymbol(
+  value: string | number,
+  currency = "MXN"
+): string {
+  return moneyFormatter(currency, "narrowSymbol").format(Number(value))
 }
 
 /**

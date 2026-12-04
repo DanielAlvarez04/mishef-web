@@ -4,6 +4,7 @@ import { apiFetch } from "@/lib/api"
 import type {
   Equivalence,
   ImportIngredientsMode,
+  Recipe,
   UnitCode,
 } from "@/lib/catalog"
 import { apiErrorMessage } from "@/lib/http-error"
@@ -27,8 +28,12 @@ function numeric(formData: FormData, key: string): number | undefined {
 }
 
 export interface IngredientPosPresentation {
+  presentationId?: string
   name: string
   price: number
+  /** El precio se editó y no debe seguir al extra global. */
+  priceOverridden?: boolean
+  priceAdjust?: number
 }
 
 export interface IngredientPosInput {
@@ -43,26 +48,73 @@ export interface IngredientPosData extends IngredientPosInput {
   itemId: string
 }
 
+export interface IngredientPresentationInput {
+  id?: string
+  name: string
+  sku?: string | null
+  isDefault?: boolean
+  isActive?: boolean
+  sortOrder?: number
+  unitCost?: number | null
+  minStock?: number | null
+  maxStock?: number | null
+  locationId?: string | null
+  extraPrice?: number
+}
+
+export interface IngredientPresentationSummary {
+  id: string
+  name: string
+  isDefault?: boolean
+  isActive?: boolean
+  sortOrder?: number
+}
+
 export async function createIngredient(
   formData: FormData,
-  pos?: IngredientPosInput
-): Promise<ActionResult<{ id: string; soldItemId?: string | null }>> {
-  return mutateApi<{ id: string; soldItemId?: string | null }>(
-    "/inventory/ingredients",
-    "POST",
-    {
-      name: text(formData, "name"),
-      displayUnit: text(formData, "displayUnit") as UnitCode,
-      categoryId: text(formData, "categoryId"),
-      locationId: text(formData, "locationId"),
-      unitCost: numeric(formData, "unitCost"),
-      maxStock: numeric(formData, "maxStock"),
-      currentStock: numeric(formData, "currentStock") ?? 0,
-      minStock: numeric(formData, "minStock") ?? 0,
-      ...(pos ? { pos } : {}),
-    },
-    INVENTORY_PATHS
+  pos?: IngredientPosInput,
+  presentations?: IngredientPresentationInput[]
+): Promise<
+  ActionResult<{
+    id: string
+    soldItemId?: string | null
+    presentations?: IngredientPresentationSummary[]
+  }>
+> {
+  return mutateApi<{
+    id: string
+    soldItemId?: string | null
+    presentations?: IngredientPresentationSummary[]
+  }>("/inventory/ingredients", "POST", {
+    name: text(formData, "name"),
+    notes: text(formData, "notes"),
+    displayUnit: text(formData, "displayUnit") as UnitCode,
+    categoryId: text(formData, "categoryId"),
+    locationId: text(formData, "locationId"),
+    unitCost: numeric(formData, "unitCost"),
+    maxStock: numeric(formData, "maxStock"),
+    currentStock: numeric(formData, "currentStock") ?? 0,
+    minStock: numeric(formData, "minStock") ?? 0,
+    ...(presentations && presentations.length > 0 ? { presentations } : {}),
+    ...(pos ? { pos } : {}),
+  }, INVENTORY_PATHS)
+}
+
+/** Receta que produce el insumo (o `null` si no tiene). */
+export async function getIngredientRecipe(
+  ingredientId: string
+): Promise<ActionResult<Recipe | null>> {
+  const result = await readApi<Recipe[]>(
+    `/catalog/recipes?producesIngredientId=${encodeURIComponent(
+      ingredientId
+    )}&includeInactive=true`
   )
+
+  if (!result.ok) {
+    return { ok: false, message: result.message }
+  }
+
+  return { ok: true, data: result.data?.[0] ?? null }
 }
 
 /** Datos del artículo POS vinculado a un insumo (o `null`). */
@@ -113,6 +165,7 @@ export async function createIngredientsBulk(
 
 export interface IngredientUpdateInput {
   name?: string
+  notes?: string
   displayUnit?: UnitCode
   categoryId?: string
   locationId?: string
@@ -120,13 +173,16 @@ export interface IngredientUpdateInput {
   maxStock?: number
   minStock?: number
   isActive?: boolean
+  presentations?: IngredientPresentationInput[]
 }
 
 export async function updateIngredient(
   id: string,
   input: Partial<IngredientUpdateInput>
-): Promise<ActionResult> {
-  return mutateApi(
+): Promise<
+  ActionResult<{ presentations?: IngredientPresentationSummary[] }>
+> {
+  return mutateApi<{ presentations?: IngredientPresentationSummary[] }>(
     `/inventory/ingredients/${id}`,
     "PATCH",
     input,
@@ -176,6 +232,8 @@ export async function activateIngredient(
 
 export interface AdjustmentInput {
   ingredientId: string
+  /** Presentación; si se omite se usa la predeterminada. */
+  presentationId?: string
   /** Cantidad con signo; negativa para salidas. */
   quantity: string
   unit?: UnitCode
@@ -191,6 +249,7 @@ export async function adjustStock(
     "POST",
     {
       ingredientId: input.ingredientId,
+      ...(input.presentationId ? { presentationId: input.presentationId } : {}),
       quantity: input.quantity,
       unit: input.unit,
       reason: input.reason,

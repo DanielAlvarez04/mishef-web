@@ -18,7 +18,6 @@ import {
 import { Switch } from "@/components/ui/switch"
 import { Button } from "@/components/ui/button"
 import type { PromotionType } from "@/lib/catalog"
-import { useCurrency } from "@/lib/currency"
 
 interface ComboPromotionOption {
   key: string
@@ -68,7 +67,6 @@ export function ComboPromotionFields({
   components: ComboPromotionOption[]
   disabled?: boolean
 }) {
-  const currency = useCurrency()
   return (
     <section className="flex flex-col gap-4">
       <div className="flex items-center justify-between gap-3 rounded-md border px-3 py-2">
@@ -181,9 +179,6 @@ export function ComboPromotionFields({
               disabled={disabled}
               placeholder="0.00"
             />
-            <InputGroupAddon align="inline-end">
-              <InputGroupText>{currency}</InputGroupText>
-            </InputGroupAddon>
           </InputGroup>
         </Field>
       ) : null}
@@ -205,9 +200,6 @@ export function ComboPromotionFields({
               disabled={disabled}
               placeholder="0.00"
             />
-            <InputGroupAddon align="inline-end">
-              <InputGroupText>{currency}</InputGroupText>
-            </InputGroupAddon>
           </InputGroup>
         </Field>
       ) : null}

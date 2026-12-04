@@ -19,6 +19,7 @@ import {
   type OptionGroupPreset,
   type Recipe,
 } from "@/lib/catalog"
+import { CurrencyProvider } from "@/lib/currency"
 import { requireAnyRole } from "@/lib/session"
 
 export default async function CatalogPage() {
@@ -34,7 +35,7 @@ export default async function CatalogPage() {
     optionGroupsResponse,
     optionPresetsResponse,
     branch,
-    stationsResponse,
+    kitchenSettingsResponse,
   ] = await Promise.all([
     apiFetch("/catalog/recipes?includeInactive=true"),
     // `includeArchived` trae los borradores de artículo de las recetas.
@@ -46,7 +47,7 @@ export default async function CatalogPage() {
     apiFetch("/catalog/option-groups"),
     apiFetch("/catalog/option-groups/presets"),
     getActiveBranch(),
-    apiFetch("/kitchen/stations"),
+    apiFetch("/kitchen/settings"),
   ])
 
   if (
@@ -95,31 +96,30 @@ export default async function CatalogPage() {
     optionPresetsResponse.json() as Promise<OptionGroupPreset[]>,
   ])
 
-  const stations: Array<{ id: string; name: string }> =
-    stationsResponse.ok
-      ? ((await stationsResponse.json()) as Array<{
-          id: string
-          name: string
-        }>)
-      : []
+  const kitchenSettings = kitchenSettingsResponse.ok
+    ? ((await kitchenSettingsResponse.json()) as { prepMinutes?: number })
+    : null
+  const businessPrepMinutes = kitchenSettings?.prepMinutes ?? 15
 
   return (
-    <CatalogClient
-      recipes={recipes}
-      articles={articles}
-      articleCategories={articleCategories}
-      recipeCategories={recipeCategories}
-      ingredientCategories={ingredientCategories}
-      ingredients={ingredients}
-      optionGroups={optionGroups}
-      optionPresets={
-        user.organizationUseCoreOptionGroups ? optionPresets : []
-      }
-      canManage={canManageCatalog(user.roles)}
-      branch={branch}
-      taxRate={user.organizationTaxRate}
-      stations={stations}
-    />
+    <CurrencyProvider currency={user.organizationCurrency} symbolOnly>
+      <CatalogClient
+        recipes={recipes}
+        articles={articles}
+        articleCategories={articleCategories}
+        recipeCategories={recipeCategories}
+        ingredientCategories={ingredientCategories}
+        ingredients={ingredients}
+        optionGroups={optionGroups}
+        optionPresets={
+          user.organizationUseCoreOptionGroups ? optionPresets : []
+        }
+        canManage={canManageCatalog(user.roles)}
+        branch={branch}
+        taxRate={user.organizationTaxRate}
+        businessPrepMinutes={businessPrepMinutes}
+      />
+    </CurrencyProvider>
   )
 }
 

@@ -15,3 +15,16 @@ export function jalapenoChipClass(active: boolean): string {
       : "border-muted-foreground/30 text-muted-foreground hover:bg-muted hover:text-foreground"
   )
 }
+
+/**
+ * Chip activo con el color principal del tema. El tamaño se define en cada uso
+ * para poder compartirlo entre chips compactos y chips de tipo de producto.
+ */
+export function primaryChipClass(active: boolean): string {
+  return cn(
+    "rounded-full shadow-none",
+    active
+      ? "border-primary/60 bg-primary/10 text-primary hover:bg-primary/20 hover:text-primary dark:border-primary/50 dark:bg-primary/15 dark:hover:bg-primary/25"
+      : "border-muted-foreground/30 text-muted-foreground hover:bg-muted hover:text-foreground"
+  )
+}

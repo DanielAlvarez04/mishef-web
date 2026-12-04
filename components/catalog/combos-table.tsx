@@ -15,7 +15,6 @@ import {
   DataTable,
   DATA_TABLE_ALL,
   type DataTableFilter,
-  type DataTableViewMode,
 } from "@/components/data-table/data-table"
 import {
   AlertDialog,
@@ -29,7 +28,6 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
-import { Checkbox } from "@/components/ui/checkbox"
 import {
   ContextMenuContent,
   ContextMenuGroup,
@@ -37,17 +35,14 @@ import {
   ContextMenuItem,
   ContextMenuSeparator,
 } from "@/components/ui/context-menu"
-import { Label } from "@/components/ui/label"
 import {
   PROMOTION_TYPE_LABELS,
   type ArticleListItem,
   type PromotionType,
   type Recipe,
 } from "@/lib/catalog"
-import { ACTIVE_FILTER_OUTLINE, cn } from "@/lib/utils"
 import { useMoney } from "@/lib/currency"
 
-import { ComboCards } from "./combo-cards"
 import {
   COMBO_COLUMN_LABELS,
   createComboColumns,
@@ -62,8 +57,6 @@ export function CombosTable({
   combos,
   recipes,
   canManage,
-  viewMode,
-  onViewModeChange,
   onCreate,
   onEdit,
   onActivate,
@@ -73,8 +66,6 @@ export function CombosTable({
   combos: ArticleListItem[]
   recipes: Recipe[]
   canManage: boolean
-  viewMode: DataTableViewMode
-  onViewModeChange: (mode: DataTableViewMode) => void
   onCreate: () => void
   onEdit: (combo: ArticleListItem) => void
   onActivate: (combo: ArticleListItem) => Promise<boolean>
@@ -115,42 +106,29 @@ export function CombosTable({
     })
   }, [combos, globalFilter, promotionFilter])
 
+  // La selección puede incluir combos fuera del filtro actual; las acciones
+  // masivas deben operar sobre todo lo seleccionado.
   const selectedCombos = React.useMemo(
-    () => filtered.filter((combo) => rowSelection[combo.id]),
-    [filtered, rowSelection]
+    () => combos.filter((combo) => rowSelection[combo.id]),
+    [combos, rowSelection]
   )
   const selectedCount = selectedCombos.length
 
-  const allSelected =
-    filtered.length > 0 && filtered.every((combo) => rowSelection[combo.id])
-  const someSelected =
-    !allSelected && filtered.some((combo) => rowSelection[combo.id])
+  const allCombosSelected =
+    combos.length > 0 && combos.every((combo) => rowSelection[combo.id])
+  const someCombosSelected = combos.some((combo) => rowSelection[combo.id])
 
-  const toggleAllSelected = React.useCallback(
-    (selected: boolean) => {
-      setRowSelection((prev) => {
-        const next = { ...prev }
-        for (const combo of filtered) {
-          if (selected) next[combo.id] = true
-          else delete next[combo.id]
-        }
-        return next
-      })
-    },
-    [filtered]
-  )
+  /** Selecciona todos los combos de la tabla, aunque no pasen los filtros. */
+  const selectAllCombos = React.useCallback(() => {
+    setRowSelection(
+      Object.fromEntries(combos.map((combo) => [combo.id, true]))
+    )
+  }, [combos])
 
-  const setCardSelected = React.useCallback(
-    (id: string, selected: boolean) => {
-      setRowSelection((prev) => {
-        const next = { ...prev }
-        if (selected) next[id] = true
-        else delete next[id]
-        return next
-      })
-    },
-    []
-  )
+  /** Limpia toda la selección, incluida la que quedó fuera del filtro. */
+  const clearSelection = React.useCallback(() => {
+    setRowSelection({})
+  }, [])
 
   const promotionTypes = Object.keys(PROMOTION_TYPE_LABELS) as PromotionType[]
 
@@ -208,8 +186,21 @@ export function CombosTable({
         selectable: canManage,
         recipes,
         money,
+        selectAll: selectAllCombos,
+        clearSelection,
+        allSelected: allCombosSelected,
+        someSelected: someCombosSelected,
       }),
-    [actions, canManage, recipes, money]
+    [
+      actions,
+      canManage,
+      recipes,
+      money,
+      selectAllCombos,
+      clearSelection,
+      allCombosSelected,
+      someCombosSelected,
+    ]
   )
 
   async function confirmPendingAction() {
@@ -247,43 +238,12 @@ export function CombosTable({
         enableRowSelection={canManage}
         tableClassName="[&_td]:py-1.5"
         initialSorting={[{ id: "name", desc: false }]}
-        layout="sidebar"
         search={{
           label: "Buscar combo",
           placeholder: "Buscar por nombre",
           value: globalFilter,
           onValueChange: setGlobalFilter,
         }}
-        selectionToggle={
-          canManage ? (
-            <div
-              className={cn(
-                "flex h-9 items-center gap-2 rounded-md border border-input bg-transparent px-2.5 shadow-xs dark:bg-input/30",
-                (allSelected || someSelected) && ACTIVE_FILTER_OUTLINE
-              )}
-            >
-              <Checkbox
-                id="combos-select-all"
-                checked={allSelected}
-                indeterminate={someSelected}
-                disabled={filtered.length === 0}
-                onCheckedChange={(value) => toggleAllSelected(!!value)}
-                aria-label="Seleccionar todos"
-              />
-              <Label
-                htmlFor="combos-select-all"
-                className={cn(
-                  "text-sm font-medium whitespace-nowrap",
-                  allSelected || someSelected
-                    ? "text-foreground"
-                    : "text-muted-foreground"
-                )}
-              >
-                Seleccionar todos
-              </Label>
-            </div>
-          ) : null
-        }
         filters={filters}
         activeFilterCount={activeFilterCount}
         onClearFilters={clearFilters}
@@ -303,21 +263,9 @@ export function CombosTable({
         }
         showColumnToggle={canManage}
         columnLabels={COMBO_COLUMN_LABELS}
-        viewMode={viewMode}
-        onViewModeChange={onViewModeChange}
-        cardColumnsStorageKey="catalog-card-columns"
-        cardsView={(rows) => (
-          <ComboCards
-            combos={rows}
-            actions={actions}
-            canSelect={canManage}
-            selectedIds={rowSelection}
-            onSelectedChange={setCardSelected}
-          />
-        )}
         actions={
           canManage ? (
-            <Button onClick={onCreate} className="w-full">
+            <Button onClick={onCreate}>
               <PlusIcon className="size-4 shrink-0" />
               <span className="truncate">Nuevo producto</span>
             </Button>

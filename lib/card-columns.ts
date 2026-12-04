@@ -18,15 +18,6 @@ export interface CardColumnsPreference {
   max: number
 }
 
-/** Tamaño de las tarjetas del catálogo (artículos, recetas y combos). */
-export const CATALOG_CARD_COLUMNS: CardColumnsPreference = {
-  storageKey: "catalog-card-columns",
-  cssVar: "--np-card-columns-catalog",
-  fallback: 6,
-  min: 4,
-  max: 7,
-}
-
 /** Tamaño de las tarjetas de menús. */
 export const MENUS_CARD_COLUMNS: CardColumnsPreference = {
   storageKey: "menus-card-columns",
@@ -46,7 +37,6 @@ export const POS_CARD_COLUMNS: CardColumnsPreference = {
 }
 
 export const CARD_COLUMNS_PREFERENCES = [
-  CATALOG_CARD_COLUMNS,
   MENUS_CARD_COLUMNS,
   POS_CARD_COLUMNS,
 ] as const

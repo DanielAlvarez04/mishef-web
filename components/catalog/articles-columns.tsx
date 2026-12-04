@@ -144,6 +144,67 @@ function ArticleColumnHeader({
   )
 }
 
+/**
+ * Badge de los artículos que se publican desde una receta. El hover card
+ * muestra la receta (o recetas) de origen y su estado.
+ */
+function PublishedFromRecipeBadge({
+  recipes,
+  count,
+}: {
+  recipes: ArticleListItem["recipes"]
+  /** Conteo de respaldo cuando la lista completa no viene cargada. */
+  count: number
+}) {
+  const list = recipes ?? []
+
+  return (
+    <HoverCard>
+      <HoverCardTrigger
+        render={<button type="button" />}
+        className={cn(
+          badgeVariants({ variant: "outline", size: "sm" }),
+          "cursor-default border-primary/90 bg-primary/5 text-primary/90 dark:border-chart-1/90 dark:bg-primary/10 dark:text-chart-1"
+        )}
+        aria-label="Publicado desde una receta. Ver detalle"
+      >
+        <BlenderIcon />
+      </HoverCardTrigger>
+      <HoverCardContent align="start" size="sm" className="w-64">
+        <p className="px-2 pb-1 text-xs font-medium text-muted-foreground">
+          {count === 1 ? "Receta" : "Recetas"}
+        </p>
+        {list.length > 0 ? (
+          <div className="flex flex-col gap-0.5">
+            {list.map((recipe) => (
+              <div
+                key={recipe.id}
+                className="flex items-center justify-between gap-2 rounded-md px-2 py-1 text-xs"
+              >
+                <span className="min-w-0 truncate" title={recipe.name}>
+                  {recipe.name}
+                </span>
+                {recipe.isActive ? null : (
+                  <Badge variant="outline" className="shrink-0 text-[10px]">
+                    Inactiva
+                  </Badge>
+                )}
+              </div>
+            ))}
+          </div>
+        ) : (
+          <p className="px-2 py-1 text-muted-foreground">
+            {count} {count === 1 ? "receta" : "recetas"}.
+          </p>
+        )}
+        <p className="mt-1 border-t px-2 pt-1.5 text-[11px] text-muted-foreground">
+          El artículo se edita desde la receta.
+        </p>
+      </HoverCardContent>
+    </HoverCard>
+  )
+}
+
 export interface ArticleRowActions {
   onEdit: (article: ArticleListItem) => void
   onActivate: (article: ArticleListItem) => void
@@ -365,6 +426,22 @@ function articleRecipeCost(recipe: Recipe | null | undefined): number | null {
 }
 
 /**
+ * Costo del artículo: la receta manda; si no tiene, se usa el costo manual.
+ */
+function articleCost(
+  article: ArticleListItem,
+  recipe: Recipe | null | undefined
+): number | null {
+  const recipeCost = articleRecipeCost(recipe)
+  if (recipeCost !== null) return recipeCost
+
+  const manual = article.manualCost === null ? null : Number(article.manualCost)
+  return manual !== null && Number.isFinite(manual) && manual > 0
+    ? manual
+    : null
+}
+
+/**
  * Definición de columnas de la tabla de artículos.
  *
  * Selección · Artículo · Precio/Sugerido · Costo ($/%) · Margen ($/%) ·
@@ -386,6 +463,14 @@ export function createArticleColumns(
     renderGroup?: (article: ArticleListItem) => ReactNode
     /** Formateador de importes ligado a la moneda de la organización. */
     money: MoneyFormatter
+    /** Selecciona todos los artículos de la tabla, no solo los filtrados. */
+    selectAll: () => void
+    /** Limpia toda la selección de artículos. */
+    clearSelection: () => void
+    /** Todos los artículos de la tabla están seleccionados. */
+    allSelected: boolean
+    /** Hay al menos un artículo seleccionado. */
+    someSelected: boolean
   }
 ) {
   const { money } = options
@@ -397,21 +482,38 @@ export function createArticleColumns(
       ? [
           columnHelper.display({
             id: "select",
-            header: ({ table }) => (
-              <div className="flex items-center justify-center">
-                <Checkbox
-                  checked={table.getIsAllPageRowsSelected()}
-                  indeterminate={
-                    table.getIsSomePageRowsSelected() &&
-                    !table.getIsAllPageRowsSelected()
-                  }
-                  onCheckedChange={(value) =>
-                    table.toggleAllPageRowsSelected(!!value)
-                  }
-                  aria-label="Seleccionar todos los registros de la página"
-                />
-              </div>
-            ),
+            header: ({ table }) => {
+              const allPage = table.getIsAllPageRowsSelected()
+
+              return (
+                <div className="flex items-center justify-center">
+                  <Checkbox
+                    checked={options.allSelected}
+                    indeterminate={!options.allSelected && options.someSelected}
+                    onCheckedChange={() => {
+                      // 1) página visible, 2) todos los artículos, 3) limpiar.
+                      if (!allPage) table.toggleAllPageRowsSelected(true)
+                      else if (!options.allSelected) options.selectAll()
+                      else options.clearSelection()
+                    }}
+                    aria-label={
+                      options.allSelected
+                        ? "Quitar la selección"
+                        : allPage
+                          ? "Seleccionar todos los artículos"
+                          : "Seleccionar la página visible"
+                    }
+                    title={
+                      options.allSelected
+                        ? "Quitar la selección"
+                        : allPage
+                          ? "Seleccionar todos los artículos"
+                          : "Seleccionar la página visible"
+                    }
+                  />
+                </div>
+              )
+            },
             cell: ({ row }) => (
               <div className="flex items-center justify-center">
                 <Checkbox
@@ -461,15 +563,10 @@ export function createArticleColumns(
               onEditCombo={actions.onEditCombo}
             />
             {hasRecipe ? (
-              <Badge
-                variant="outline"
-                size="sm"
-                title="Publicado desde una receta"
-                aria-label="Publicado desde una receta"
-                className="border-primary/90 bg-primary/5 text-primary/90 dark:border-chart-1/90 dark:bg-primary/10 dark:text-chart-1"
-              >
-                <BlenderIcon />
-              </Badge>
+              <PublishedFromRecipeBadge
+                recipes={row.original.recipes}
+                count={row.original.recipes?.length ?? row.original._count.recipes}
+              />
             ) : null}
             {row.original.isActive ? null : (
               <Badge
@@ -512,7 +609,7 @@ export function createArticleColumns(
 
         const recipe = recipeByItemId.get(row.original.id)
         const suggested = suggestedPriceFromCost(
-          articleRecipeCost(recipe),
+          articleCost(row.original, recipe),
           row.original.taxRate ?? options.taxRate
         )
 
@@ -534,7 +631,7 @@ export function createArticleColumns(
 
     columnHelper.accessor(
       (article) => {
-        const cost = articleRecipeCost(recipeByItemId.get(article.id))
+        const cost = articleCost(article, recipeByItemId.get(article.id))
         if (cost === null) return null
         const netPrice = priceWithoutTax(
           Number(article.price),
@@ -550,11 +647,14 @@ export function createArticleColumns(
             suffix="($/%)"
             column={column}
             align="right"
-            hint="Costo estimado del artículo y su porcentaje sobre el precio sin IVA."
+            hint="Costo del artículo (receta o costo manual) y su porcentaje sobre el precio sin IVA."
           />
         ),
         cell: ({ row }) => {
-          const cost = articleRecipeCost(recipeByItemId.get(row.original.id))
+          const cost = articleCost(
+            row.original,
+            recipeByItemId.get(row.original.id)
+          )
           if (cost === null) {
             return <span className="block text-right">—</span>
           }
@@ -581,7 +681,7 @@ export function createArticleColumns(
 
     columnHelper.accessor(
       (article) => {
-        const cost = articleRecipeCost(recipeByItemId.get(article.id))
+        const cost = articleCost(article, recipeByItemId.get(article.id))
         if (cost === null) return null
         const netPrice = priceWithoutTax(
           Number(article.price),
@@ -602,7 +702,10 @@ export function createArticleColumns(
           />
         ),
         cell: ({ row }) => {
-          const cost = articleRecipeCost(recipeByItemId.get(row.original.id))
+          const cost = articleCost(
+            row.original,
+            recipeByItemId.get(row.original.id)
+          )
           const netPrice = priceWithoutTax(
             Number(row.original.price),
             row.original.taxRate ?? options.taxRate
@@ -695,7 +798,7 @@ export function createArticleColumns(
       ),
       cell: ({ row }) => (
         <div className="flex items-center justify-end">
-          <MenusCountBadge count={row.original.menus?.length ?? 0} />
+          <MenusCountBadge menus={row.original.menus ?? []} />
         </div>
       ),
       enableSorting: false,

@@ -33,20 +33,21 @@ test.describe("inventario móvil", () => {
     await openRoute(page, "/inventory")
 
     const toggle = page.getByRole("switch")
+    const summary = page.getByText("Insumos activos").first()
     await expect(toggle).toBeVisible()
     await expect(toggle).toHaveAttribute("aria-checked", "true")
-    await expect(page.getByText("Estado del inventario")).toBeVisible()
+    await expect(summary).toBeVisible()
 
     await toggle.click()
     await expect(toggle).toHaveAttribute("aria-checked", "false")
-    await expect(page.getByText("Estado del inventario")).toBeHidden()
+    await expect(summary).toBeHidden()
 
     await page.reload()
     await expect(page.getByRole("switch")).toHaveAttribute(
       "aria-checked",
       "false"
     )
-    await expect(page.getByText("Estado del inventario")).toBeHidden()
+    await expect(summary).toBeHidden()
 
     await page.getByRole("switch").click()
     await expect(page.getByRole("switch")).toHaveAttribute(

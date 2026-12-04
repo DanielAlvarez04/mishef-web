@@ -318,6 +318,14 @@ export function createRecipeColumns(
     articles: ArticleListItem[]
     taxRate: string
     money: MoneyFormatter
+    /** Selecciona todas las recetas de la tabla, no solo las filtradas. */
+    selectAll: () => void
+    /** Limpia toda la selección de recetas. */
+    clearSelection: () => void
+    /** Todas las recetas de la tabla están seleccionadas. */
+    allSelected: boolean
+    /** Hay al menos una receta seleccionada. */
+    someSelected: boolean
   }
 ) {
   const { money } = options
@@ -347,21 +355,38 @@ export function createRecipeColumns(
       ? [
           columnHelper.display({
             id: "select",
-            header: ({ table }) => (
-              <div className="flex items-center justify-center">
-                <Checkbox
-                  checked={table.getIsAllPageRowsSelected()}
-                  indeterminate={
-                    table.getIsSomePageRowsSelected() &&
-                    !table.getIsAllPageRowsSelected()
-                  }
-                  onCheckedChange={(value) =>
-                    table.toggleAllPageRowsSelected(!!value)
-                  }
-                  aria-label="Seleccionar todos los registros de la página"
-                />
-              </div>
-            ),
+            header: ({ table }) => {
+              const allPage = table.getIsAllPageRowsSelected()
+
+              return (
+                <div className="flex items-center justify-center">
+                  <Checkbox
+                    checked={options.allSelected}
+                    indeterminate={!options.allSelected && options.someSelected}
+                    onCheckedChange={() => {
+                      // 1) página visible, 2) todas las recetas, 3) limpiar.
+                      if (!allPage) table.toggleAllPageRowsSelected(true)
+                      else if (!options.allSelected) options.selectAll()
+                      else options.clearSelection()
+                    }}
+                    aria-label={
+                      options.allSelected
+                        ? "Quitar la selección"
+                        : allPage
+                          ? "Seleccionar todas las recetas"
+                          : "Seleccionar la página visible"
+                    }
+                    title={
+                      options.allSelected
+                        ? "Quitar la selección"
+                        : allPage
+                          ? "Seleccionar todas las recetas"
+                          : "Seleccionar la página visible"
+                    }
+                  />
+                </div>
+              )
+            },
             cell: ({ row }) => (
               <div className="flex items-center justify-center">
                 <Checkbox
@@ -671,9 +696,7 @@ export function createRecipeColumns(
         ),
         cell: ({ row }) => (
           <div className="flex items-center justify-end">
-            <MenusCountBadge
-              count={articleForRecipe(row.original)?.menus?.length ?? 0}
-            />
+            <MenusCountBadge menus={articleForRecipe(row.original)?.menus ?? []} />
           </div>
         ),
         enableSorting: false,

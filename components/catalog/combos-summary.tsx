@@ -9,18 +9,13 @@ import {
 } from "lucide-react"
 
 import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card"
-import {
   formatMarginPercent,
   type ArticleListItem,
   type Recipe,
 } from "@/lib/catalog"
 import { useMoney } from "@/lib/currency"
+
+import { KpiCard } from "@/components/kpi-card"
 
 import { comboCost, comboPricing } from "./combo-metrics"
 
@@ -70,72 +65,41 @@ export function CombosSummary({
   }, [combos, recipes])
 
   return (
-    <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-      <Card size="sm">
-        <CardHeader className="pb-2">
-          <CardDescription className="flex items-center gap-1.5">
-            <GroupIcon className="size-4" />
-            Combos
-          </CardDescription>
-          <CardTitle className="text-2xl tabular-nums">
-            {metrics.active} activo{metrics.active === 1 ? "" : "s"}
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="text-xs text-muted-foreground">
-          {combos.length} en total.
-        </CardContent>
-      </Card>
-
-      <Card size="sm">
-        <CardHeader className="pb-2">
-          <CardDescription className="flex items-center gap-1.5">
-            <TicketPercentIcon className="size-4" />
-            Con promoción
-          </CardDescription>
-          <CardTitle className="text-2xl tabular-nums">
-            {metrics.withPromotion}
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="text-xs text-muted-foreground">
-          {metrics.withoutPromotion} sin promoción activa.
-        </CardContent>
-      </Card>
-
-      <Card size="sm">
-        <CardHeader className="pb-2">
-          <CardDescription className="flex items-center gap-1.5">
-            <CircleDollarSignIcon className="size-4" />
-            Precio promedio
-          </CardDescription>
-          <CardTitle className="text-2xl tabular-nums">
-            {metrics.averagePrice === null
-              ? "—"
-              : money(metrics.averagePrice)}
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="text-xs text-muted-foreground">
-          Precio normal de los combos.
-        </CardContent>
-      </Card>
-
-      <Card size="sm">
-        <CardHeader className="pb-2">
-          <CardDescription className="flex items-center gap-1.5">
-            <PercentIcon className="size-4" />
-            Margen promedio
-          </CardDescription>
-          <CardTitle className="text-2xl tabular-nums">
-            {metrics.averageMargin === null
-              ? "—"
-              : formatMarginPercent(metrics.averageMarginPercent)}
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="text-xs text-muted-foreground">
-          {metrics.averageMargin === null
+    <div className="grid auto-rows-fr grid-cols-2 gap-4 sm:grid-cols-4">
+      <KpiCard
+        icon={GroupIcon}
+        value={metrics.active}
+        title="Combos activos"
+        hint={`${combos.length} en total.`}
+      />
+      <KpiCard
+        icon={TicketPercentIcon}
+        value={metrics.withPromotion}
+        title="Con promoción"
+        hint={`${metrics.withoutPromotion} sin promoción activa.`}
+      />
+      <KpiCard
+        icon={CircleDollarSignIcon}
+        value={
+          metrics.averagePrice === null ? "—" : money(metrics.averagePrice)
+        }
+        title="Precio promedio"
+        hint="Precio normal de los combos."
+      />
+      <KpiCard
+        icon={PercentIcon}
+        value={
+          metrics.averageMargin === null
+            ? "—"
+            : formatMarginPercent(metrics.averageMarginPercent)
+        }
+        title="Margen promedio"
+        hint={
+          metrics.averageMargin === null
             ? "Sin costos completos."
-            : `${money(metrics.averageMargin)} por combo, sobre el precio efectivo.`}
-        </CardContent>
-      </Card>
+            : `${money(metrics.averageMargin)} por combo, sobre el precio efectivo.`
+        }
+      />
     </div>
   )
 }

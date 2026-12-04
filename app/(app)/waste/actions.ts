@@ -4,7 +4,9 @@ import { mutateApi, type ActionResult } from "@/lib/server-api"
 import type { WasteReasonCode } from "@/lib/waste"
 
 export interface WasteInput {
-  ingredientId: string
+  ingredientId?: string
+  itemId?: string
+  presentationId?: string
   quantity: string
   reason: WasteReasonCode
   note?: string

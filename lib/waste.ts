@@ -16,6 +16,7 @@ export const WASTE_REASONS: Array<{ value: WasteReasonCode; label: string }> = [
 export interface WasteItem {
   id: string
   ingredientName: string
+  presentationName?: string | null
   quantity: string
   displayUnit: string
   reason: WasteReasonCode
@@ -32,11 +33,23 @@ export interface WasteList {
   byReason: Array<{ reason: WasteReasonCode; count: number; cost: number }>
 }
 
+export interface WasteProduct {
+  id: string
+  name: string
+  category?: { id: string; name: string } | null
+}
+
 export interface WasteIngredient {
   id: string
   name: string
   displayUnit: string
   currentStock?: string
+  presentations?: Array<{
+    id: string
+    name: string
+    isDefault: boolean
+    isActive: boolean
+  }>
 }
 
 export function reasonLabel(reason: string): string {

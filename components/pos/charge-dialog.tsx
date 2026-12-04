@@ -154,6 +154,7 @@ export function ChargeDialog({
   canConfirm,
   mercadoPago,
   displayTipPercent = null,
+  displayPaymentMethod = null,
   initialSummary = null,
   embedded = false,
   onClose,
@@ -165,6 +166,8 @@ export function ChargeDialog({
   mercadoPago: MercadoPagoPointConfig
   /** Propina elegida por el cliente en la pantalla, si la hay. */
   displayTipPercent?: number | null
+  /** Método de pago elegido por el cliente en la pantalla. */
+  displayPaymentMethod?: PaymentMethod | null
   /** Resumen precargado por el POS para abrir el diálogo sin esperar. */
   initialSummary?: ChargeSummary | null
   /** Renderiza solo el contenido, para reutilizarlo dentro de otro diálogo. */
@@ -189,7 +192,9 @@ export function ChargeDialog({
   const [localPayments, setLocalPayments] = React.useState<ChargePayment[]>([])
   const fullyPaidNotified = React.useRef(false)
 
-  const [method, setMethod] = React.useState<PaymentMethod>("CASH")
+  const [method, setMethod] = React.useState<PaymentMethod>(
+    displayPaymentMethod ?? "CASH"
+  )
   /**
    * Cuando el método es «Tarjeta», el cajero elige dónde cobrar:
    * - POINT: terminal integrada de Mercado Pago.

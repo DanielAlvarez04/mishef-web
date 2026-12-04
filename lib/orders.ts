@@ -259,6 +259,8 @@ export interface OrderItemOption {
   optionName: string
   kitchenLabel: string | null
   priceDelta: string
+  comboComponentId?: string | null
+  componentName?: string | null
 }
 
 export interface OrderItem {
@@ -623,6 +625,8 @@ export interface ComandaItem {
     groupName: string
     optionName: string
     priceDelta: string
+    comboComponentId?: string | null
+    componentName?: string | null
   }>
   exclusions: Array<{ ingredient: { name: string } }>
 }

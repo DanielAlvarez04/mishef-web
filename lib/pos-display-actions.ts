@@ -18,6 +18,23 @@ export async function createPosDisplay(input: {
   )
 }
 
+/**
+ * Emite un enlace nuevo para una pantalla existente.
+ *
+ * Se usa con pantallas antiguas que no guardaron su token; el enlace anterior
+ * deja de funcionar.
+ */
+export async function getPosDisplayLink(
+  id: string
+): Promise<ActionResult<PosDisplayCreated>> {
+  return mutateApi<PosDisplayCreated>(
+    `/pos/displays/${id}/link`,
+    "POST",
+    undefined,
+    DISPLAY_PATHS
+  )
+}
+
 /** Revoca una pantalla de cliente. */
 export async function revokePosDisplay(id: string): Promise<ActionResult> {
   return mutateApi(`/pos/displays/${id}`, "DELETE", undefined, DISPLAY_PATHS)

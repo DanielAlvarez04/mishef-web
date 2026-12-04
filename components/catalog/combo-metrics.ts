@@ -31,7 +31,8 @@ function recipeCostMap(recipes: Recipe[]) {
 
 /**
  * Costo real del combo: suma del costo de cada componente por su cantidad.
- * Devuelve `null` si algún componente no tiene costo calculable.
+ * Si un componente no tiene receta, se usa su costo manual. Devuelve `null` si
+ * algún componente no tiene costo calculable.
  */
 export function comboCost(
   combo: ArticleListItem,
@@ -54,22 +55,27 @@ export function comboCost(
       costs.base.get(itemId) ??
       (variantId ? (costs.variants.get(`${itemId}:${variantId}`) ?? null) : null)
 
-    if (!recipe) return null
+    let costPerUnit: number | null = null
 
-    let costPerUnit =
-      recipe.estimatedCost === null ? null : Number(recipe.estimatedCost)
+    if (recipe) {
+      costPerUnit =
+        recipe.estimatedCost === null ? null : Number(recipe.estimatedCost)
 
-    if (!exactVariantRecipe && variantId) {
-      const variantCost = recipe.variantCosts?.find(
-        (candidate) => candidate.variantId === variantId
-      )?.estimatedCost
+      if (!exactVariantRecipe && variantId) {
+        const variantCost = recipe.variantCosts?.find(
+          (candidate) => candidate.variantId === variantId
+        )?.estimatedCost
 
-      if (variantCost !== null && variantCost !== undefined) {
-        costPerUnit = Number(variantCost)
+        if (variantCost !== null && variantCost !== undefined) {
+          costPerUnit = Number(variantCost)
+        }
       }
+    } else {
+      const manualCost = component.componentItem.manualCost
+      costPerUnit = manualCost === null ? null : Number(manualCost)
     }
 
-    if (costPerUnit === null) return null
+    if (costPerUnit === null || !Number.isFinite(costPerUnit)) return null
 
     total += costPerUnit * component.quantity
   }
@@ -85,9 +91,82 @@ export interface ComboPricing {
   discount: number
 }
 
+/** Promoción mínima necesaria para calcular el precio efectivo. */
+export interface ComboPricePromotion {
+  type: ComboPromotion["type"]
+  value?: string | number | null
+  payQuantity?: number | null
+  getQuantity?: number | null
+  specialPrice?: string | number | null
+  freeItemId?: string | null
+  freeVariantId?: string | null
+  discountedItemId?: string | null
+  discountedVariantId?: string | null
+  isActive?: boolean
+}
+
 /**
- * Precio efectivo del combo. Para 2x1/3x2 se usa el promedio por unidad del
- * grupo de la promoción.
+ * Aplica una promoción al precio normal del combo.
+ *
+ * Para 2x1/3x2 se usa el promedio por unidad del grupo de la promoción. El IVA
+ * ya está incluido en los precios de los artículos del combo.
+ */
+export function effectiveComboPrice(
+  normal: number,
+  promotion: ComboPricePromotion | null,
+  componentPrice: (
+    itemId: string | null,
+    variantId: string | null
+  ) => number | null
+): number {
+  if (!promotion?.isActive || normal <= 0) return normal
+
+  let effective = normal
+
+  switch (promotion.type) {
+    case "PERCENT":
+      effective = normal * (1 - Number(promotion.value ?? 0) / 100)
+      break
+    case "FIXED":
+      effective = normal - Number(promotion.value ?? 0)
+      break
+    case "SPECIAL_PRICE":
+      effective = Number(promotion.specialPrice ?? normal)
+      break
+    case "BOGO":
+      effective = normal / 2
+      break
+    case "PAY_X_GET_Y": {
+      const pay = promotion.payQuantity ?? 1
+      const receive = promotion.getQuantity ?? 2
+      if (pay > 0 && receive > 0) {
+        effective = (normal * pay) / receive
+      }
+      break
+    }
+    case "FREE_ITEM": {
+      const price = componentPrice(
+        promotion.freeItemId ?? null,
+        promotion.freeVariantId ?? null
+      )
+      if (price !== null) effective = normal - price
+      break
+    }
+    case "SECOND_HALF_PRICE": {
+      const price = componentPrice(
+        promotion.discountedItemId ?? null,
+        promotion.discountedVariantId ?? null
+      )
+      if (price !== null) effective = normal - price / 2
+      break
+    }
+  }
+
+  return Math.min(normal, Math.max(0, effective))
+}
+
+/**
+ * Precio efectivo del combo a partir de sus componentes y su promoción.
  *
  * El IVA ya está incluido en los precios de los artículos del combo: ni el
  * costo ni el margen vuelven a descontarlo.
@@ -95,15 +174,6 @@ export interface ComboPricing {
 export function comboPricing(combo: ArticleListItem): ComboPricing {
   const normal = Number(combo.price)
   const promotion = combo.promotions?.[0] ?? null
-  const empty: ComboPricing = {
-    normal,
-    effective: normal,
-    promotion,
-    discount: 0,
-  }
-
-  if (!promotion?.isActive || normal <= 0) return empty
-
   const components = combo.comboComponents ?? []
   const componentPrice = (itemId: string | null, variantId: string | null) => {
     if (!itemId) return null
@@ -117,49 +187,7 @@ export function comboPricing(combo: ArticleListItem): ComboPricing {
     return component ? comboComponentPrice(component) : null
   }
 
-  let effective = normal
-
-  switch (promotion.type) {
-    case "PERCENT":
-      effective = normal * (1 - Number(promotion.value) / 100)
-      break
-    case "FIXED":
-      effective = normal - Number(promotion.value)
-      break
-    case "SPECIAL_PRICE":
-      effective = Number(promotion.specialPrice ?? normal)
-      break
-    case "BOGO": {
-      effective = normal / 2
-      break
-    }
-    case "PAY_X_GET_Y": {
-      const pay = promotion.payQuantity ?? 1
-      const receive = promotion.getQuantity ?? 2
-      if (pay > 0 && receive > 0) {
-        effective = (normal * pay) / receive
-      }
-      break
-    }
-    case "FREE_ITEM": {
-      const price = componentPrice(
-        promotion.freeItemId,
-        promotion.freeVariantId
-      )
-      if (price !== null) effective = normal - price
-      break
-    }
-    case "SECOND_HALF_PRICE": {
-      const price = componentPrice(
-        promotion.discountedItemId,
-        promotion.discountedVariantId
-      )
-      if (price !== null) effective = normal - price / 2
-      break
-    }
-  }
-
-  effective = Math.min(normal, Math.max(0, effective))
+  const effective = effectiveComboPrice(normal, promotion, componentPrice)
 
   return {
     normal,

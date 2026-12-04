@@ -31,20 +31,20 @@ interface InventoryClientProps {
   initialIngredients: Ingredient[]
   initialMovements: InventoryMovement[]
   inventoryReport: InventoryReport | null
+  articleCategories: Category[]
   branches: Branch[]
   canManage: boolean
   initialBranch: Branch | null
-  articleCategories: Category[]
 }
 
 export function InventoryClient({
   initialIngredients,
   initialMovements,
   inventoryReport,
+  articleCategories,
   branches,
   canManage,
   initialBranch,
-  articleCategories,
 }: InventoryClientProps) {
   const [branch] = useState<Branch | null>(initialBranch)
   const [showKpis, setShowKpis] = usePersistentBoolean("inventory-show-kpis")
@@ -148,6 +148,7 @@ export function InventoryClient({
           ingredient={null}
           categories={categories}
           locations={locations}
+          ingredients={initialIngredients}
           articleCategories={articleCategories}
           branchName={branch?.name ?? null}
         />
@@ -162,6 +163,7 @@ export function InventoryClient({
           ingredient={editing}
           categories={categories}
           locations={locations}
+          ingredients={initialIngredients}
           articleCategories={articleCategories}
           branchName={branch?.name ?? null}
         />

@@ -34,7 +34,10 @@ export interface RoundItemInput {
   notes?: string
   guestId?: string
   extras?: { extraId: string }[]
-  options?: { itemOptionValueId: string }[]
+  options?: {
+    itemOptionValueId: string
+    comboComponentId?: string | null
+  }[]
   excludedIngredientIds?: string[]
 }
 

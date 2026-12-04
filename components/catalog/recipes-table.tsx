@@ -3,11 +3,9 @@
 import * as React from "react"
 import {
   BlenderIcon,
-  ChevronDownIcon,
   PencilIcon,
   PlayIcon,
   PlusIcon,
-  TagsIcon,
   Trash2Icon,
   Undo2Icon,
   UploadIcon,
@@ -20,7 +18,6 @@ import {
   DataTable,
   DATA_TABLE_ALL,
   type DataTableFilter,
-  type DataTableViewMode,
 } from "@/components/data-table/data-table"
 import {
   AlertDialog,
@@ -34,8 +31,6 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
-import { ButtonGroup } from "@/components/ui/button-group"
-import { Checkbox } from "@/components/ui/checkbox"
 import {
   ContextMenuContent,
   ContextMenuGroup,
@@ -43,17 +38,8 @@ import {
   ContextMenuItem,
   ContextMenuSeparator,
 } from "@/components/ui/context-menu"
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
-import { Label } from "@/components/ui/label"
 import type { ArticleListItem, Category, Recipe } from "@/lib/catalog"
-import { ACTIVE_FILTER_OUTLINE, cn } from "@/lib/utils"
 
-import { RecipeCards } from "./recipe-cards"
 import {
   RECIPE_COLUMN_LABELS,
   createRecipeColumns,
@@ -65,8 +51,6 @@ export function RecipesTable({
   articles,
   categories,
   canManage,
-  viewMode,
-  onViewModeChange,
   taxRate,
   onCreate,
   onEdit,
@@ -77,16 +61,12 @@ export function RecipesTable({
   onDelete,
   onDeleteMany,
   onEditCombo,
-  onManageCategories,
 }: {
   recipes: Recipe[]
   /** Artículos (incluidos los borradores) para precios y presentaciones. */
   articles: ArticleListItem[]
   categories: Category[]
   canManage: boolean
-  /** Vista compartida con la tab de Artículos. */
-  viewMode: DataTableViewMode
-  onViewModeChange: (mode: DataTableViewMode) => void
   /** Tasa de IVA por defecto de la organización (fracción). */
   taxRate: string
   onCreate: () => void
@@ -100,7 +80,6 @@ export function RecipesTable({
   onDeleteMany: (recipes: Recipe[]) => Promise<boolean>
   /** Abre el combo indicado para editarlo. */
   onEditCombo: (comboId: string) => void
-  onManageCategories: () => void
 }) {
   const money = useMoney()
   const [globalFilter, setGlobalFilter] = React.useState("")
@@ -133,43 +112,31 @@ export function RecipesTable({
     })
   }, [recipes, globalFilter, categoryFilter, publication, produces])
 
+  // La selección puede incluir recetas fuera del filtro actual; las acciones
+  // masivas deben operar sobre todo lo seleccionado.
   const selected = React.useMemo(
-    () => filtered.filter((recipe) => rowSelection[recipe.id]),
-    [filtered, rowSelection]
+    () => recipes.filter((recipe) => rowSelection[recipe.id]),
+    [recipes, rowSelection]
   )
   const selectedCount = selected.length
 
-  // Selección masiva sobre lo filtrado (no solo la página visible).
-  const allSelected =
-    filtered.length > 0 && filtered.every((recipe) => rowSelection[recipe.id])
-  const someSelected =
-    !allSelected && filtered.some((recipe) => rowSelection[recipe.id])
-
-  const toggleAllSelected = React.useCallback(
-    (isSelected: boolean) => {
-      setRowSelection((prev) => {
-        const next = { ...prev }
-        for (const recipe of filtered) {
-          if (isSelected) next[recipe.id] = true
-          else delete next[recipe.id]
-        }
-        return next
-      })
-    },
-    [filtered]
+  const allRecipesSelected =
+    recipes.length > 0 && recipes.every((recipe) => rowSelection[recipe.id])
+  const someRecipesSelected = recipes.some(
+    (recipe) => rowSelection[recipe.id]
   )
 
-  const setCardSelected = React.useCallback(
-    (id: string, isSelected: boolean) => {
-      setRowSelection((prev) => {
-        const next = { ...prev }
-        if (isSelected) next[id] = true
-        else delete next[id]
-        return next
-      })
-    },
-    []
-  )
+  /** Selecciona todas las recetas de la tabla, aunque no pasen los filtros. */
+  const selectAllRecipes = React.useCallback(() => {
+    setRowSelection(
+      Object.fromEntries(recipes.map((recipe) => [recipe.id, true]))
+    )
+  }, [recipes])
+
+  /** Limpia toda la selección, incluida la que quedó fuera del filtro. */
+  const clearSelection = React.useCallback(() => {
+    setRowSelection({})
+  }, [])
 
   const filters: DataTableFilter[] = []
 
@@ -271,7 +238,16 @@ export function RecipesTable({
           canManage,
           isPending: () => false,
         },
-        { selectable: canManage, articles, taxRate, money }
+        {
+          selectable: canManage,
+          articles,
+          taxRate,
+          money,
+          selectAll: selectAllRecipes,
+          clearSelection,
+          allSelected: allRecipesSelected,
+          someSelected: someRecipesSelected,
+        }
       ),
     [
       onEdit,
@@ -285,6 +261,10 @@ export function RecipesTable({
       articles,
       taxRate,
       money,
+      selectAllRecipes,
+      clearSelection,
+      allRecipesSelected,
+      someRecipesSelected,
     ]
   )
 
@@ -301,43 +281,12 @@ export function RecipesTable({
       enableRowSelection={canManage}
       tableClassName="[&_td]:py-1.5"
       initialSorting={[{ id: "name", desc: false }]}
-      layout="sidebar"
       search={{
         label: "Buscar receta",
         placeholder: "Buscar por nombre",
         value: globalFilter,
         onValueChange: setGlobalFilter,
       }}
-      selectionToggle={
-        canManage ? (
-          <div
-            className={cn(
-              "flex h-9 items-center gap-2 rounded-md border border-input bg-transparent px-2.5 shadow-xs dark:bg-input/30",
-              (allSelected || someSelected) && ACTIVE_FILTER_OUTLINE
-            )}
-          >
-            <Checkbox
-              id="recipes-select-all"
-              checked={allSelected}
-              indeterminate={someSelected}
-              disabled={filtered.length === 0}
-              onCheckedChange={(value) => toggleAllSelected(!!value)}
-              aria-label="Seleccionar todos"
-            />
-            <Label
-              htmlFor="recipes-select-all"
-              className={cn(
-                "text-sm font-medium whitespace-nowrap",
-                allSelected || someSelected
-                  ? "text-foreground"
-                  : "text-muted-foreground"
-              )}
-            >
-              Seleccionar todos
-            </Label>
-          </div>
-        ) : null
-      }
       filters={filters}
       activeFilterCount={activeFilterCount}
       onClearFilters={clearFilters}
@@ -355,54 +304,12 @@ export function RecipesTable({
       }
       showColumnToggle={canManage}
       columnLabels={RECIPE_COLUMN_LABELS}
-      viewMode={viewMode}
-      onViewModeChange={onViewModeChange}
-      cardColumnsStorageKey="catalog-card-columns"
-      cardsView={(rows) => (
-        <RecipeCards
-          recipes={rows}
-          actions={{
-            onEdit,
-            onPublish,
-            onUnpublish,
-            onProduce,
-            onToggleActive,
-            onDelete,
-            onEditCombo,
-            canManage,
-            isPending: () => false,
-          }}
-          canSelect={canManage}
-          selectedIds={rowSelection}
-          onSelectedChange={setCardSelected}
-        />
-      )}
       actions={
         canManage ? (
-          <ButtonGroup className="w-full">
-            <Button onClick={onCreate} className="min-w-0 flex-1">
-              <PlusIcon className="size-4 shrink-0" />
-              <span className="truncate">Nuevo producto</span>
-            </Button>
-
-            <DropdownMenu>
-              <DropdownMenuTrigger
-                render={<Button variant="default" size="icon" />}
-              >
-                <ChevronDownIcon className="size-4" />
-                <span className="sr-only">Más acciones</span>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                <DropdownMenuItem
-                  onClick={onManageCategories}
-                  className="flex items-center gap-2"
-                >
-                  <TagsIcon className="size-4" />
-                  Categorías
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </ButtonGroup>
+          <Button onClick={onCreate} className="min-w-0">
+            <PlusIcon className="size-4 shrink-0" />
+            <span className="truncate">Nuevo producto</span>
+          </Button>
         ) : null
       }
       rowContextMenu={(recipe) => (

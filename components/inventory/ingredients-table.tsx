@@ -161,7 +161,7 @@ export function IngredientsTable({
   }, [])
 
   const handleSubmitAdjustment = React.useCallback(
-    async (quantity: string, reason: string) => {
+    async (quantity: string, reason: string, presentationId?: string) => {
       if (!adjustingStock?.ingredient || !quantity || !reason) return
 
       const { ingredient, type } = adjustingStock
@@ -169,6 +169,7 @@ export function IngredientsTable({
       try {
         const result = await adjustStock({
           ingredientId: ingredient.id,
+          ...(presentationId ? { presentationId } : {}),
           quantity,
           reason,
         })

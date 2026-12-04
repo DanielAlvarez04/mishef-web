@@ -1,4 +1,9 @@
-export type MediaEntityType = "ITEM" | "RECIPE" | "INGREDIENT" | "MENU"
+export type MediaEntityType =
+  | "ITEM"
+  | "RECIPE"
+  | "INGREDIENT"
+  | "INGREDIENT_PRESENTATION"
+  | "MENU"
 export type MediaKind = "IMAGE" | "VIDEO"
 
 export interface MediaAsset {

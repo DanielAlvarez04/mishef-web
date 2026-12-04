@@ -7,7 +7,6 @@ import {
   PlusIcon,
   PowerIcon,
   SoupIcon,
-  TagsIcon,
   Trash2Icon,
   UploadIcon,
   XIcon,
@@ -18,7 +17,6 @@ import {
   DataTable,
   DATA_TABLE_ALL,
   type DataTableFilter,
-  type DataTableViewMode,
 } from "@/components/data-table/data-table"
 import {
   AlertDialog,
@@ -33,7 +31,6 @@ import {
 } from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
 import { ButtonGroup } from "@/components/ui/button-group"
-import { Checkbox } from "@/components/ui/checkbox"
 import {
   ContextMenuContent,
   ContextMenuGroup,
@@ -47,19 +44,15 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { Label } from "@/components/ui/label"
 import type { ArticleListItem, Category, Recipe } from "@/lib/catalog"
 import { useMoney } from "@/lib/currency"
-import { ACTIVE_FILTER_OUTLINE, cn } from "@/lib/utils"
 
-import { ArticleCards } from "./article-cards"
 import { ArticleGroupSelect } from "./article-group-select"
 import {
   ARTICLE_COLUMN_LABELS,
   createArticleColumns,
   type ArticleRowActions,
 } from "./articles-columns"
-import { ArticlePriceFilter, type PriceRange } from "./article-price-filter"
 
 /** Acción que requiere confirmación en un alert dialog. */
 type PendingAction =
@@ -71,8 +64,6 @@ export function ArticlesTable({
   recipes = [],
   categories,
   canManage = false,
-  viewMode,
-  onViewModeChange,
   taxRate = "0",
   onCreate,
   onEdit,
@@ -80,7 +71,6 @@ export function ArticlesTable({
   onDeactivate,
   onDelete,
   onEditCombo,
-  onManageCategories,
   onImportCsv,
   mode = "manage",
   selectedItemIds,
@@ -95,9 +85,6 @@ export function ArticlesTable({
   recipes?: Recipe[]
   categories: Category[]
   canManage?: boolean
-  /** Vista compartida con la tab de Recetas. */
-  viewMode: DataTableViewMode
-  onViewModeChange: (mode: DataTableViewMode) => void
   /** Tasa de IVA por defecto de la organización (fracción). */
   taxRate?: string
   onCreate?: () => void
@@ -107,7 +94,6 @@ export function ArticlesTable({
   onDelete?: (articles: ArticleListItem[]) => Promise<boolean>
   /** Abre el combo indicado para editarlo. */
   onEditCombo?: (comboId: string) => void
-  onManageCategories?: () => void
   onImportCsv?: () => void
   /**
    * `"select"` convierte la tabla en un selector de artículos para un menú:
@@ -130,7 +116,6 @@ export function ArticlesTable({
   const [categoryFilter, setCategoryFilter] =
     React.useState<string>(DATA_TABLE_ALL)
   const [recipeFilter, setRecipeFilter] = React.useState<string>(DATA_TABLE_ALL)
-  const [priceRange, setPriceRange] = React.useState<PriceRange | null>(null)
   const [rowSelectionState, setRowSelectionState] =
     React.useState<RowSelectionState>({})
   const [pendingAction, setPendingAction] = React.useState<PendingAction | null>(
@@ -171,20 +156,6 @@ export function ArticlesTable({
     [isSelectMode, selectedItemIds, onSelectedItemIdsChange]
   )
 
-  /** Precio más bajo y más alto de los artículos existentes, para el slider. */
-  const priceBounds = React.useMemo(() => {
-    const prices = articles
-      .map((article) => Number(article.price))
-      .filter((price) => Number.isFinite(price))
-
-    if (prices.length === 0) return null
-
-    const min = Math.floor(Math.min(...prices))
-    const max = Math.ceil(Math.max(...prices))
-
-    return max > min ? { min, max } : null
-  }, [articles])
-
   const filtered = React.useMemo(() => {
     const term = globalFilter.trim().toLowerCase()
 
@@ -204,45 +175,48 @@ export function ArticlesTable({
         (article.recipes?.length ?? article._count.recipes) > 0
       if (recipeFilter === "yes" && !hasRecipe) return false
       if (recipeFilter === "no" && hasRecipe) return false
-      if (priceRange) {
-        const price = Number(article.price)
-        if (price < priceRange[0] || price > priceRange[1]) return false
-      }
       return true
     })
-  }, [articles, globalFilter, categoryFilter, recipeFilter, priceRange])
+  }, [articles, globalFilter, categoryFilter, recipeFilter])
 
+  // La selección puede incluir artículos fuera del filtro actual; las acciones
+  // masivas deben operar sobre todo lo seleccionado.
   const selectedArticles = React.useMemo(
-    () => filtered.filter((article) => rowSelection[article.id]),
-    [filtered, rowSelection]
+    () => articles.filter((article) => rowSelection[article.id]),
+    [articles, rowSelection]
   )
   // En el selector de menú interesa el total incluido, no solo lo filtrado.
   const selectedCount = isSelectMode
     ? (selectedItemIds?.length ?? 0)
     : selectedArticles.length
 
-  // Selección masiva sobre lo filtrado (no solo la página visible).
-  const allSelected =
-    filtered.length > 0 && filtered.every((article) => rowSelection[article.id])
-  const someSelected =
-    !allSelected && filtered.some((article) => rowSelection[article.id])
-
-  const toggleAllSelected = React.useCallback(
-    (selected: boolean) => {
-      const next = { ...rowSelection }
-
-      for (const article of filtered) {
-        // Los inactivos no asignados al menú no se pueden agregar.
-        if (isSelectMode && selected && !article.isActive) continue
-
-        if (selected) next[article.id] = true
-        else delete next[article.id]
-      }
-
-      updateSelection(next)
-    },
-    [filtered, isSelectMode, rowSelection, updateSelection]
+  /** Selecciona todos los artículos de la tabla, aunque no pasen los filtros. */
+  const allArticlesSelected =
+    articles.length > 0 &&
+    articles.every(
+      (article) =>
+        rowSelection[article.id] || (isSelectMode && !article.isActive)
+    )
+  const someArticlesSelected = articles.some(
+    (article) => rowSelection[article.id]
   )
+
+  const selectAllArticles = React.useCallback(() => {
+    const next: RowSelectionState = {}
+
+    for (const article of articles) {
+      // En el selector del menú los inactivos no se pueden agregar.
+      if (isSelectMode && !article.isActive) continue
+      next[article.id] = true
+    }
+
+    updateSelection(next)
+  }, [articles, isSelectMode, updateSelection])
+
+  /** Limpia toda la selección, incluida la que quedó fuera del filtro. */
+  const clearSelection = React.useCallback(() => {
+    updateSelection({})
+  }, [updateSelection])
 
   const filters: DataTableFilter[] = []
 
@@ -281,14 +255,12 @@ export function ArticlesTable({
   const activeFilterCount =
     (globalFilter.trim() ? 1 : 0) +
     (categoryFilter !== DATA_TABLE_ALL ? 1 : 0) +
-    (recipeFilter !== DATA_TABLE_ALL ? 1 : 0) +
-    (priceRange ? 1 : 0)
+    (recipeFilter !== DATA_TABLE_ALL ? 1 : 0)
 
   const clearFilters = React.useCallback(() => {
     setGlobalFilter("")
     setCategoryFilter(DATA_TABLE_ALL)
     setRecipeFilter(DATA_TABLE_ALL)
-    setPriceRange(null)
   }, [])
 
   const requestDeactivate = React.useCallback((article: ArticleListItem) => {
@@ -298,22 +270,6 @@ export function ArticlesTable({
   const requestDelete = React.useCallback((article: ArticleListItem) => {
     setPendingAction({ kind: "delete", articles: [article] })
   }, [])
-
-  const setCardSelected = React.useCallback(
-    (id: string, selected: boolean) => {
-      // En el selector del menú los inactivos no se pueden agregar.
-      if (isSelectMode && selected) {
-        const article = articles.find((candidate) => candidate.id === id)
-        if (article && !article.isActive) return
-      }
-
-      const next = { ...rowSelection }
-      if (selected) next[id] = true
-      else delete next[id]
-      updateSelection(next)
-    },
-    [articles, isSelectMode, rowSelection, updateSelection]
-  )
 
   const actions = React.useMemo<ArticleRowActions>(
     () => ({
@@ -344,6 +300,10 @@ export function ArticlesTable({
         taxRate,
         variant: isSelectMode ? "selection" : "full",
         money,
+        selectAll: selectAllArticles,
+        clearSelection,
+        allSelected: allArticlesSelected,
+        someSelected: someArticlesSelected,
         renderGroup: isSelectMode
           ? (article) => (
               <ArticleGroupSelect
@@ -365,6 +325,10 @@ export function ArticlesTable({
       recipes,
       taxRate,
       money,
+      selectAllArticles,
+      clearSelection,
+      allArticlesSelected,
+      someArticlesSelected,
       groupNames,
       groupByItemId,
       onGroupChange,
@@ -402,7 +366,7 @@ export function ArticlesTable({
         data={filtered}
         columns={columns}
         getRowId={(article) => article.id}
-        pageResetKey={`${globalFilter}|${categoryFilter}|${recipeFilter}|${priceRange?.join("-") ?? ""}`}
+        pageResetKey={`${globalFilter}|${categoryFilter}|${recipeFilter}`}
         rowSelection={rowSelection}
         onRowSelectionChange={updateSelection}
         enableRowSelection={
@@ -414,80 +378,17 @@ export function ArticlesTable({
         }
         tableClassName="[&_td]:py-1.5"
         initialSorting={[{ id: "name", desc: false }]}
-        layout="sidebar"
-        filtersHeader={
-          priceBounds ? (
-            <ArticlePriceFilter
-              min={priceBounds.min}
-              max={priceBounds.max}
-              value={priceRange}
-              onChange={setPriceRange}
-            />
-          ) : null
-        }
         search={{
           label: "Buscar artículo",
           placeholder: "Buscar por nombre",
           value: globalFilter,
           onValueChange: setGlobalFilter,
         }}
-        selectionToggle={
-          canManage || isSelectMode ? (
-            <div
-              className={cn(
-                "flex h-9 items-center gap-2 rounded-md border border-input bg-transparent px-2.5 shadow-xs dark:bg-input/30",
-                (allSelected || someSelected) && ACTIVE_FILTER_OUTLINE
-              )}
-            >
-              <Checkbox
-                id="articles-select-all"
-                checked={allSelected}
-                indeterminate={someSelected}
-                disabled={filtered.length === 0 || disabled}
-                onCheckedChange={(value) => toggleAllSelected(!!value)}
-                aria-label="Seleccionar todos"
-              />
-              <Label
-                htmlFor="articles-select-all"
-                className={cn(
-                  "text-sm font-medium whitespace-nowrap",
-                  allSelected || someSelected
-                    ? "text-foreground"
-                    : "text-muted-foreground"
-                )}
-              >
-                Seleccionar todos
-              </Label>
-            </div>
-          ) : null
-        }
         filters={filters}
         activeFilterCount={activeFilterCount}
         onClearFilters={clearFilters}
         showColumnToggle={isSelectMode || canManage}
         columnLabels={ARTICLE_COLUMN_LABELS}
-        viewMode={viewMode}
-        onViewModeChange={onViewModeChange}
-        cardColumnsStorageKey="catalog-card-columns"
-        cardsView={(rows) => (
-          <ArticleCards
-            articles={rows}
-            actions={actions}
-            showActions={!isSelectMode}
-            canSelect={canManage || isSelectMode}
-            selectedIds={rowSelection}
-            onSelectedChange={setCardSelected}
-            groups={groupNames}
-            groupByItemId={groupByItemId}
-            onGroupChange={disabled ? undefined : onGroupChange}
-            isSelectable={
-              isSelectMode
-                ? (article) =>
-                    article.isActive || Boolean(rowSelection[article.id])
-                : undefined
-            }
-          />
-        )}
         selectionActions={
           !isSelectMode && canManage && selectedCount > 0 ? (
             <Button
@@ -507,11 +408,11 @@ export function ArticlesTable({
         }
         actions={
           !isSelectMode && canManage ? (
-            <ButtonGroup className="w-full">
+            <ButtonGroup>
               <Button
                 onClick={() => onCreate?.()}
                 data-tour="catalog-new-product"
-                className="min-w-0 flex-1"
+                className="min-w-0"
               >
                 <PlusIcon className="size-4 shrink-0" />
                 <span className="truncate">Nuevo producto</span>
@@ -525,13 +426,6 @@ export function ArticlesTable({
                   <span className="sr-only">Más acciones</span>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
-                  <DropdownMenuItem
-                    onClick={() => onManageCategories?.()}
-                    className="flex items-center gap-2"
-                  >
-                    <TagsIcon className="size-4" />
-                    Categorías
-                  </DropdownMenuItem>
                   <DropdownMenuItem
                     onClick={() => onImportCsv?.()}
                     className="flex items-center gap-2"

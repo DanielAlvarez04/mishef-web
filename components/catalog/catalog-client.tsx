@@ -27,7 +27,6 @@ import type { ProductSaveAs } from "@/components/catalog/product-dialog"
 import { ArticlesTable } from "@/components/catalog/articles-table"
 import { CategoriesTab } from "@/components/catalog/categories-tab"
 import { CatalogSummary } from "@/components/catalog/catalog-summary"
-import { CategoryDialog } from "@/components/catalog/category-dialog"
 import { CombosSummary } from "@/components/catalog/combos-summary"
 import { CombosTable } from "@/components/catalog/combos-table"
 import { ImportDialog } from "@/components/catalog/import-dialog"
@@ -35,7 +34,6 @@ import { ProduceDialog } from "@/components/catalog/produce-dialog"
 import { RecipesTable } from "@/components/catalog/recipes-table"
 import { usePersistentBoolean } from "@/hooks/use-persistent-boolean"
 import { usePersistentTab } from "@/hooks/use-persistent-tab"
-import { usePersistentViewMode } from "@/hooks/use-persistent-view-mode"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -90,7 +88,7 @@ export function CatalogClient({
   canManage,
   branch,
   taxRate,
-  stations,
+  businessPrepMinutes,
 }: {
   recipes: Recipe[]
   articles: ArticleListItem[]
@@ -104,8 +102,8 @@ export function CatalogClient({
   branch: Branch | null
   /** Tasa de IVA por defecto de la organización (fracción). */
   taxRate: string
-  /** Estaciones activas para el ruteo primario del artículo. */
-  stations: Array<{ id: string; name: string }>
+  /** Tiempo de preparación del negocio, usado como placeholder. */
+  businessPrepMinutes: number
 }) {
   const router = useRouter()
   const rowForm = useActionForm(() => router.refresh())
@@ -120,9 +118,6 @@ export function CatalogClient({
     CATALOG_TABS,
     "articulos"
   )
-  // El modo de vista se comparte entre Artículos y Recetas y se persiste entre
-  // recargas para no tener que cambiarlo manualmente cada vez.
-  const [viewMode, setViewMode] = usePersistentViewMode()
   const [showKpis, setShowKpis] = usePersistentBoolean("catalog-show-kpis")
   const [dialogOpen, setDialogOpen] = useState(false)
   const [initialSaveAs, setInitialSaveAs] =
@@ -133,7 +128,6 @@ export function CatalogClient({
   const [editingRecipe, setEditingRecipe] = useState<Recipe | null>(null)
   const [producing, setProducing] = useState<Recipe | null>(null)
 
-  const [categoriesOpen, setCategoriesOpen] = useState(false)
   const [importOpen, setImportOpen] = useState(false)
   // Confirmación de acciones destructivas sobre recetas.
   const [confirmRecipe, setConfirmRecipe] = useState<{
@@ -433,8 +427,6 @@ export function CatalogClient({
               recipes={recipes}
               categories={articleCategories}
               canManage={canManage}
-              viewMode={viewMode}
-              onViewModeChange={setViewMode}
               taxRate={taxRate}
               onCreate={() => openNewProduct("article")}
               onEdit={openArticle}
@@ -442,7 +434,6 @@ export function CatalogClient({
               onDeactivate={handleDeactivateArticle}
               onDelete={handleDeleteArticles}
               onEditCombo={canManage ? openComboById : () => {}}
-              onManageCategories={() => setCategoriesOpen(true)}
               onImportCsv={() => setImportOpen(true)}
             />
           </div>
@@ -468,8 +459,6 @@ export function CatalogClient({
               articles={articles}
               categories={recipeCategories}
               canManage={canManage}
-              viewMode={viewMode}
-              onViewModeChange={setViewMode}
               taxRate={taxRate}
               onCreate={() => openNewProduct("recipe")}
               onEdit={(recipe) => openRecipe(recipe)}
@@ -480,7 +469,6 @@ export function CatalogClient({
               onDelete={handleDeleteRecipe}
               onDeleteMany={handleDeleteRecipes}
               onEditCombo={canManage ? openComboById : () => {}}
-              onManageCategories={() => setCategoriesOpen(true)}
             />
           </div>
         </TabsContent>
@@ -497,8 +485,6 @@ export function CatalogClient({
               combos={visibleArticles.filter((article) => article.isCombo)}
               recipes={recipes}
               canManage={canManage}
-              viewMode={viewMode}
-              onViewModeChange={setViewMode}
               onCreate={() => openNewProduct("combo")}
               onEdit={openCombo}
               onActivate={handleActivateCombo}
@@ -535,7 +521,7 @@ export function CatalogClient({
             (article) => !article.isCombo && !article.isArchived
           )}
           taxRate={taxRate}
-          stations={stations}
+          businessPrepMinutes={businessPrepMinutes}
           onSaved={(saveAs) => {
             setTab(
               saveAs === "combo"
@@ -564,15 +550,7 @@ export function CatalogClient({
       ) : null}
 
       {canManage ? (
-        <>
-          <CategoryDialog
-            open={categoriesOpen}
-            onOpenChange={setCategoriesOpen}
-            articleCategories={articleCategories}
-            recipeCategories={recipeCategories}
-          />
-          <ImportDialog open={importOpen} onOpenChange={setImportOpen} />
-        </>
+        <ImportDialog open={importOpen} onOpenChange={setImportOpen} />
       ) : null}
 
       <AlertDialog

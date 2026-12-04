@@ -11,10 +11,10 @@ import { cardColumnsCssVar } from "@/lib/card-columns"
 /**
  * Número de columnas de la vista de tarjetas, persistido en `localStorage`.
  *
- * Se guarda por página (`catalog-card-columns`, `menus-card-columns`,
- * `pos-card-columns`) para que el tamaño elegido sobreviva a recargas y cambios
- * de ruta. El valor se acota al rango vigente del control para no quedar fuera
- * de los límites si el rango cambia entre páginas.
+ * Se guarda por página (`menus-card-columns`, `pos-card-columns`) para que el
+ * tamaño elegido sobreviva a recargas y cambios de ruta. El valor se acota al
+ * rango vigente del control para no quedar fuera de los límites si el rango
+ * cambia entre páginas.
  *
  * El valor guardado se aplica antes del primer pintado desde
  * `CardColumnsScript`; este hook mantiene la variable CSS al día cuando el

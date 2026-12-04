@@ -117,6 +117,7 @@ import {
   isItemOptionValueAvailable,
   itemOptionValueName,
   type ItemListItem,
+  type ItemOptionGroup,
 } from "@/lib/catalog"
 import { useMoney } from "@/lib/currency"
 
@@ -259,6 +260,8 @@ interface CartOption {
   groupName: string
   name: string
   price: number
+  comboComponentId?: string | null
+  componentName?: string | null
 }
 
 /** Agrupa las opciones de una línea por su grupo, conservando el orden. */
@@ -346,6 +349,8 @@ interface ComandaOption {
   groupName: string
   name: string
   price: number
+  comboComponentId?: string | null
+  componentName?: string | null
 }
 
 /** Línea unificada para pintar captura y rondas enviadas. */
@@ -402,6 +407,8 @@ function cartLineToComandaLine(line: CartLine): ComandaLine {
       groupName: option.groupName,
       name: option.name,
       price: option.price,
+      comboComponentId: option.comboComponentId ?? null,
+      componentName: option.componentName ?? null,
     })),
     excludedNames: line.excludedNames,
     guestKey: line.guestKey ?? null,
@@ -434,6 +441,8 @@ function orderItemToComandaLine(
       groupName: option.groupName,
       name: option.optionName,
       price: Number(option.priceDelta),
+      comboComponentId: option.comboComponentId ?? null,
+      componentName: option.componentName ?? null,
     })),
     excludedNames: item.exclusions.map(
       (exclusion) => exclusion.ingredient.name
@@ -516,6 +525,14 @@ function findComboMatches(
 
     const components = combo.comboComponents ?? []
     if (components.length === 0) continue
+    // Los combos con opciones por componente se configuran al agregarlos.
+    if (
+      components.some(
+        (component) => (component.componentItem.optionGroups?.length ?? 0) > 0
+      )
+    ) {
+      continue
+    }
 
     const includesTrigger = components.some(
       (component) =>
@@ -604,6 +621,9 @@ function lineToInput(line: CartLine): RoundItemInput {
       line.options.length > 0
         ? line.options.map((option) => ({
             itemOptionValueId: option.itemOptionValueId,
+            ...(option.comboComponentId
+              ? { comboComponentId: option.comboComponentId }
+              : {}),
           }))
         : undefined,
     excludedIngredientIds:
@@ -1027,6 +1047,7 @@ export function PosView({
   const [displayState, setDisplayState] =
     React.useState<PosDisplayState | null>(null)
   const displaySession = React.useRef<string | null>(null)
+  const handledDisplayConfirmation = React.useRef<string | null>(null)
   const [sending, setSending] = React.useState(false)
   const [savingDraft, setSavingDraft] = React.useState(false)
   const [draftsOpen, setDraftsOpen] = React.useState(false)
@@ -1777,7 +1798,12 @@ export function PosView({
 
   // Publica el carrito en la pantalla de cliente (debounce corto).
   React.useEffect(() => {
-    if (!displayId) return
+    if (
+      !displayId ||
+      (displayChannel !== "COUNTER" && displayChannel !== "PHONE")
+    ) {
+      return
+    }
 
     const timer = setTimeout(() => {
       if (cart.length > 0 && !displaySession.current) {
@@ -1809,11 +1835,16 @@ export function PosView({
     }, 350)
 
     return () => clearTimeout(timer)
-  }, [displayId, cart, total, customerName])
+  }, [displayId, displayChannel, cart, total, customerName])
 
   // Lee la propina/confirmación que el cliente eligió en la pantalla.
   React.useEffect(() => {
-    if (!displayId) return
+    if (
+      !displayId ||
+      (displayChannel !== "COUNTER" && displayChannel !== "PHONE")
+    ) {
+      return
+    }
 
     let cancelled = false
 
@@ -1840,7 +1871,7 @@ export function PosView({
       cancelled = true
       clearInterval(timer)
     }
-  }, [displayId])
+  }, [displayId, displayChannel])
 
   React.useEffect(() => {
     return () => {
@@ -4078,7 +4109,8 @@ export function PosView({
                   </div>
                 ) : null}
 
-                {displays.length > 0 ? (
+                {displays.length > 0 &&
+                (displayChannel === "COUNTER" || displayChannel === "PHONE") ? (
                   <div className="flex flex-col gap-2">
                     <Label htmlFor="pos-display">Pantalla de cliente</Label>
                     <div className="flex items-center gap-2">
@@ -4675,6 +4707,44 @@ export function PosView({
     setChargeOrder(activeOrder)
     setCharging(true)
   }
+
+  const handleSendRef = React.useRef(handleSend)
+  handleSendRef.current = handleSend
+  const openChargeForActiveOrderRef = React.useRef(openChargeForActiveOrder)
+  openChargeForActiveOrderRef.current = openChargeForActiveOrder
+
+  /**
+   * El cliente confirmó en la pantalla de mostrador: se envía la comanda si
+   * hace falta y se abre el cobro con su propina y método de pago.
+   */
+  React.useEffect(() => {
+    const state = displayState
+    if (!state?.confirmedAt || !state.sessionKey) return
+    if (displayChannel !== "COUNTER") return
+
+    const confirmationKey = `${state.sessionKey}:${state.confirmedAt}`
+    if (handledDisplayConfirmation.current === confirmationKey) return
+
+    // La confirmación debe corresponder al carrito que se está capturando.
+    if (
+      cart.length > 0 &&
+      displaySession.current &&
+      state.sessionKey !== displaySession.current
+    ) {
+      return
+    }
+
+    handledDisplayConfirmation.current = confirmationKey
+
+    if (cart.length > 0) {
+      queueMicrotask(() => void handleSendRef.current(true))
+      return
+    }
+
+    if (activeOrder) {
+      queueMicrotask(() => openChargeForActiveOrderRef.current())
+    }
+  }, [activeOrder, cart.length, displayChannel, displayState])
 
   const handlePayAndSend = () => {
     if (cart.length === 0) {
@@ -6316,6 +6386,7 @@ export function PosView({
             null
           }
           displayTipPercent={displayState?.tipPercent ?? null}
+          displayPaymentMethod={displayState?.paymentMethod ?? null}
           onFullyPaid={() => void releasePayFirstRound()}
           onClose={() => {
             const fromQueue = queueChargeRef.current
@@ -6733,10 +6804,63 @@ function AddItemDialog({
   const variants = product.variants.filter((variant) => variant.isActive)
   const extras = product.extras.filter((extra) => extra.isActive)
   const exclusions = product.ingredientExclusions ?? []
-  const groups = (product.optionGroups ?? []).filter(
+
+  type ScopedOptionGroup = ItemOptionGroup & {
+    selectionKey: string
+    componentId: string | null
+    componentName: string | null
+  }
+
+  const ownGroups = (product.optionGroups ?? []).filter(
     (group) =>
       group.group &&
+      group.group.isActive !== false &&
       group.values.some((value) => isItemOptionValueAvailable(value))
+  )
+  const groups: ScopedOptionGroup[] = [
+    ...ownGroups.map((group) => ({
+      ...group,
+      selectionKey: group.id,
+      componentId: null,
+      componentName: null,
+    })),
+    ...(product.comboComponents ?? []).flatMap((component) =>
+      (component.componentItem.optionGroups ?? [])
+        .filter(
+          (group) =>
+            group.group &&
+            group.group.isActive !== false &&
+            group.values.some((value) => isItemOptionValueAvailable(value))
+        )
+        .map((group) => ({
+          ...group,
+          selectionKey: `${component.id}:${group.id}`,
+          componentId: component.id,
+          componentName: component.componentItem.name,
+        }))
+    ),
+  ]
+
+  const optionTabs = [
+    ...(ownGroups.length > 0
+      ? [{ key: "combo", label: "Combo", componentId: null as string | null }]
+      : []),
+    ...(product.comboComponents ?? [])
+      .filter((component) =>
+        (component.componentItem.optionGroups ?? []).some(
+          (group) =>
+            group.group &&
+            group.values.some((value) => isItemOptionValueAvailable(value))
+        )
+      )
+      .map((component) => ({
+        key: component.id,
+        label: component.componentItem.name,
+        componentId: component.id as string | null,
+      })),
+  ]
+  const [optionTab, setOptionTab] = React.useState(
+    optionTabs[0]?.key ?? "combo"
   )
 
   const emptySelectedOptions = () =>
@@ -6748,7 +6872,7 @@ function AddItemDialog({
           const max = Math.max(1, group.maxSelect ?? available.length)
 
           return [
-            group.id,
+            group.selectionKey,
             available
               .filter((value) => value.isDefault)
               .slice(0, max)
@@ -6756,14 +6880,20 @@ function AddItemDialog({
           ]
         }
 
+        const defaultOption = available.find((value) => value.isDefault)
+
+        // Un grupo opcional puede quedarse vacío, pero si trae una opción por
+        // defecto se preselecciona: así el total local coincide con la API.
         if (!group.isRequired && (group.minSelect ?? 0) <= 0) {
-          return [group.id, []]
+          return [
+            group.selectionKey,
+            defaultOption ? [defaultOption.id] : [],
+          ]
         }
 
-        const preferred =
-          available.find((value) => value.isDefault) ?? available[0]
+        const preferred = defaultOption ?? available[0]
 
-        return [group.id, preferred ? [preferred.id] : []]
+        return [group.selectionKey, preferred ? [preferred.id] : []]
       })
     ) as Record<string, string[]>
 
@@ -6771,11 +6901,13 @@ function AddItemDialog({
   const selectedFromLine = (line: CartLine) =>
     Object.fromEntries(
       groups.map((group) => [
-        group.id,
+        group.selectionKey,
         group.values
           .filter((value) =>
             line.options.some(
-              (option) => option.itemOptionValueId === value.id
+              (option) =>
+                option.itemOptionValueId === value.id &&
+                (option.comboComponentId ?? null) === group.componentId
             )
           )
           .map((value) => value.id),
@@ -6793,7 +6925,9 @@ function AddItemDialog({
       groups
         .map(
           (group) =>
-            `${group.id}:${[...(prep.selectedOptions[group.id] ?? [])]
+            `${group.selectionKey}:${[
+              ...(prep.selectedOptions[group.selectionKey] ?? []),
+            ]
               .sort()
               .join(",")}`
         )
@@ -7337,7 +7471,9 @@ function AddItemDialog({
     )
     const optionsTotal = groups.flatMap((group) =>
       group.values
-        .filter((value) => prep.selectedOptions[group.id]?.includes(value.id))
+        .filter((value) =>
+          prep.selectedOptions[group.selectionKey]?.includes(value.id)
+        )
         .map((value) => Number(value.priceDelta))
     )
 
@@ -7368,12 +7504,14 @@ function AddItemDialog({
             : Math.max(0, group.minSelect ?? 0)
 
           return (
-            min > 0 && (prep.selectedOptions[group.id]?.length ?? 0) < min
+            min > 0 &&
+            (prep.selectedOptions[group.selectionKey]?.length ?? 0) < min
           )
         })
 
         if (missing) {
           setActiveKey(key)
+          setOptionTab(missing.componentId ?? "combo")
           if (candidate.preparations) setPrepIndex(index)
           onValidationError(missing.group.name)
 
@@ -7442,13 +7580,17 @@ function AddItemDialog({
         const prepOptions = groups.flatMap((group) =>
           group.values
             .filter((value) =>
-              prep.selectedOptions[group.id]?.includes(value.id)
+              prep.selectedOptions[group.selectionKey]?.includes(value.id)
             )
             .map((value) => ({
               itemOptionValueId: value.id,
-              groupName: group.group.name,
+              groupName: group.componentName
+                ? `${group.componentName} · ${group.group.name}`
+                : group.group.name,
               name: itemOptionValueName(value),
               price: Number(value.priceDelta),
+              comboComponentId: group.componentId,
+              componentName: group.componentName,
             }))
         )
         const unitPrice =
@@ -7760,7 +7902,7 @@ function AddItemDialog({
                         ...groups.map((group) =>
                           group.values
                             .filter((value) =>
-                              prep.selectedOptions[group.id]?.includes(
+                              prep.selectedOptions[group.selectionKey]?.includes(
                                 value.id
                               )
                             )
@@ -7896,11 +8038,35 @@ function AddItemDialog({
             </div>
           ) : null}
 
-          {groups.map((group) => {
+          {optionTabs.length > 1 ? (
+            <div className="flex flex-wrap gap-1.5">
+              {optionTabs.map((tab) => (
+                <Button
+                  key={tab.key}
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  aria-pressed={optionTab === tab.key}
+                  className={jalapenoChipClass(optionTab === tab.key)}
+                  onClick={() => setOptionTab(tab.key)}
+                >
+                  {tab.label}
+                </Button>
+              ))}
+            </div>
+          ) : null}
+
+          {groups
+            .filter((group) =>
+              optionTab === "combo"
+                ? group.componentId === null
+                : group.componentId === optionTab
+            )
+            .map((group) => {
             const availableValues = group.values.filter((value) =>
               isItemOptionValueAvailable(value)
             )
-            const chosen = editing.selectedOptions[group.id] ?? []
+            const chosen = editing.selectedOptions[group.selectionKey] ?? []
             const chosenCount = chosen.filter((id) =>
               availableValues.some((value) => value.id === id)
             ).length
@@ -7912,10 +8078,12 @@ function AddItemDialog({
               group.isRequired || (group.minSelect ?? 0) > 0
 
             return (
-              <div key={group.id} className="flex flex-col gap-2">
+              <div key={group.selectionKey} className="flex flex-col gap-2">
                 <div className="flex flex-wrap items-baseline gap-1 text-sm font-medium">
                   <span>
-                    {group.group.name}
+                    {group.componentName
+                      ? `${group.componentName} · ${group.group.name}`
+                      : group.group.name}
                     {required ? (
                       <span className="text-destructive"> *</span>
                     ) : null}
@@ -7948,7 +8116,7 @@ function AddItemDialog({
                         className={jalapenoChipClass(checked)}
                         onClick={() =>
                           chooseOption(
-                            group.id,
+                            group.selectionKey,
                             value.id,
                             group.selection === "MULTIPLE",
                             required

@@ -14,6 +14,7 @@ import {
   type Ingredient,
   type InventoryMovement,
 } from "@/lib/catalog"
+import { CurrencyProvider } from "@/lib/currency"
 import type { InventoryReport } from "@/lib/dashboard"
 import { requireAnyRole } from "@/lib/session"
 
@@ -31,16 +32,22 @@ export default async function InventoryPage() {
   const since = new Date(today.getTime() - (SUMMARY_DAYS - 1) * 86400000)
   const reportQuery = `from=${dateParam(since)}&to=${dateParam(today)}`
 
-  const [ingredientsResponse, movementsResponse, reportResponse, branch, branches, categoriesResponse] =
-    await Promise.all([
-      // `includeBranchStocks` alimenta el KPI del Modo Global.
-      apiFetch("/inventory/ingredients?includeInactive=true&includeBranchStocks=true"),
-      apiFetch("/inventory/movements?limit=200"),
-      apiFetch(`/reports/inventory?${reportQuery}`),
-      getActiveBranch(),
-      getBranches(),
-      apiFetch("/catalog/categories?includeInactive=true&kind=article"),
-    ])
+  const [
+    ingredientsResponse,
+    movementsResponse,
+    reportResponse,
+    articleCategoriesResponse,
+    branch,
+    branches,
+  ] = await Promise.all([
+    // `includeBranchStocks` alimenta el KPI del Modo Global.
+    apiFetch("/inventory/ingredients?includeInactive=true&includeBranchStocks=true"),
+    apiFetch("/inventory/movements?limit=200"),
+    apiFetch(`/reports/inventory?${reportQuery}`),
+    apiFetch("/catalog/categories?kind=article"),
+    getActiveBranch(),
+    getBranches(),
+  ])
 
   if (!ingredientsResponse.ok) {
     return (
@@ -66,19 +73,21 @@ export default async function InventoryPage() {
   const inventoryReport = reportResponse.ok
     ? ((await reportResponse.json()) as InventoryReport)
     : null
-  const articleCategories = categoriesResponse.ok
-    ? ((await categoriesResponse.json()) as Category[])
+  const articleCategories = articleCategoriesResponse.ok
+    ? ((await articleCategoriesResponse.json()) as Category[])
     : []
 
   return (
-    <InventoryClient
-      initialIngredients={ingredients}
-      initialMovements={movements}
-      inventoryReport={inventoryReport}
-      branches={branches}
-      canManage={canManageInventory(user.roles)}
-      initialBranch={branch}
-      articleCategories={articleCategories}
-    />
+    <CurrencyProvider currency={user.organizationCurrency} symbolOnly>
+      <InventoryClient
+        initialIngredients={ingredients}
+        initialMovements={movements}
+        inventoryReport={inventoryReport}
+        articleCategories={articleCategories}
+        branches={branches}
+        canManage={canManageInventory(user.roles)}
+        initialBranch={branch}
+      />
+    </CurrencyProvider>
   )
 }

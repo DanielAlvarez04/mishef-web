@@ -10,6 +10,7 @@ import {
   presignVariantImage,
   type ImageJobStarted,
 } from "@/app/(app)/catalog/actions"
+import { finalizeMedia, presignMedia } from "@/lib/media-actions"
 import {
   finalizeOrganizationLogo,
   presignOrganizationLogo,
@@ -193,6 +194,138 @@ async function uploadImage(
   }
 
   return { ok: true, jobId: finalized.data.jobId }
+}
+
+/** Sube la imagen principal de un insumo a su galería. */
+export async function uploadIngredientImage(
+  ingredientId: string,
+  file: File
+): Promise<UploadImageResult> {
+  const problem = validateImageFile(file)
+
+  if (problem) {
+    return { ok: false, message: problem }
+  }
+
+  const presigned = await presignMedia({
+    entityType: "INGREDIENT",
+    entityId: ingredientId,
+    kind: "IMAGE",
+    contentType: file.type,
+    size: file.size,
+    name: file.name,
+  })
+
+  if (!presigned.ok || !presigned.data) {
+    return {
+      ok: false,
+      message: presigned.message ?? "No se pudo preparar la subida.",
+    }
+  }
+
+  try {
+    const response = await fetch(presigned.data.uploadUrl, {
+      method: "PUT",
+      headers: { "content-type": file.type },
+      body: file,
+    })
+
+    if (!response.ok) {
+      return {
+        ok: false,
+        message: "No se pudo subir la imagen. Inténtalo de nuevo.",
+      }
+    }
+  } catch {
+    return {
+      ok: false,
+      message: "No se pudo subir la imagen. Revisa tu conexión.",
+    }
+  }
+
+  const finalized = await finalizeMedia({
+    entityType: "INGREDIENT",
+    entityId: ingredientId,
+    kind: "IMAGE",
+    contentType: file.type,
+    key: presigned.data.key,
+    name: file.name,
+  })
+
+  if (!finalized.ok) {
+    return {
+      ok: false,
+      message: finalized.message ?? "No se pudo guardar la imagen.",
+    }
+  }
+
+  return { ok: true }
+}
+
+/** Sube la imagen propia de una presentación de insumo. */
+export async function uploadIngredientPresentationImage(
+  presentationId: string,
+  file: File
+): Promise<UploadImageResult> {
+  const problem = validateImageFile(file)
+
+  if (problem) {
+    return { ok: false, message: problem }
+  }
+
+  const presigned = await presignMedia({
+    entityType: "INGREDIENT_PRESENTATION",
+    entityId: presentationId,
+    kind: "IMAGE",
+    contentType: file.type,
+    size: file.size,
+    name: file.name,
+  })
+
+  if (!presigned.ok || !presigned.data) {
+    return {
+      ok: false,
+      message: presigned.message ?? "No se pudo preparar la subida.",
+    }
+  }
+
+  try {
+    const response = await fetch(presigned.data.uploadUrl, {
+      method: "PUT",
+      headers: { "content-type": file.type },
+      body: file,
+    })
+
+    if (!response.ok) {
+      return {
+        ok: false,
+        message: "No se pudo subir la imagen. Inténtalo de nuevo.",
+      }
+    }
+  } catch {
+    return {
+      ok: false,
+      message: "No se pudo subir la imagen. Revisa tu conexión.",
+    }
+  }
+
+  const finalized = await finalizeMedia({
+    entityType: "INGREDIENT_PRESENTATION",
+    entityId: presentationId,
+    kind: "IMAGE",
+    contentType: file.type,
+    key: presigned.data.key,
+    name: file.name,
+  })
+
+  if (!finalized.ok) {
+    return {
+      ok: false,
+      message: finalized.message ?? "No se pudo guardar la imagen.",
+    }
+  }
+
+  return { ok: true }
 }
 
 /** Sube la imagen de un artículo ya guardado. */

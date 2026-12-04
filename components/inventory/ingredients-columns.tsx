@@ -272,32 +272,50 @@ export function createIngredientColumns(
       cell: ({ row }) => {
         const outOfStock = Number(row.original.currentStock) === 0
 
+        const presentations = (row.original.presentations ?? []).filter(
+          (presentation) => presentation.isActive
+        )
+
         return (
-          <div className="flex items-center gap-2 font-medium">
-            {row.original.isLowStock ? (
-              outOfStock ? (
-                <TriangleAlertIcon
-                  className="size-4 shrink-0 text-destructive"
-                  aria-label="Sin stock"
-                />
-              ) : (
-                <TrendingDownIcon
-                  className="size-4 shrink-0 text-destructive"
-                  aria-label="Stock bajo mínimo"
-                />
-              )
+          <div className="flex min-w-0 flex-col gap-0.5">
+            <div className="flex items-center gap-2 font-medium">
+              <button
+                type="button"
+                onClick={(event) => {
+                  event.stopPropagation()
+                  actions.onEdit(row.original)
+                }}
+                aria-label={`Editar ${row.original.name}`}
+                className="cursor-pointer whitespace-nowrap hover:underline focus-visible:underline focus-visible:outline-none"
+              >
+                {row.original.name}
+              </button>
+              {row.original.isLowStock ? (
+                outOfStock ? (
+                  <TriangleAlertIcon
+                    className="size-4 shrink-0 text-destructive"
+                    aria-label="Sin stock"
+                  />
+                ) : (
+                  <TrendingDownIcon
+                    className="size-4 shrink-0 text-destructive"
+                    aria-label="Stock bajo mínimo"
+                  />
+                )
+              ) : null}
+            </div>
+            {presentations.length > 1 ? (
+              <span
+                className="max-w-56 truncate text-xs font-normal text-muted-foreground"
+                title={presentations
+                  .map((presentation) => presentation.name)
+                  .join(" · ")}
+              >
+                {presentations
+                  .map((presentation) => presentation.name)
+                  .join(" · ")}
+              </span>
             ) : null}
-            <button
-              type="button"
-              onClick={(event) => {
-                event.stopPropagation()
-                actions.onEdit(row.original)
-              }}
-              aria-label={`Editar ${row.original.name}`}
-              className="cursor-pointer whitespace-nowrap hover:underline focus-visible:underline focus-visible:outline-none"
-            >
-              {row.original.name}
-            </button>
           </div>
         )
       },

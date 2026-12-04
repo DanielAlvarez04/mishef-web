@@ -9,7 +9,7 @@ import { ProductOptions } from "@/components/catalog/product-options"
 import { ProductVariants } from "@/components/catalog/product-variants"
 import { Badge } from "@/components/ui/badge"
 import { buttonVariants } from "@/components/ui/button"
-import { formatMoney, formatPercent } from "@/lib/catalog"
+import { formatMoneySymbol, formatPercent } from "@/lib/catalog"
 import type {
   Category,
   Ingredient,
@@ -67,7 +67,7 @@ export function ProductDetailView({
             <p className="text-sm text-muted-foreground">
               {product.sku ?? "Sin SKU"} ·{" "}
               {product.category?.name ?? "Sin categoría"} ·{" "}
-              {formatMoney(product.price, organizationCurrency)} · IVA{" "}
+              {formatMoneySymbol(product.price, organizationCurrency)} · IVA{" "}
               {formatPercent(product.taxRate ?? organizationTaxRate)}
             </p>
           </div>

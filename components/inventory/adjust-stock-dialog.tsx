@@ -53,7 +53,11 @@ interface AdjustStockDialogProps {
   ingredient: Ingredient | null
   open: boolean
   onOpenChange: (open: boolean) => void
-  onSubmit: (quantity: string, reason: string) => void
+  onSubmit: (
+    quantity: string,
+    reason: string,
+    presentationId?: string
+  ) => void
   pending: boolean
   type: AdjustmentType
 }
@@ -92,10 +96,24 @@ function AdjustStockForm({
   type,
 }: {
   ingredient: Ingredient
-  onSubmit: (quantity: string, reason: string) => void
+  onSubmit: (
+    quantity: string,
+    reason: string,
+    presentationId?: string
+  ) => void
   pending: boolean
   type: AdjustmentType
 }) {
+  const presentations = (ingredient.presentations ?? []).filter(
+    (presentation) => presentation.isActive
+  )
+  const defaultPresentation =
+    presentations.find((presentation) => presentation.isDefault) ??
+    presentations[0] ??
+    null
+  const [presentationId, setPresentationId] = useState(
+    defaultPresentation?.id ?? ""
+  )
   const [quantity, setQuantity] = useState("")
   const [reason, setReason] = useState("")
   const unit = unitLabel(ingredient.displayUnit)
@@ -129,10 +147,45 @@ function AdjustStockForm({
             type === "subtract"
               ? `-${quantity.replace(",", ".").trim()}`
               : quantity.replace(",", ".").trim(),
-            reason
+            reason,
+            presentationId || undefined
           )
         }}
       >
+        {presentations.length > 1 ? (
+          <Field>
+            <FieldLabel htmlFor="adjust-presentation">
+              Presentación <span className="text-destructive">*</span>
+            </FieldLabel>
+            <Select
+              value={presentationId}
+              onValueChange={(value) =>
+                setPresentationId((value as string) ?? "")
+              }
+              disabled={pending}
+              items={presentations.map((presentation) => ({
+                value: presentation.id,
+                label: presentation.name,
+              }))}
+            >
+              <SelectTrigger
+                id="adjust-presentation"
+                className="w-full"
+                aria-label="Presentación del insumo"
+              >
+                <SelectValue placeholder="Selecciona una presentación" />
+              </SelectTrigger>
+              <SelectContent>
+                {presentations.map((presentation) => (
+                  <SelectItem key={presentation.id} value={presentation.id}>
+                    {presentation.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </Field>
+        ) : null}
+
         <Field>
           <FieldLabel htmlFor="adjust-quantity">
             Cantidad <span className="text-destructive">*</span>

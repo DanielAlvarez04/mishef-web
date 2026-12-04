@@ -20,6 +20,7 @@ import {
 import { CSS } from "@dnd-kit/utilities"
 import { GripVerticalIcon, PlusIcon, Trash2Icon } from "lucide-react"
 
+import { InfoHint } from "@/components/info-hint"
 import { Button } from "@/components/ui/button"
 import {
   Combobox,
@@ -41,6 +42,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
+import { Switch } from "@/components/ui/switch"
 import {
   unitsOfDimension,
   type Ingredient,
@@ -49,32 +51,28 @@ import {
 import { scrollAncestorToBottom } from "@/lib/scroll"
 import { cn } from "cn"
 
-export interface RecipeRowAlternative {
-  key: string
-  ingredientId: string
-  quantity: string
-  unit: string
-}
-
 export interface RecipeRow {
   key: string
   ingredientId: string
   quantity: string
   unit: string
+  /** Presentación del insumo consumido. */
+  presentationId: string | null
   /** `null` = común; id de presentación o `draft:<key>` en borradores. */
   variantId: string | null
   /** Nombre visible de la presentación (solo para mostrar). */
   variantName: string | null
+  /** Origen del alcance: variante de artículo o presentación del insumo. */
+  scopeKind: "variant" | "presentation" | null
   /** Id de la línea guardada, para los efectos de opciones. */
   recipeIngredientId?: string
   /**
    * Campos heredados del editor anterior. La fila compacta no los edita, pero
-   * se conservan al guardar para no perder etiquetas, opcionales ni
-   * alternativas ya configuradas.
+   * se conserva la etiqueta al guardar.
    */
   label: string
+  /** El POS ofrece quitar este insumo («Sin …»). */
   isOptional: boolean
-  alternatives: RecipeRowAlternative[]
 }
 
 let counter = 0
@@ -90,11 +88,12 @@ export function emptyRecipeRow(): RecipeRow {
     ingredientId: "",
     quantity: "",
     unit: "",
+    presentationId: null,
     variantId: null,
     variantName: null,
+    scopeKind: null,
     label: "",
     isOptional: false,
-    alternatives: [],
   }
 }
 
@@ -105,18 +104,37 @@ export function recipeRowsFrom(recipe: Recipe): RecipeRow[] {
     ingredientId: line.ingredient.id,
     quantity: line.quantity,
     unit: line.ingredient.displayUnit,
-    variantId: line.variantId,
-    variantName: line.variantName,
+    presentationId: line.presentationId,
+    variantId: line.variantId ?? line.scopePresentationId,
+    variantName: line.variantName ?? line.scopePresentationName,
+    scopeKind: line.variantId
+      ? "variant"
+      : line.scopePresentationId
+        ? "presentation"
+        : null,
     recipeIngredientId: line.id,
     label: line.label ?? "",
     isOptional: line.isOptional,
-    alternatives: line.options.map((option) => ({
-      key: nextRecipeRowKey("edit-alt"),
-      ingredientId: option.ingredient.id,
-      quantity: option.quantity,
-      unit: option.ingredient.displayUnit,
-    })),
   }))
+}
+
+function recipeGridClass(
+  showOptional: boolean,
+  showPresentation: boolean
+): string {
+  if (showOptional && showPresentation) {
+    return "grid-cols-[auto_minmax(0,1fr)_8rem_6rem_6rem_4.5rem_auto]"
+  }
+
+  if (showOptional) {
+    return "grid-cols-[auto_minmax(0,1fr)_6rem_6rem_4.5rem_auto]"
+  }
+
+  if (showPresentation) {
+    return "grid-cols-[auto_minmax(0,1fr)_8rem_6rem_6rem_auto]"
+  }
+
+  return "grid-cols-[auto_minmax(0,1fr)_6rem_6rem_auto]"
 }
 
 export function RecipeRows({
@@ -125,6 +143,10 @@ export function RecipeRows({
   onChange,
   disabled = false,
   allowEmpty = false,
+  showOptional = false,
+  presentationSelect = false,
+  firstRowLabels = false,
+  showHint = true,
 }: {
   rows: RecipeRow[]
   ingredients: Ingredient[]
@@ -132,7 +154,27 @@ export function RecipeRows({
   disabled?: boolean
   /** Permite dejar la lista vacía (una presentación puede no tener filas). */
   allowEmpty?: boolean
+  /** Muestra el switch «Opcional» (solo productos vendibles). */
+  showOptional?: boolean
+  /** Muestra el select de presentación del insumo cuando tiene varias. */
+  presentationSelect?: boolean
+  /** Rotula los campos dentro de la primera fila en lugar de una cabecera. */
+  firstRowLabels?: boolean
+  /** Muestra la nota de ayuda al pie de la lista. */
+  showHint?: boolean
 }) {
+  const showPresentationColumn =
+    presentationSelect &&
+    rows.some((row) => {
+      const ingredient = ingredients.find((item) => item.id === row.ingredientId)
+
+      return (
+        (ingredient?.presentations?.filter(
+          (presentation) => presentation.isActive
+        ).length ?? 0) > 1
+      )
+    })
+  const gridClass = recipeGridClass(showOptional, showPresentationColumn)
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
@@ -168,12 +210,24 @@ export function RecipeRows({
 
   return (
     <div className="flex flex-col gap-2">
-      {rows.length > 0 ? (
-        <div className="hidden grid-cols-[auto_minmax(0,1fr)_6rem_6rem_auto] gap-2 px-1 text-xs font-medium text-muted-foreground sm:grid">
+      {rows.length > 0 && !firstRowLabels ? (
+        <div
+          className={cn(
+            "hidden gap-2 px-1 text-xs font-medium text-muted-foreground sm:grid",
+            gridClass
+          )}
+        >
           <span className="w-5" aria-hidden />
           <span>Insumo</span>
-          <span>Cantidad</span>
-          <span>Unidad</span>
+          {showPresentationColumn ? <span>Presentación</span> : null}
+          <span className="text-right">Cantidad</span>
+          <span className="text-right">Unidad</span>
+          {showOptional ? (
+            <span className="flex items-center gap-1">
+              Opcional
+              <InfoHint text="Al activarlo, la comanda ofrecerá quitar este insumo del platillo con una opción «Sin»." />
+            </span>
+          ) : null}
           <span className="sr-only">Acciones</span>
         </div>
       ) : null}
@@ -199,6 +253,11 @@ export function RecipeRows({
                 onChange={onChange}
                 disabled={disabled}
                 canRemove={allowEmpty || rows.length > 1}
+                showOptional={showOptional}
+                showPresentation={showPresentationColumn}
+                gridClass={gridClass}
+                zeroGap={firstRowLabels}
+                showFieldLabels={firstRowLabels && index === 0}
               />
             ))}
           </div>
@@ -218,10 +277,12 @@ export function RecipeRows({
         </Button>
       </div>
 
-      <p className="text-xs text-muted-foreground">
-        Arrastra con el asa para cambiar el orden. La cantidad se descuenta del
-        inventario al vender el artículo.
-      </p>
+      {showHint ? (
+        <p className="text-xs text-muted-foreground">
+          Arrastra con el asa para cambiar el orden. La cantidad se descuenta
+          del inventario al vender el artículo.
+        </p>
+      ) : null}
     </div>
   )
 }
@@ -234,6 +295,11 @@ function SortableRecipeRow({
   onChange,
   disabled,
   canRemove,
+  showOptional,
+  showPresentation,
+  gridClass,
+  zeroGap,
+  showFieldLabels,
 }: {
   row: RecipeRow
   index: number
@@ -243,6 +309,15 @@ function SortableRecipeRow({
   disabled: boolean
   /** La última fila no se puede borrar: la receta siempre conserva una. */
   canRemove: boolean
+  showOptional: boolean
+  /** Hay una columna de presentación en la tabla. */
+  showPresentation: boolean
+  /** Plantilla de columnas compartida con la cabecera. */
+  gridClass: string
+  /** Filas sin separación (inventario, con labels dentro de la fila). */
+  zeroGap: boolean
+  /** Rotula los campos de esta fila (solo la primera). */
+  showFieldLabels: boolean
 }) {
   const {
     attributes,
@@ -262,6 +337,13 @@ function SortableRecipeRow({
     (candidate) => candidate.id === row.ingredientId
   )
   const units = ingredient ? unitsOfDimension(ingredient.baseUnit) : []
+  const presentations = (ingredient?.presentations ?? []).filter(
+    (presentation) => presentation.isActive
+  )
+  const defaultPresentationId =
+    presentations.find((presentation) => presentation.isDefault)?.id ??
+    presentations[0]?.id ??
+    ""
 
   function update(changes: Partial<RecipeRow>) {
     onChange(
@@ -273,12 +355,20 @@ function SortableRecipeRow({
 
   function changeIngredient(ingredientId: string) {
     const next = ingredients.find((candidate) => candidate.id === ingredientId)
+    const nextPresentations = (next?.presentations ?? []).filter(
+      (presentation) => presentation.isActive
+    )
 
-    // Cambiar de insumo invalida etiquetas y alternativas del anterior.
+    // Cambiar de insumo invalida la etiqueta del anterior.
     update({
       ingredientId,
       unit: next?.displayUnit ?? "",
-      alternatives: [],
+      presentationId:
+        nextPresentations.find((presentation) => presentation.isDefault)?.id ??
+        nextPresentations[0]?.id ??
+        null,
+      label: "",
+      isOptional: false,
     })
   }
 
@@ -290,16 +380,54 @@ function SortableRecipeRow({
       ref={setNodeRef}
       style={style}
       className={cn(
-        "grid grid-cols-[auto_minmax(0,1fr)_6rem_6rem_auto] items-center gap-2 rounded-md",
+        "grid items-center rounded-md",
+        zeroGap ? "gap-0" : "gap-2",
+        gridClass,
         isDragging && "relative z-10 opacity-70"
       )}
     >
+      {showFieldLabels ? (
+        <div
+          className={cn(
+            "col-span-full grid items-center",
+            zeroGap ? "gap-0" : "gap-2",
+            gridClass
+          )}
+        >
+          <span aria-hidden className="size-8" />
+          <span className="text-xs font-medium text-muted-foreground">
+            Insumo
+          </span>
+          {showPresentation ? (
+            <span className="text-xs font-medium text-muted-foreground">
+              Presentación
+            </span>
+          ) : null}
+          <span className="text-xs font-medium text-muted-foreground">
+            Cantidad
+          </span>
+          <span className="text-xs font-medium text-muted-foreground">
+            Unidad
+          </span>
+          {showOptional ? (
+            <span className="flex items-center gap-1 text-xs font-medium text-muted-foreground">
+              Opcional
+              <InfoHint text="Al activarlo, la comanda ofrecerá quitar este insumo del platillo con una opción «Sin»." />
+            </span>
+          ) : null}
+          <span aria-hidden className="size-8" />
+        </div>
+      ) : null}
+
       <Button
         type="button"
         variant="ghost"
         size="icon-sm"
         aria-label={`Reordenar ${rowName}`}
-        className="cursor-grab touch-none text-muted-foreground active:cursor-grabbing"
+        className={cn(
+          "cursor-grab touch-none text-muted-foreground active:cursor-grabbing",
+          showFieldLabels && "self-end"
+        )}
         disabled={disabled}
         {...attributes}
         {...listeners}
@@ -313,6 +441,39 @@ function SortableRecipeRow({
         onChange={changeIngredient}
         disabled={disabled}
       />
+
+      {showPresentation ? (
+        presentations.length > 1 ? (
+          <Select
+            aria-label="Presentación del insumo"
+            value={row.presentationId || defaultPresentationId}
+            disabled={disabled || !ingredient}
+            onValueChange={(value) =>
+              update({ presentationId: value ?? null })
+            }
+            items={presentations.map((presentation) => ({
+              value: presentation.id,
+              label: presentation.name,
+            }))}
+          >
+            <SelectTrigger
+              className="w-full"
+              aria-label="Presentación del insumo"
+            >
+              <SelectValue placeholder="Presentación" />
+            </SelectTrigger>
+            <SelectContent>
+              {presentations.map((presentation) => (
+                <SelectItem key={presentation.id} value={presentation.id}>
+                  {presentation.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        ) : (
+          <span aria-hidden />
+        )
+      ) : null}
 
       <Input
         aria-label="Cantidad"
@@ -350,6 +511,15 @@ function SortableRecipeRow({
         </SelectContent>
       </Select>
 
+      {showOptional ? (
+        <Switch
+          checked={row.isOptional}
+          disabled={disabled || !row.ingredientId}
+          onCheckedChange={(value) => update({ isOptional: value })}
+          aria-label={`Hacer opcional ${rowName}`}
+        />
+      ) : null}
+
       <Button
         type="button"
         variant="ghost"
@@ -357,6 +527,10 @@ function SortableRecipeRow({
         aria-label="Quitar insumo"
         disabled={disabled || !canRemove}
         title={canRemove ? "Quitar insumo" : "La receta debe tener al menos un insumo"}
+        className={cn(
+          "text-destructive hover:bg-destructive/10 hover:text-destructive",
+          showFieldLabels && "self-end"
+        )}
         onClick={() =>
           onChange(rows.filter((candidate) => candidate.key !== row.key))
         }
@@ -408,11 +582,15 @@ export function IngredientCombobox({
   ingredients,
   onChange,
   disabled,
+  ariaLabel = "Insumo de la receta",
+  placeholder = "Buscar insumo…",
 }: {
   value: string
   ingredients: Ingredient[]
   onChange: (ingredientId: string) => void
   disabled: boolean
+  ariaLabel?: string
+  placeholder?: string
 }) {
   const groups = React.useMemo(
     () => groupIngredients(ingredients),
@@ -433,8 +611,8 @@ export function IngredientCombobox({
       disabled={disabled}
     >
       <ComboboxInput
-        aria-label="Insumo de la receta"
-        placeholder="Buscar insumo…"
+        aria-label={ariaLabel}
+        placeholder={placeholder}
         disabled={disabled}
         showClear={Boolean(value)}
         className="w-full"

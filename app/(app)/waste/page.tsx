@@ -8,8 +8,8 @@ import {
   CardTitle,
 } from "@/components/ui/card"
 import { apiFetch } from "@/lib/api"
-import type { WasteIngredient, WasteList } from "@/lib/waste"
-import { canManageInventory } from "@/lib/catalog"
+import type { WasteList, WasteProduct } from "@/lib/waste"
+import { canManageInventory, type Ingredient } from "@/lib/catalog"
 import { requireUser } from "@/lib/session"
 
 export default async function WastePage() {
@@ -26,13 +26,18 @@ export default async function WastePage() {
     .slice(0, 10)
   const to = new Date().toISOString().slice(0, 10)
 
-  const [ingredientsResponse, listResponse] = await Promise.all([
-    apiFetch("/inventory/ingredients"),
-    apiFetch(`/waste?from=${from}&to=${to}`),
-  ])
+  const [ingredientsResponse, listResponse, productsResponse] =
+    await Promise.all([
+      apiFetch("/inventory/ingredients"),
+      apiFetch(`/waste?from=${from}&to=${to}`),
+      apiFetch("/catalog/items"),
+    ])
 
   const ingredients = ingredientsResponse.ok
-    ? ((await ingredientsResponse.json()) as WasteIngredient[])
+    ? ((await ingredientsResponse.json()) as Ingredient[])
+    : []
+  const products = productsResponse.ok
+    ? ((await productsResponse.json()) as WasteProduct[])
     : []
   const list = listResponse.ok
     ? ((await listResponse.json()) as WasteList)
@@ -40,14 +45,7 @@ export default async function WastePage() {
 
   return (
     <div className="@container/main flex flex-1 flex-col gap-4 px-4 py-6 lg:px-6">
-      <div className="flex flex-col gap-1">
-        <h1 className="text-xl font-semibold tracking-tight">Merma</h1>
-        <p className="text-sm text-muted-foreground">
-          Registra lo que se pierde con su costo y una foto como evidencia.
-        </p>
-      </div>
-
-      <WasteForm ingredients={ingredients} />
+      <WasteForm ingredients={ingredients} products={products} />
 
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
         <Card>
@@ -74,7 +72,7 @@ export default async function WastePage() {
         <table className="w-full text-sm">
           <thead className="bg-muted/40 text-left text-xs uppercase tracking-wide text-muted-foreground">
             <tr>
-              <th className="px-4 py-2 font-medium">Insumo</th>
+              <th className="px-4 py-2 font-medium">Elemento</th>
               <th className="px-4 py-2 text-right font-medium">Cantidad</th>
               <th className="px-4 py-2 font-medium">Motivo</th>
               <th className="px-4 py-2 text-right font-medium">Costo</th>
@@ -85,7 +83,15 @@ export default async function WastePage() {
           <tbody>
             {(list?.items ?? []).map((item) => (
               <tr key={item.id} className="border-t">
-                <td className="px-4 py-2 font-medium">{item.ingredientName}</td>
+                <td className="px-4 py-2 font-medium">
+                  {item.ingredientName}
+                  {item.presentationName ? (
+                    <span className="text-muted-foreground">
+                      {" "}
+                      · {item.presentationName}
+                    </span>
+                  ) : null}
+                </td>
                 <td className="px-4 py-2 text-right tabular-nums">
                   {Number(item.quantity).toFixed(2)} {item.displayUnit}
                 </td>

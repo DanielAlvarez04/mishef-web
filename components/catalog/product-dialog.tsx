@@ -19,6 +19,7 @@ import {
   publishRecipe,
   replaceComboComponents,
   replaceComboPromotions,
+  replaceExclusions,
   saveRecipeDraftItem,
   unpublishRecipe,
   updateArticle,
@@ -32,12 +33,12 @@ import {
   type RecipeInput,
 } from "@/app/(app)/catalog/actions"
 import { ImageDropzone } from "@/components/catalog/image-dropzone"
-import { MediaGallery } from "@/components/media/media-gallery"
 import type { ImageAssets } from "@/lib/images"
 import {
   ComboComponentsPicker,
   type ComboComponentRow,
 } from "@/components/catalog/combo-components-picker"
+import { effectiveComboPrice } from "@/components/catalog/combo-metrics"
 import { ComboPromotionFields } from "@/components/catalog/combo-promotion-fields"
 import {
   OptionGroupsEditor,
@@ -105,6 +106,7 @@ import { Switch } from "@/components/ui/switch"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Textarea } from "@/components/ui/textarea"
 import { useActionForm } from "@/hooks/use-action-form"
+import { primaryChipClass } from "@/lib/chips"
 import { cn } from "cn"
 import {
   PRESENTATION_PRESETS,
@@ -114,7 +116,6 @@ import {
   isNoPriceOptionGroup,
   roundQuantity,
 } from "@/lib/catalog"
-import { useCurrency } from "@/lib/currency"
 import type {
   ArticleListItem,
   Category,
@@ -126,8 +127,12 @@ import type {
   Recipe,
   UnitCode,
 } from "@/lib/catalog"
-import { jalapenoChipClass } from "@/lib/chips"
-import { isEmptyPatch, sameNumber, sameText } from "@/lib/diff"
+import {
+  isEmptyPatch,
+  sameNumber,
+  sameStringSet,
+  sameText,
+} from "@/lib/diff"
 import {
   uploadItemImage,
   uploadRecipeImage,
@@ -310,7 +315,7 @@ const SAVE_AS_OPTIONS: Array<{
 ]
 
 function saveAsChipClass(active: boolean): string {
-  return jalapenoChipClass(active)
+  return cn("h-7 gap-1.5 px-2.5 text-xs", primaryChipClass(active))
 }
 
 function initialProductSaveAs(
@@ -375,7 +380,7 @@ export function ProductDialog({
   optionPresets,
   products,
   taxRate,
-  stations,
+  businessPrepMinutes,
   onSaved,
 }: {
   open: boolean
@@ -393,13 +398,12 @@ export function ProductDialog({
   products: ArticleListItem[]
   /** Tasa de IVA por defecto de la organización (fracción). */
   taxRate: string
-  /** Estaciones activas para el ruteo primario. */
-  stations: Array<{ id: string; name: string }>
+  /** Tiempo de preparación del negocio, usado como placeholder. */
+  businessPrepMinutes: number
   /** Se llama tras crear un producto, para abrir el tab donde aparece. */
   onSaved?: (saveAs: ProductSaveAs) => void
 }) {
   const router = useRouter()
-  const currency = useCurrency()
   const isNew = !article && !recipe
   const [saveAs, setSaveAs] = useState<ProductSaveAs>(() =>
     initialProductSaveAs(recipe, article, initialSaveAs)
@@ -510,11 +514,20 @@ export function ProductDialog({
   const [price, setPrice] = useState(
     article?.price ?? recipe?.item?.price ?? ""
   )
+  /** Costo manual; se ignora cuando el artículo tiene receta. */
+  const [manualCost, setManualCost] = useState(article?.manualCost ?? "")
+  /** Insumos que el POS puede ofrecer quitar («sin …»). */
+  const [excludedIngredientIds, setExcludedIngredientIds] = useState<string[]>(
+    () =>
+      article?.ingredientExclusions.map((exclusion) => exclusion.ingredient.id) ??
+      []
+  )
   /** Minutos de preparación; vacío = hereda el tiempo del negocio. */
   const [prepMinutes, setPrepMinutes] = useState(() =>
     article?.prepMinutes != null ? String(article.prepMinutes) : ""
   )
-  const [defaultStationId, setDefaultStationId] = useState(
+  // Se conserva el valor existente aunque la estación ya no se edite aquí.
+  const [defaultStationId] = useState(
     article?.defaultStationId ?? recipe?.item?.defaultStationId ?? ""
   )
   const [image, setImage] = useState<DialogImage | null>(() => {
@@ -554,6 +567,10 @@ export function ProductDialog({
     () => Boolean(recipe?.ingredients.length)
   )
   const effectiveRecipeEnabled = saveAs === "article" ? recipeEnabled : true
+  // El costo manual solo aplica a artículos sin receta. Los combos usan el
+  // precio real de sus componentes y su propia promoción.
+  const manualCostVisible = saveAs === "article"
+  const manualCostDisabled = saveAs === "article" && effectiveRecipeEnabled
   const [dialogTab, setDialogTab] = useState("presentaciones")
 
   const storedYield = initialYield(recipe)
@@ -561,7 +578,6 @@ export function ProductDialog({
   const [yieldUnit, setYieldUnit] = useState<UnitCode>(storedYield.unit)
 
   const existingComboPromotion = article?.promotions?.[0] ?? null
-  const [comboPriceAuto, setComboPriceAuto] = useState(isNew)
   const [comboComponents, setComboComponents] = useState<ComboComponentRow[]>(
     () => initialComboComponents(article)
   )
@@ -833,7 +849,11 @@ export function ProductDialog({
   ) {
     setRecipeRows((current) => [
       ...current.filter((row) => (row.variantId ?? null) !== scope),
-      ...next.map((row) => ({ ...row, variantId: scope })),
+      ...next.map((row) => ({
+        ...row,
+        variantId: scope,
+        scopeKind: scope ? ("variant" as const) : null,
+      })),
     ])
   }
 
@@ -848,15 +868,27 @@ export function ProductDialog({
 
   /** Apagar las opciones no borra el borrador: solo lo excluye al guardar. */
   function handleOptionsChange(next: boolean) {
-    if (!next && (article?.optionGroups?.length ?? 0) > 0) {
-      setConfirmDisableOptions(true)
-      return
+    if (!next) {
+      const managed = article?.optionGroups?.some(
+        (group) => group.group.ingredientId
+      )
+
+      if (managed) {
+        toast.info(
+          "Las opciones de presentación se generan desde la receta y no se desactivan aquí."
+        )
+        return
+      }
+
+      if ((article?.optionGroups?.length ?? 0) > 0) {
+        setConfirmDisableOptions(true)
+        return
+      }
     }
 
     setOptionsEnabled(next)
   }
 
-  /** El switch del tab Receta solo aplica a la chip Artículo. */
   function handleRecipeChange(next: boolean) {
     if (saveAs !== "article") return
 
@@ -911,6 +943,8 @@ export function ProductDialog({
     setRecipeCategoryId("")
     setIngredientCategoryId("")
     setPrice("")
+    setManualCost("")
+    setExcludedIngredientIds([])
     setImage(null)
     setMultiple(false)
     setRows([])
@@ -923,7 +957,6 @@ export function ProductDialog({
     setYieldQuantity("")
     setYieldUnit("KG")
     setComboComponents([])
-    setComboPriceAuto(isNew)
     setComboPromotionType("NONE")
     setComboPromotionActive(true)
     setComboPayQuantity("1")
@@ -988,27 +1021,17 @@ export function ProductDialog({
       payload.push({
         ingredientId: row.ingredientId,
         quantity,
-        ...(row.variantId ? { variantId: row.variantId } : {}),
+        ...(row.presentationId
+          ? { presentationId: row.presentationId }
+          : {}),
+        ...(row.variantId
+          ? row.scopeKind === "presentation"
+            ? { scopePresentationId: row.variantId }
+            : { variantId: row.variantId }
+          : {}),
         ...(row.unit ? { unit: row.unit as UnitCode } : {}),
         ...(row.label.trim() ? { label: row.label.trim() } : {}),
         ...(row.isOptional ? { isOptional: true } : {}),
-        ...(row.alternatives.length > 0
-          ? {
-              alternatives: row.alternatives
-                .filter(
-                  (alternative) =>
-                    alternative.ingredientId &&
-                    Number(alternative.quantity) > 0
-                )
-                .map((alternative) => ({
-                  ingredientId: alternative.ingredientId,
-                  quantity: Number(alternative.quantity),
-                  ...(alternative.unit
-                    ? { unit: alternative.unit as UnitCode }
-                    : {}),
-                })),
-            }
-          : {}),
       })
     }
 
@@ -1045,10 +1068,30 @@ export function ProductDialog({
   }, 0)
   const comboAutoPriceString = String(round2(comboAutoPrice))
 
-  function handleComboPriceAuto(next: boolean) {
-    setComboPriceAuto(next)
-    if (!next) setPrice(comboAutoPriceString)
-  }
+  const comboPromotionPreview = buildComboPromotion()
+  const comboPromotionPrice = effectiveComboPrice(
+    comboAutoPrice,
+    comboPromotionPreview,
+    (itemId, variantId) => {
+      if (!itemId) return null
+
+      const row = comboComponents.find(
+        (candidate) =>
+          candidate.itemId === itemId &&
+          (candidate.variantId || null) === (variantId || null)
+      )
+      if (!row) return null
+
+      const product = products.find((candidate) => candidate.id === itemId)
+      const variant = product?.variants.find(
+        (candidate) => candidate.id === variantId
+      )
+
+      return (
+        Number(product?.price ?? 0) + Number(variant?.priceAdjust ?? 0)
+      )
+    }
+  )
 
   function promotionSignature(promotion: ComboPromotionInput | null): string {
     if (!promotion) return "none"
@@ -1111,7 +1154,7 @@ export function ProductDialog({
 
   function saveCombo() {
     const trimmedName = name.trim()
-    const numericPrice = comboPriceAuto ? comboAutoPrice : toNumber(price)
+    const numericPrice = comboAutoPrice
     const components = comboComponents
       .filter((row) => row.itemId)
       .map<ComboComponentInput>((row) => ({
@@ -1124,11 +1167,7 @@ export function ProductDialog({
       form.setError("El nombre del combo es obligatorio")
       return
     }
-    if (
-      (!comboPriceAuto && !price.trim()) ||
-      !Number.isFinite(numericPrice) ||
-      numericPrice < 0
-    ) {
+    if (!Number.isFinite(numericPrice) || numericPrice < 0) {
       form.setError("Indica un precio válido")
       return
     }
@@ -1339,6 +1378,18 @@ export function ProductDialog({
     const recipeIngredients = recipeResult.rows
     const basePrice = toNumber(price)
     const priceBase = Number.isFinite(basePrice) ? basePrice : 0
+    const manualCostBase = toNumber(manualCost)
+    const manualCostValue =
+      manualCost.trim() !== "" && Number.isFinite(manualCostBase)
+        ? manualCostBase
+        : null
+    const currentExclusionIds = (article?.ingredientExclusions ?? []).map(
+      (exclusion) => exclusion.ingredient.id
+    )
+    const exclusionsChanged = !sameStringSet(
+      currentExclusionIds,
+      excludedIngredientIds
+    )
     const variants: NonNullable<ArticleInput["variants"]> = []
 
     if (saveAs === "article" && !articleCategoryId) {
@@ -1370,6 +1421,16 @@ export function ProductDialog({
       (!Number.isFinite(basePrice) || basePrice < 0)
     ) {
       markInvalid("price")
+      return
+    }
+
+    if (
+      manualCostVisible &&
+      !manualCostDisabled &&
+      manualCost.trim() !== "" &&
+      (!Number.isFinite(manualCostBase) || manualCostBase < 0)
+    ) {
+      markInvalid("manualCost")
       return
     }
 
@@ -1580,6 +1641,11 @@ export function ProductDialog({
           !sameNumber(article.price, priceBase)
             ? { price: priceBase }
             : {}),
+          ...(manualCostVisible &&
+          !manualCostDisabled &&
+          !sameNumber(article.manualCost, manualCostValue)
+            ? { manualCost: manualCostValue }
+            : {}),
           ...(saveAs !== "ingredient" &&
           (article.prepMinutes ?? null) !== prepValue
             ? { prepMinutes: prepValue }
@@ -1600,13 +1666,23 @@ export function ProductDialog({
             : {}),
         }
 
-        if (isEmptyPatch(changes)) return { ok: true as const }
+        if (!isEmptyPatch(changes)) {
+          const updated = await updateArticle(targetItemId, changes)
+          if (!updated.ok) return updated
 
-        const updated = await updateArticle(targetItemId, changes)
-        if (!updated.ok) return updated
+          articleVariants = updated.data?.variants ?? articleVariants
+          changed = true
+        }
 
-        articleVariants = updated.data?.variants ?? articleVariants
-        changed = true
+        if (exclusionsChanged) {
+          const saved = await replaceExclusions(
+            targetItemId,
+            excludedIngredientIds
+          )
+          if (!saved.ok) return saved
+          changed = true
+        }
+
         return { ok: true as const }
       }
 
@@ -1722,6 +1798,9 @@ export function ProductDialog({
             description: description.trim() || null,
             categoryId: articleCategoryId,
             price: priceBase,
+            ...(manualCostVisible && !manualCostDisabled
+              ? { manualCost: manualCostValue }
+              : {}),
             prepMinutes: prepValue,
             defaultStationId: defaultStationId || null,
             variants,
@@ -1990,6 +2069,34 @@ export function ProductDialog({
         }
       }
 
+      // Una receta sin artículo necesita un borrador para conservar sus
+      // exclusiones («Permitir sin») desde el primer guardado.
+      if (saveAs === "recipe" && recipeId && !itemId) {
+        const draft = await saveRecipeDraftItem(recipeId, {
+          ...(price.trim() ? { price: priceBase } : {}),
+          ...(articleCategoryId ? { categoryId: articleCategoryId } : {}),
+          defaultStationId: defaultStationId || null,
+          variants: multiple ? variants : [],
+          optionGroups: optionsEnabled ? optionGroupPayload(savedGroups) : [],
+        })
+        if (!draft.ok) return draft
+
+        itemId = draft.data?.id ?? null
+        articleVariants = draft.data?.variants ?? articleVariants
+        changed = true
+      }
+
+      if (
+        saveAs !== "ingredient" &&
+        itemId &&
+        !article &&
+        excludedIngredientIds.length > 0
+      ) {
+        const saved = await replaceExclusions(itemId, excludedIngredientIds)
+        if (!saved.ok) return saved
+        changed = true
+      }
+
       // -------------------------------------------------------------------
       // Imagen: receta y artículo comparten una sola entrada.
       // -------------------------------------------------------------------
@@ -2107,14 +2214,6 @@ export function ProductDialog({
       : `Nuevo ${entityLabel}`
     : `Editar ${entityLabel}`
 
-  const galleryEntity = article?.id
-    ? { type: "ITEM" as const, id: article.id }
-    : recipe?.producesIngredientId
-      ? { type: "INGREDIENT" as const, id: recipe.producesIngredientId }
-      : recipe?.id
-        ? { type: "RECIPE" as const, id: recipe.id }
-        : null;
-
   const saveLabel = `${isNew ? "Crear" : "Guardar"} ${
     saveAs === "article"
       ? "artículo"
@@ -2156,10 +2255,8 @@ export function ProductDialog({
           size="sm"
           aria-pressed={activeRecipeScope === null}
           className={cn(
-            "h-6 gap-1 rounded-full px-2 text-[11px] shadow-none",
-            activeRecipeScope === null
-              ? "border-chart-2/60 bg-chart-2/10 text-chart-2 hover:bg-chart-2/20 hover:text-chart-2 dark:border-chart-2/50 dark:bg-chart-2/15 dark:hover:bg-chart-2/25"
-              : "border-muted-foreground/30 text-muted-foreground hover:bg-muted hover:text-foreground"
+            "h-6 gap-1 px-2 text-[11px]",
+            primaryChipClass(activeRecipeScope === null)
           )}
           onClick={() => setRecipeScope(null)}
         >
@@ -2179,10 +2276,8 @@ export function ProductDialog({
               size="sm"
               aria-pressed={active}
               className={cn(
-                "h-6 gap-1 rounded-full px-2 text-[11px] shadow-none",
-                active
-                  ? "border-chart-2/60 bg-chart-2/10 text-chart-2 hover:bg-chart-2/20 hover:text-chart-2 dark:border-chart-2/50 dark:bg-chart-2/15 dark:hover:bg-chart-2/25"
-                  : "border-muted-foreground/30 text-muted-foreground hover:bg-muted hover:text-foreground"
+                "h-6 gap-1 px-2 text-[11px]",
+                primaryChipClass(active)
               )}
               onClick={() => setRecipeScope(presentation.scope)}
             >
@@ -2321,28 +2416,12 @@ export function ProductDialog({
                       <InfoHint
                         text={
                           saveAs === "combo"
-                            ? "Precio normal del combo, con IVA incluido. La promoción puede reemplazarlo temporalmente."
+                            ? "Precio real del combo: suma de los artículos y presentaciones seleccionados. Se actualiza automáticamente."
                             : priceRequired
                               ? "Precio final con IVA incluido. Con varias presentaciones, es el de la presentación principal."
                               : "Opcional. Si lo indicas, se conserva para cuando publiques la receta como artículo."
                         }
                       />
-                      {saveAs === "combo" ? (
-                        <div className="ml-auto flex items-center gap-1.5">
-                          <Label
-                            htmlFor="product-price-auto"
-                            className="text-xs text-muted-foreground"
-                          >
-                            Auto
-                          </Label>
-                          <Switch
-                            id="product-price-auto"
-                            checked={comboPriceAuto}
-                            onCheckedChange={handleComboPriceAuto}
-                            disabled={form.pending}
-                          />
-                        </div>
-                      ) : null}
                     </div>
                     <InputGroup>
                       <InputGroupAddon align="inline-start">
@@ -2353,12 +2432,8 @@ export function ProductDialog({
                         type="number"
                         min="0"
                         step="0.01"
-                        value={
-                          saveAs === "combo" && comboPriceAuto
-                            ? comboAutoPriceString
-                            : price
-                        }
-                        disabled={saveAs === "combo" && comboPriceAuto}
+                        value={saveAs === "combo" ? comboAutoPriceString : price}
+                        disabled={saveAs === "combo"}
                         aria-invalid={invalidFields.has("price") || undefined}
                         onChange={(event) => {
                           clearInvalid("price")
@@ -2366,9 +2441,72 @@ export function ProductDialog({
                         }}
                         placeholder="0.00"
                       />
-                      <InputGroupAddon align="inline-end">
-                        <InputGroupText>{currency}</InputGroupText>
+                    </InputGroup>
+                  </Field>
+                ) : null}
+
+                {saveAs === "combo" ? (
+                  <Field>
+                    <div className="flex items-center gap-1.5">
+                      <FieldLabel htmlFor="product-combo-promotion-price">
+                        Con promoción
+                      </FieldLabel>
+                      <InfoHint text="Precio final del combo después de aplicar la promoción activa." />
+                    </div>
+                    <InputGroup>
+                      <InputGroupAddon align="inline-start">
+                        <InputGroupText>$</InputGroupText>
                       </InputGroupAddon>
+                      <InputGroupInput
+                        id="product-combo-promotion-price"
+                        value={String(round2(comboPromotionPrice))}
+                        disabled
+                        readOnly
+                      />
+                    </InputGroup>
+                  </Field>
+                ) : null}
+
+                {manualCostVisible ? (
+                  <Field
+                    data-invalid={
+                      invalidFields.has("manualCost") ? "true" : undefined
+                    }
+                  >
+                    <div className="flex items-center gap-1.5">
+                      <FieldLabel htmlFor="product-manual-cost">
+                        Costo
+                      </FieldLabel>
+                      <InfoHint text="Costo manual del producto. Si tiene receta, se usa el costo real de los insumos y este valor se ignora." />
+                    </div>
+                    <InputGroup>
+                      <InputGroupAddon align="inline-start">
+                        <InputGroupText>$</InputGroupText>
+                      </InputGroupAddon>
+                      <InputGroupInput
+                        id="product-manual-cost"
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        value={
+                          manualCostDisabled
+                            ? (recipe?.estimatedCost ?? "")
+                            : manualCost
+                        }
+                        disabled={manualCostDisabled || form.pending}
+                        aria-invalid={
+                          invalidFields.has("manualCost") || undefined
+                        }
+                        onChange={(event) => {
+                          clearInvalid("manualCost")
+                          setManualCost(event.target.value)
+                        }}
+                        placeholder={
+                          manualCostDisabled
+                            ? "Se calcula desde la receta"
+                            : "0.00"
+                        }
+                      />
                     </InputGroup>
                   </Field>
                 ) : null}
@@ -2504,79 +2642,42 @@ export function ProductDialog({
                   </Field>
                 )}
 
+                {saveAs !== "ingredient" ? (
+                  <Field
+                    data-invalid={
+                      invalidFields.has("prepMinutes") ? "true" : undefined
+                    }
+                  >
+                    <div className="flex items-center gap-1.5">
+                      <FieldLabel htmlFor="product-prep-minutes">
+                        Preparación (min)
+                      </FieldLabel>
+                      <InfoHint
+                        text={`Vacío = usa el tiempo del negocio (${businessPrepMinutes} min). Sirve para ordenar la cola de cocina y estimar cuándo estará lista la ronda.`}
+                      />
+                    </div>
+                    <Input
+                      id="product-prep-minutes"
+                      type="number"
+                      min="1"
+                      max="180"
+                      step="1"
+                      value={prepMinutes}
+                      aria-invalid={
+                        invalidFields.has("prepMinutes") || undefined
+                      }
+                      onChange={(event) => {
+                        clearInvalid("prepMinutes")
+                        setPrepMinutes(event.target.value)
+                      }}
+                      placeholder={`${businessPrepMinutes} min`}
+                    />
+                  </Field>
+                ) : null}
+
               </div>
             </div>
           </div>
-
-          {saveAs !== "ingredient" ? (
-            <Field
-              data-invalid={
-                invalidFields.has("prepMinutes") ? "true" : undefined
-              }
-            >
-              <FieldLabel htmlFor="product-prep-minutes">
-                Tiempo de preparación (min)
-              </FieldLabel>
-              <Input
-                id="product-prep-minutes"
-                type="number"
-                min="1"
-                max="180"
-                step="1"
-                value={prepMinutes}
-                aria-invalid={invalidFields.has("prepMinutes") || undefined}
-                onChange={(event) => {
-                  clearInvalid("prepMinutes")
-                  setPrepMinutes(event.target.value)
-                }}
-                placeholder="Hereda el tiempo del negocio"
-                className="max-w-52"
-              />
-              <p className="text-xs text-muted-foreground">
-                Vacío = usa el tiempo del negocio. Sirve para ordenar la cola
-                de cocina y estimar cuándo estará lista la ronda.
-              </p>
-            </Field>
-          ) : null}
-
-          {saveAs !== "ingredient" ? (
-            <Field>
-              <FieldLabel htmlFor="product-station">
-                Estación de cocina
-              </FieldLabel>
-              <Select
-                value={defaultStationId || "none"}
-                onValueChange={(value) =>
-                  setDefaultStationId(value === "none" ? "" : (value ?? ""))
-                }
-                items={[
-                  { value: "none", label: "Sin estación" },
-                  ...stations.map((station) => ({
-                    value: station.id,
-                    label: station.name,
-                  })),
-                ]}
-                disabled={stations.length === 0}
-              >
-                <SelectTrigger id="product-station" className="w-full max-w-72">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="none">Sin estación</SelectItem>
-                  {stations.map((station) => (
-                    <SelectItem key={station.id} value={station.id}>
-                      {station.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              <p className="text-xs text-muted-foreground">
-                {stations.length > 0
-                  ? "Estación primaria para el modo Avanzado. Si se omite, se usa el ruteo por categoría o la estación de respaldo."
-                  : "No hay estaciones configuradas. Créalas en Configuración → Cocina."}
-              </p>
-            </Field>
-          ) : null}
 
           <Field>
             <FieldLabel htmlFor="product-description">Descripción</FieldLabel>
@@ -2774,6 +2875,7 @@ export function ProductDialog({
                       }
                       disabled={form.pending}
                       allowEmpty={activeRecipeScope !== null}
+                      showOptional={saveAs !== "ingredient"}
                     />
 
                     {activeRecipeScope !== null &&
@@ -2901,16 +3003,6 @@ export function ProductDialog({
               </>
             )}
           </Tabs>
-
-          {galleryEntity ? (
-            <MediaGallery
-              entityType={galleryEntity.type}
-              entityId={galleryEntity.id}
-              disabled={form.pending}
-              title="Imágenes y video"
-              description="Galería adicional del artículo, receta o insumo. La primera imagen sigue siendo la principal."
-            />
-          ) : null}
 
           {form.error ? <FieldError>{form.error}</FieldError> : null}
         </div>

@@ -18,6 +18,7 @@ import {
   type OptionGroup,
   type OptionGroupPreset,
 } from "@/lib/catalog"
+import { CurrencyProvider } from "@/lib/currency"
 import { requireAnyRole } from "@/lib/session"
 
 export default async function ProductDetailPage({
@@ -89,18 +90,20 @@ export default async function ProductDetailPage({
   ])
 
   return (
-    <ProductDetailView
-      product={product}
-      categories={categories}
-      ingredients={ingredients}
-      products={products}
-      optionGroups={optionGroups}
-      optionPresets={
-        user.organizationUseCoreOptionGroups ? optionPresets : []
-      }
-      organizationTaxRate={user.organizationTaxRate}
-      organizationCurrency={user.organizationCurrency}
-      canManage={canManageCatalog(user.roles)}
-    />
+    <CurrencyProvider currency={user.organizationCurrency} symbolOnly>
+      <ProductDetailView
+        product={product}
+        categories={categories}
+        ingredients={ingredients}
+        products={products}
+        optionGroups={optionGroups}
+        optionPresets={
+          user.organizationUseCoreOptionGroups ? optionPresets : []
+        }
+        organizationTaxRate={user.organizationTaxRate}
+        organizationCurrency={user.organizationCurrency}
+        canManage={canManageCatalog(user.roles)}
+      />
+    </CurrencyProvider>
   )
 }

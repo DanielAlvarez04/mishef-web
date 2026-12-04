@@ -294,7 +294,19 @@ const sortCombosByName: SortFn<DataTableFeatures, ArticleListItem> = (
 
 export function createComboColumns(
   actions: ComboRowActions,
-  options: { selectable: boolean; recipes: Recipe[]; money: MoneyFormatter }
+  options: {
+    selectable: boolean
+    recipes: Recipe[]
+    money: MoneyFormatter
+    /** Selecciona todos los combos de la tabla, no solo los filtrados. */
+    selectAll: () => void
+    /** Limpia toda la selección de combos. */
+    clearSelection: () => void
+    /** Todos los combos de la tabla están seleccionados. */
+    allSelected: boolean
+    /** Hay al menos un combo seleccionado. */
+    someSelected: boolean
+  }
 ) {
   const { money } = options
   return columnHelper.columns([
@@ -302,21 +314,38 @@ export function createComboColumns(
       ? [
           columnHelper.display({
             id: "select",
-            header: ({ table }) => (
-              <div className="flex items-center justify-center">
-                <Checkbox
-                  checked={table.getIsAllPageRowsSelected()}
-                  indeterminate={
-                    table.getIsSomePageRowsSelected() &&
-                    !table.getIsAllPageRowsSelected()
-                  }
-                  onCheckedChange={(value) =>
-                    table.toggleAllPageRowsSelected(!!value)
-                  }
-                  aria-label="Seleccionar todos los registros de la página"
-                />
-              </div>
-            ),
+            header: ({ table }) => {
+              const allPage = table.getIsAllPageRowsSelected()
+
+              return (
+                <div className="flex items-center justify-center">
+                  <Checkbox
+                    checked={options.allSelected}
+                    indeterminate={!options.allSelected && options.someSelected}
+                    onCheckedChange={() => {
+                      // 1) página visible, 2) todos los combos, 3) limpiar.
+                      if (!allPage) table.toggleAllPageRowsSelected(true)
+                      else if (!options.allSelected) options.selectAll()
+                      else options.clearSelection()
+                    }}
+                    aria-label={
+                      options.allSelected
+                        ? "Quitar la selección"
+                        : allPage
+                          ? "Seleccionar todos los combos"
+                          : "Seleccionar la página visible"
+                    }
+                    title={
+                      options.allSelected
+                        ? "Quitar la selección"
+                        : allPage
+                          ? "Seleccionar todos los combos"
+                          : "Seleccionar la página visible"
+                    }
+                  />
+                </div>
+              )
+            },
             cell: ({ row }) => (
               <div className="flex items-center justify-center">
                 <Checkbox
@@ -531,7 +560,7 @@ export function createComboColumns(
       ),
       cell: ({ row }) => (
         <div className="flex items-center justify-end">
-          <MenusCountBadge count={row.original.menus?.length ?? 0} />
+          <MenusCountBadge menus={row.original.menus ?? []} />
         </div>
       ),
       enableSorting: false,

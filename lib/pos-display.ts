@@ -1,10 +1,14 @@
 /** Tipos de la pantalla de cliente. */
 
+import type { PaymentMethod } from "./orders"
+
 export interface PosDisplayInfo {
   id: string
   name: string
   branchId: string | null
   branch?: { name: string } | null
+  /** Enlace para abrir la pantalla; `null` en pantallas antiguas sin token. */
+  url: string | null
   lastSeenAt: string | null
   stateUpdatedAt: string | null
   createdAt: string
@@ -23,6 +27,7 @@ export interface PosDisplayState {
   total: number
   customerName: string | null
   tipPercent: number | null
+  paymentMethod: PaymentMethod | null
   confirmedAt: string | null
   updatedAt: string
 }
