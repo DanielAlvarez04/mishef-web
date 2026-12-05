@@ -30,10 +30,12 @@ import { isEmptyPatch, sameNumber, sameText } from "@/lib/diff"
 export function ProductGeneralForm({
   product,
   categories,
+  pricesIncludeTax = true,
   canManage,
 }: {
   product: ItemDetail
   categories: Category[]
+  pricesIncludeTax?: boolean
   canManage: boolean
 }) {
   const router = useRouter()
@@ -44,8 +46,9 @@ export function ProductGeneralForm({
       <CardHeader>
         <CardTitle>Datos generales</CardTitle>
         <CardDescription>
-          El precio es final con IVA incluido. Si la tasa queda vacía no se
-          asume ningún IVA.
+          {pricesIncludeTax
+            ? "El precio es final con IVA incluido. Si la tasa queda vacía no se asume ningún IVA."
+            : "El precio es neto y el impuesto se suma al cobrar. Si la tasa queda vacía no se asume ningún impuesto."}
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -155,7 +158,9 @@ export function ProductGeneralForm({
             </Field>
 
             <Field>
-              <FieldLabel htmlFor="detail-price">Precio (IVA incl.)</FieldLabel>
+              <FieldLabel htmlFor="detail-price">
+                {pricesIncludeTax ? "Precio (IVA incl.)" : "Precio (sin impuesto)"}
+              </FieldLabel>
               <Input
                 id="detail-price"
                 name="price"
@@ -167,7 +172,8 @@ export function ProductGeneralForm({
                 disabled={!canManage}
               />
               <FieldDescription>
-                El IVA se toma de Ajustes → Personalización.
+                {pricesIncludeTax ? "El IVA" : "La tasa de Sales Tax"} se toma
+                de Ajustes → Personalización.
               </FieldDescription>
             </Field>
           </div>

@@ -39,6 +39,7 @@ export function OptionValueEffects({
   priceDelta,
   ingredients,
   taxRate = "0",
+  pricesIncludeTax = true,
   disabled,
   onChange,
 }: {
@@ -47,6 +48,8 @@ export function OptionValueEffects({
   ingredients?: Ingredient[]
   /** Tasa de IVA aplicable al precio de la opción (fracción). */
   taxRate?: string
+  /** `true`: los precios del catálogo incluyen impuesto. */
+  pricesIncludeTax?: boolean
   disabled?: boolean
   onChange: (effects: OptionEffect[]) => void
 }) {
@@ -106,7 +109,8 @@ export function OptionValueEffects({
   }, 0)
 
   const delta = Number(priceDelta) || 0
-  const netDelta = priceWithoutTax(delta, taxRate) ?? delta
+  const netDelta =
+    priceWithoutTax(delta, taxRate, pricesIncludeTax) ?? delta
 
   return (
     <div className="flex flex-col gap-2">

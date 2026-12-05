@@ -61,7 +61,13 @@ function hasCategories(): boolean {
  * usa un grafo de pasos con `prev`/`next` explícitos porque tiene dos ramas:
  * crear una categoría propia o activar las categorías core en Configuración.
  */
-export function FirstArticleTour({ enabled }: { enabled: boolean }) {
+export function FirstArticleTour({
+  enabled,
+  pricesIncludeTax = true,
+}: {
+  enabled: boolean
+  pricesIncludeTax?: boolean
+}) {
   const router = useRouter()
   const { setOpenMobile } = useSidebar()
   const driverRef = useRef<Driver | null>(null)
@@ -141,7 +147,6 @@ export function FirstArticleTour({ enabled }: { enabled: boolean }) {
       function addChoiceButtons(
         popover: PopoverDOM,
         activeStep: DriveStep | undefined,
-        mobileTour: boolean,
         navigate: (id: string) => void
       ) {
         if (!activeStep || !stepData(activeStep)?.choice) return
@@ -155,15 +160,7 @@ export function FirstArticleTour({ enabled }: { enabled: boolean }) {
         create.textContent = "Crear mi categoría"
         create.addEventListener("click", () => navigate("create-category-tab"))
 
-        const core = document.createElement("button")
-        core.type = "button"
-        core.className = "np-tour-choice-btn"
-        core.textContent = "Activar categorías core"
-        core.addEventListener("click", () =>
-          navigate(mobileTour ? "mobile-more-settings" : "nav-settings")
-        )
-
-        wrapper.append(create, core)
+        wrapper.append(create)
         popover.description.insertAdjacentElement("afterend", wrapper)
       }
 
@@ -278,7 +275,7 @@ export function FirstArticleTour({ enabled }: { enabled: boolean }) {
             popover: {
               title: "Antes del artículo, una categoría",
               description:
-                "Tu cuenta todavía no tiene categorías de artículos. Puedes crear una propia o activar las categorías core de Mishef.",
+                "Tu cuenta todavía no tiene categorías de artículos. Crea una para clasificar tus productos.",
               showButtons: ["previous", "close"],
             },
           },
@@ -647,8 +644,9 @@ export function FirstArticleTour({ enabled }: { enabled: boolean }) {
             } satisfies TourStepData,
             popover: {
               title: "Define el precio",
-              description:
-                "Escribe el precio final con IVA incluido. Puedes cambiarlo después.",
+              description: pricesIncludeTax
+                ? "Escribe el precio final con IVA incluido. Puedes cambiarlo después."
+                : "Escribe el precio sin impuesto; el impuesto se suma al cobrar. Puedes cambiarlo después.",
             },
           },
           {
@@ -810,7 +808,7 @@ export function FirstArticleTour({ enabled }: { enabled: boolean }) {
             opts.state.activeStep ??
             (opts.index !== undefined ? steps[opts.index] : undefined)
 
-          addChoiceButtons(popover, active, mobile, goTo)
+          addChoiceButtons(popover, active, goTo)
         },
         onNextClick: (_element, step, { driver: activeDriver }) => {
           markArticleEntry(step)
@@ -862,7 +860,7 @@ export function FirstArticleTour({ enabled }: { enabled: boolean }) {
       driverRef.current = null
       startedRef.current = false
     }
-  }, [enabled, router, setOpenMobile])
+  }, [enabled, pricesIncludeTax, router, setOpenMobile])
 
   return null
 }

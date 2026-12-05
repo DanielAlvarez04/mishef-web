@@ -406,7 +406,7 @@ function buildRecipeMap(recipes: Recipe[]): Map<string, Recipe> {
   const map = new Map<string, Recipe>()
 
   for (const recipe of recipes) {
-    if (!recipe.itemId) continue
+    if (!recipe.itemId || !recipe.isActive) continue
 
     const current = map.get(recipe.itemId)
     if (!current || (current.variantId !== null && recipe.variantId === null)) {
@@ -432,13 +432,20 @@ function articleCost(
   article: ArticleListItem,
   recipe: Recipe | null | undefined
 ): number | null {
-  const recipeCost = articleRecipeCost(recipe)
-  if (recipeCost !== null) return recipeCost
+  // Una receta activa manda incluso si todavía no tiene costo completo: en
+  // ese caso se muestra sin costo, no el manual.
+  if (recipe) return articleRecipeCost(recipe)
 
-  const manual = article.manualCost === null ? null : Number(article.manualCost)
-  return manual !== null && Number.isFinite(manual) && manual > 0
-    ? manual
-    : null
+  const activeVariants = article.variants.filter((variant) => variant.isActive)
+  const primaryVariant =
+    activeVariants.find((variant) => variant.isPrimary) ?? activeVariants[0]
+  const manual =
+    primaryVariant?.manualCost ?? article.manualCost
+
+  if (manual === null || manual === undefined) return null
+
+  const value = Number(manual)
+  return Number.isFinite(value) && value > 0 ? value : null
 }
 
 /**
@@ -454,6 +461,8 @@ export function createArticleColumns(
     selectable: boolean
     recipes: Recipe[]
     taxRate: string
+    /** `true`: los precios del catálogo incluyen impuesto. */
+    pricesIncludeTax?: boolean
     /**
      * `"selection"` deja solo las columnas para elegir artículos de un menú
      * (Artículo, Precio, Categoría y Grupo), sin acciones de fila.
@@ -474,6 +483,7 @@ export function createArticleColumns(
   }
 ) {
   const { money } = options
+  const pricesIncludeTax = options.pricesIncludeTax ?? true
   const recipeByItemId = buildRecipeMap(options.recipes)
   const isSelection = options.variant === "selection"
 
@@ -592,7 +602,9 @@ export function createArticleColumns(
           hint={
             isSelection
               ? "Precio final del artículo."
-              : "Precio final del artículo y el sugerido a partir del costo, con margen bruto del 65 % e IVA incluido."
+              : pricesIncludeTax
+                ? "Precio final del artículo y el sugerido a partir del costo, con margen bruto del 65 % e IVA incluido."
+                : "Precio sin impuesto del artículo y el sugerido a partir del costo, con margen bruto del 65 %."
           }
         />
       ),
@@ -610,7 +622,8 @@ export function createArticleColumns(
         const recipe = recipeByItemId.get(row.original.id)
         const suggested = suggestedPriceFromCost(
           articleCost(row.original, recipe),
-          row.original.taxRate ?? options.taxRate
+          row.original.taxRate ?? options.taxRate,
+          pricesIncludeTax
         )
 
         return (
@@ -635,7 +648,8 @@ export function createArticleColumns(
         if (cost === null) return null
         const netPrice = priceWithoutTax(
           Number(article.price),
-          article.taxRate ?? options.taxRate
+          article.taxRate ?? options.taxRate,
+          pricesIncludeTax
         )
         return netPrice !== null && netPrice > 0 ? cost / netPrice : null
       },
@@ -647,7 +661,11 @@ export function createArticleColumns(
             suffix="($/%)"
             column={column}
             align="right"
-            hint="Costo del artículo (receta o costo manual) y su porcentaje sobre el precio sin IVA."
+            hint={
+              pricesIncludeTax
+                ? "Costo del artículo (receta o costo manual) y su porcentaje sobre el precio sin IVA."
+                : "Costo del artículo (receta o costo manual) y su porcentaje sobre el precio neto."
+            }
           />
         ),
         cell: ({ row }) => {
@@ -661,7 +679,8 @@ export function createArticleColumns(
 
           const netPrice = priceWithoutTax(
             Number(row.original.price),
-            row.original.taxRate ?? options.taxRate
+            row.original.taxRate ?? options.taxRate,
+            pricesIncludeTax
           )
           const share = netPrice !== null && netPrice > 0 ? cost / netPrice : null
 
@@ -685,7 +704,8 @@ export function createArticleColumns(
         if (cost === null) return null
         const netPrice = priceWithoutTax(
           Number(article.price),
-          article.taxRate ?? options.taxRate
+          article.taxRate ?? options.taxRate,
+          pricesIncludeTax
         )
         if (netPrice === null || netPrice <= 0) return null
         return (netPrice - cost) / netPrice
@@ -698,7 +718,11 @@ export function createArticleColumns(
             suffix="($/%)"
             column={column}
             align="right"
-            hint="Diferencia entre el precio sin IVA y el costo, y su margen bruto sobre el precio sin IVA."
+            hint={
+              pricesIncludeTax
+                ? "Diferencia entre el precio sin IVA y el costo, y su margen bruto sobre el precio sin IVA."
+                : "Diferencia entre el precio neto y el costo, y su margen bruto sobre el precio neto."
+            }
           />
         ),
         cell: ({ row }) => {
@@ -708,7 +732,8 @@ export function createArticleColumns(
           )
           const netPrice = priceWithoutTax(
             Number(row.original.price),
-            row.original.taxRate ?? options.taxRate
+            row.original.taxRate ?? options.taxRate,
+            pricesIncludeTax
           )
 
           if (cost === null || netPrice === null || netPrice <= 0) {

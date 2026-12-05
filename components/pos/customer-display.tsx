@@ -183,6 +183,9 @@ export function CustomerDisplay({
   const state = data.state
   const hasOrder = Boolean(state && state.items.length > 0)
   const total = state?.total ?? 0
+  const subtotal = state?.subtotal ?? total
+  const tax = state?.tax ?? 0
+  const taxName = state?.pricesIncludeTax === false ? "Sales Tax" : "IVA"
   const tipPercent = state?.tipPercent ?? 0
   const tip = Math.round(((total * tipPercent) / 100) * 100) / 100
   const confirmed = Boolean(state?.confirmedAt)
@@ -224,7 +227,17 @@ export function CustomerDisplay({
           </section>
 
           <aside className="flex flex-col gap-4 rounded-xl border bg-card p-5">
-            <div className="flex items-baseline justify-between">
+            <div className="flex items-center justify-between text-sm">
+              <span className="text-muted-foreground">Subtotal</span>
+              <span className="tabular-nums">{money(subtotal)}</span>
+            </div>
+            {tax > 0 ? (
+              <div className="flex items-center justify-between text-sm">
+                <span className="text-muted-foreground">{taxName}</span>
+                <span className="tabular-nums">{money(tax)}</span>
+              </div>
+            ) : null}
+            <div className="flex items-baseline justify-between border-t pt-3">
               <span className="text-sm text-muted-foreground">Total</span>
               <span className="text-4xl font-semibold tabular-nums">
                 {money(total)}

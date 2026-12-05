@@ -329,6 +329,8 @@ export function ChargeDialog({
   )
   const [detailLoading, setDetailLoading] = React.useState(!initialSummary)
   const [detailError, setDetailError] = React.useState(false)
+  const pricesIncludeTax =
+    detail?.pricesIncludeTax ?? order.pricesIncludeTax ?? true
   /** `all`, `__general__` o el id de un cliente. */
   const [reviewFilter, setReviewFilter] = React.useState(
     initialSplit?.guestId ?? "all"
@@ -1526,6 +1528,7 @@ export function ChargeDialog({
             variantName: item.variantName,
             quantity: item.quantity,
             subtotal: item.subtotal,
+            taxAmount: item.taxAmount ?? "0",
             guestId: item.guestId ?? null,
             guestName: item.guestName ?? null,
             notes: item.notes,
@@ -1561,6 +1564,23 @@ export function ChargeDialog({
       ),
     [filteredReviewItems]
   )
+  const reviewSubtotal = React.useMemo(
+    () =>
+      filteredReviewItems.reduce(
+        (sum, item) =>
+          sum + Number(item.subtotal) - Number(item.taxAmount ?? 0),
+        0
+      ),
+    [filteredReviewItems]
+  )
+  const reviewTax = React.useMemo(
+    () =>
+      filteredReviewItems.reduce(
+        (sum, item) => sum + Number(item.taxAmount ?? 0),
+        0
+      ),
+    [filteredReviewItems]
+  )
 
   // «Todo» muestra el resumen de todos los platillos, agrupados por nombre.
   const reviewSummary = React.useMemo(() => {
@@ -1571,6 +1591,7 @@ export function ChargeDialog({
         variant: string | null
         quantity: number
         total: number
+        tax: number
       }
     >()
 
@@ -1581,12 +1602,14 @@ export function ChargeDialog({
       if (current) {
         current.quantity += item.quantity
         current.total += Number(item.subtotal)
+        current.tax += Number(item.taxAmount ?? 0)
       } else {
         grouped.set(key, {
           name: item.itemName,
           variant: item.variantName,
           quantity: item.quantity,
           total: Number(item.subtotal),
+          tax: Number(item.taxAmount ?? 0),
         })
       }
     }
@@ -1918,18 +1941,31 @@ export function ChargeDialog({
                             className="mx-1 min-w-4 flex-1 border-b-2 border-dotted border-muted-foreground/50"
                           />
                           <span className="shrink-0 tabular-nums">
-                            {money(line.total)}
+                            {money(
+                              pricesIncludeTax
+                                ? line.total
+                                : line.total - line.tax
+                            )}
                           </span>
                         </li>
                       ))}
                     </ul>
                     </div>
                     <Separator />
-                    <p className="text-right text-sm tabular-nums">
-                      {reviewQuantity} artículo
-                      {reviewQuantity === 1 ? "" : "s"} ·{" "}
-                      {money(reviewTotal)}
-                    </p>
+                    <div className="flex flex-col gap-1 text-right text-sm tabular-nums">
+                      <p>
+                        {reviewQuantity} artículo
+                        {reviewQuantity === 1 ? "" : "s"} · Subtotal{" "}
+                        {money(reviewSubtotal)}
+                      </p>
+                      {reviewTax > 0 ? (
+                        <p className="text-xs text-muted-foreground">
+                          {pricesIncludeTax ? "IVA" : "Sales Tax"}{" "}
+                          {money(reviewTax)}
+                        </p>
+                      ) : null}
+                      <p className="font-medium">Total {money(reviewTotal)}</p>
+                    </div>
                   </>
                 ) : (
                   <p className="rounded-lg border border-dashed p-4 text-center text-sm text-muted-foreground">

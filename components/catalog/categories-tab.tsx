@@ -66,6 +66,8 @@ export function CategoriesTab({
   canManage: boolean
 }) {
   const router = useRouter()
+  // Las categorías core están ocultas por ahora: solo se administran las del negocio.
+  const visibleCategories = categories.filter((category) => !category.isCore)
 
   const [open, setOpen] = React.useState(false)
   const [editing, setEditing] = React.useState<Category | null>(null)
@@ -164,8 +166,7 @@ export function CategoriesTab({
         <div>
           <h2 className="text-base font-medium">Categorías de artículos</h2>
           <p className="text-sm text-muted-foreground">
-            Organiza el catálogo. Las categorías core son compartidas; las
-            categorías propias se pueden eliminar.
+            Organiza el catálogo con tus propias categorías.
           </p>
         </div>
         {canManage ? (
@@ -180,13 +181,13 @@ export function CategoriesTab({
         ) : null}
       </div>
 
-      {categories.length === 0 ? (
+      {visibleCategories.length === 0 ? (
         <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed p-8 text-center text-muted-foreground">
           <p className="text-sm">Todavía no hay categorías de artículos.</p>
         </div>
       ) : (
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5">
-          {categories.map((category) => {
+          {visibleCategories.map((category) => {
             const count = category._count.items ?? 0
 
             return (

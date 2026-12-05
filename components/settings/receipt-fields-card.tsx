@@ -341,7 +341,7 @@ export function ReceiptFieldsCard({
             {(
               [
                 ["subtotal", "Subtotal"],
-                ["tax", "IVA"],
+                ["tax", "Impuesto"],
                 ["discount", "Descuento"],
                 ["tip", "Propina"],
                 ["delivery", "Envío"],

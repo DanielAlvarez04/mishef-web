@@ -121,7 +121,34 @@ export async function updateOrganizationTaxRate(
     "/organizations/current",
     "PATCH",
     { taxRate },
-    ["/settings", "/catalog", "/dashboard"]
+    ["/settings", "/catalog", "/dashboard", "/pos", "/reports"]
+  )
+}
+
+/**
+ * Cambia la tasa y/o el modo de impuesto del negocio.
+ *
+ * `pricesIncludeTax` define si los precios capturados ya traen impuesto o si
+ * se suma al cobrar. No convierte precios existentes.
+ */
+export async function updateOrganizationTaxSettings(input: {
+  taxRate?: number
+  pricesIncludeTax?: boolean
+}): Promise<ActionResult> {
+  if (
+    input.taxRate !== undefined &&
+    (!Number.isFinite(input.taxRate) ||
+      input.taxRate < 0 ||
+      input.taxRate > 1)
+  ) {
+    return { ok: false, message: "Escribe una tasa entre 0 y 100." }
+  }
+
+  return mutateApi(
+    "/organizations/current",
+    "PATCH",
+    input,
+    ["/settings", "/catalog", "/dashboard", "/pos", "/reports"]
   )
 }
 

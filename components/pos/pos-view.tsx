@@ -27,6 +27,7 @@ import {
   ScissorsIcon,
   SparklesIcon,
   Trash2Icon,
+  TriangleAlertIcon,
   Undo2Icon,
   UnlinkIcon,
   WalletIcon,
@@ -228,7 +229,14 @@ const CHANNELS: OrderChannel[] = ["DINE_IN", "COUNTER", "PHONE", "DELIVERY"]
 const ALL_GUESTS_KEY = "__all__"
 
 /** Escalas de texto de las cards del catálogo (1 = chico, 4 = extra grande). */
-const CARD_TEXT_SCALES = ["md", "lg", "xl", "2xl"] as const
+const CARD_TEXT_SCALES = [
+  "md",
+  "lg",
+  "xl",
+  "2xl",
+  "3xl",
+  "4xl",
+] as const
 
 /** Orden de las cards del catálogo del POS. */
 type PosSortOrder = "default" | "az" | "za" | "price-asc" | "price-desc"
@@ -420,7 +428,8 @@ function cartLineToComandaLine(line: CartLine): ComandaLine {
 function orderItemToComandaLine(
   item: ComandaItem,
   round: ComandaRound,
-  roundNumber: number
+  roundNumber: number,
+  pricesIncludeTax: boolean
 ): ComandaLine {
   return {
     key: item.id,
@@ -429,7 +438,9 @@ function orderItemToComandaLine(
     variantId: item.itemVariantId,
     variantName: item.variantName,
     quantity: item.quantity,
-    total: Number(item.subtotal),
+    total: pricesIncludeTax
+      ? Number(item.subtotal)
+      : Number(item.subtotal) - Number(item.taxAmount ?? 0),
     notes: item.notes?.trim() || null,
     extras: item.extras.map((extra) => ({
       id: extra.id,
@@ -765,9 +776,9 @@ function PosViewFields({
               size="icon-sm"
               aria-label="Texto más grande"
               title="Texto más grande"
-              disabled={cardTextSize >= 4}
+              disabled={cardTextSize >= 6}
               onClick={() =>
-                setCardTextSize((current) => Math.min(4, current + 1))
+                setCardTextSize((current) => Math.min(6, current + 1))
               }
             >
               <PlusIcon className="size-4" />
@@ -807,6 +818,7 @@ export function PosView({
   canManageCash,
   displays,
   taxRate,
+  pricesIncludeTax = true,
   kitchenAdvanced = false,
   diningTables = [],
   diningZones = [],
@@ -838,6 +850,8 @@ export function PosView({
   displays: PosDisplayInfo[]
   /** IVA del negocio; se usa cuando el artículo no define una tasa propia. */
   taxRate: string
+  /** `true`: los precios incluyen impuesto; `false`: se suma al cobrar. */
+  pricesIncludeTax?: boolean
   /** La sucursal usa cocina Avanzada (estaciones y rondas retenidas). */
   kitchenAdvanced?: boolean
   /** Mesas configuradas de la sucursal. */
@@ -888,7 +902,7 @@ export function PosView({
     "pos-card-text-size",
     3,
     1,
-    4
+    6
   )
   const cardTextScale = CARD_TEXT_SCALES[cardTextSize - 1] ?? "md"
   const [sortOrder, setSortOrder] = usePersistentTab<PosSortOrder>(
@@ -1526,7 +1540,14 @@ export function PosView({
     ? (activeOrder.channel ?? "DINE_IN") === "DINE_IN"
     : channel === "DINE_IN"
   const displayChannel = activeOrder?.channel ?? channel
-  const total = cart.reduce((sum, line) => sum + cartLineTotal(line), 0)
+  const cartCapturedTotal = cart.reduce(
+    (sum, line) => sum + cartLineTotal(line),
+    0
+  )
+  // Una cuenta abierta conserva el modo con el que se creó, aunque el negocio
+  // cambie la configuración mientras tanto.
+  const effectivePricesIncludeTax =
+    activeOrder?.pricesIncludeTax ?? pricesIncludeTax
   const pendingPaymentRounds =
     activeOrder?.rounds?.filter((round) => round.status === "PENDING_PAYMENT") ??
     []
@@ -1539,9 +1560,6 @@ export function PosView({
       : tableNumber
         ? diningTables.filter((t) => t.number === tableNumber).map((t) => t.id)
         : [])
-  const payFirstAmount =
-    Math.max(Number(activeOrder?.balance ?? 0), 0) + total
-
   // El catálogo de escritorio arranca en 1024px. La comanda fija solo aparece
   // desde 1280px; entre 1024 y 1279 se usa un sheet lateral.
   const showComandaColumn = useMediaQuery("(min-width: 1280px)", true)
@@ -1554,6 +1572,8 @@ export function PosView({
   const [serviceRoundsLoading, setServiceRoundsLoading] = React.useState(false)
   const [serviceQueueMode, setServiceQueueMode] =
     React.useState<ServiceQueueMode | null>(null)
+  const [cancelQueueTarget, setCancelQueueTarget] =
+    React.useState<KitchenRound | null>(null)
   const serviceQueueModeRef = React.useRef<ServiceQueueMode | null>(null)
 
   React.useEffect(() => {
@@ -1612,8 +1632,8 @@ export function PosView({
     openAccounts.length + pendingTipOrders.length
 
   /**
-   * El precio del catálogo es final (IVA incluido), así que el IVA se extrae
-   * de cada línea y el subtotal es el neto. Se redondea por línea igual que
+   * Desglose de la captura. Si los precios incluyen impuesto, se extrae de
+   * cada línea; si no, se suma sobre el neto. Se redondea por línea igual que
    * la API al enviar la ronda.
    */
   const taxBreakdown = React.useMemo(() => {
@@ -1628,17 +1648,38 @@ export function PosView({
 
     for (const line of cart) {
       const rate = rateByItem.get(line.itemId) ?? fallbackRate
-      const gross = cartLineTotal(line)
+      const lineTotal = cartLineTotal(line)
 
       if (rate > 0) {
-        tax += Math.round((gross - gross / (1 + rate)) * 100) / 100
+        tax += effectivePricesIncludeTax
+          ? Math.round((lineTotal - lineTotal / (1 + rate)) * 100) / 100
+          : Math.round(lineTotal * rate * 100) / 100
       }
     }
 
     tax = Math.round(tax * 100) / 100
 
-    return { subtotal: Math.round((total - tax) * 100) / 100, tax }
-  }, [cart, products, taxRate, total])
+    return {
+      subtotal: effectivePricesIncludeTax
+        ? Math.round((cartCapturedTotal - tax) * 100) / 100
+        : cartCapturedTotal,
+      tax,
+    }
+  }, [
+    cart,
+    products,
+    taxRate,
+    cartCapturedTotal,
+    effectivePricesIncludeTax,
+  ])
+
+  // La captura de precios ya es el total cuando incluyen impuesto; si no,
+  // el impuesto se suma para obtener el importe que se cobrará.
+  const total = effectivePricesIncludeTax
+    ? cartCapturedTotal
+    : Math.round((cartCapturedTotal + taxBreakdown.tax) * 100) / 100
+  const payFirstAmount =
+    Math.max(Number(activeOrder?.balance ?? 0), 0) + total
 
   // Totales visibles: lo ya enviado en la cuenta + la captura sin enviar.
   const sentSubtotal = Number(activeOrder?.subtotal ?? 0)
@@ -1826,7 +1867,10 @@ export function PosView({
             quantity: line.quantity,
             price: line.unitPrice,
           })),
+          subtotal: taxBreakdown.subtotal,
+          tax: taxBreakdown.tax,
           total,
+          pricesIncludeTax: effectivePricesIncludeTax,
           customerName: customerName.trim() || undefined,
         }),
       }).catch(() => {
@@ -1835,7 +1879,16 @@ export function PosView({
     }, 350)
 
     return () => clearTimeout(timer)
-  }, [displayId, displayChannel, cart, total, customerName])
+  }, [
+    displayId,
+    displayChannel,
+    cart,
+    taxBreakdown.subtotal,
+    taxBreakdown.tax,
+    total,
+    effectivePricesIncludeTax,
+    customerName,
+  ])
 
   // Lee la propina/confirmación que el cliente eligió en la pantalla.
   React.useEffect(() => {
@@ -2755,6 +2808,14 @@ export function PosView({
   }
 
   async function handleCancelQueueRound(round: KitchenRound) {
+    setCancelQueueTarget(round)
+  }
+
+  async function confirmCancelQueueRound() {
+    const round = cancelQueueTarget
+    if (!round) return
+
+    setCancelQueueTarget(null)
     const result = await cancelRoundFromPos(round.order.id, round.id)
 
     if (!result.ok) {
@@ -3385,13 +3446,18 @@ export function PosView({
         round,
         number: index + 1,
         lines: round.items.map((item) =>
-          orderItemToComandaLine(item, round, index + 1)
+          orderItemToComandaLine(
+            item,
+            round,
+            index + 1,
+            effectivePricesIncludeTax
+          )
         ),
       })
     })
 
     return groups
-  }, [comandaRounds])
+  }, [comandaRounds, effectivePricesIncludeTax])
 
   const hasSentRounds = (activeOrder?.rounds ?? []).some(
     (round) => round.status !== "CANCELLED"
@@ -4401,7 +4467,9 @@ export function PosView({
                   </span>
                 </div>
                 <div className="flex items-center justify-between">
-                  <span className="text-muted-foreground">IVA</span>
+                  <span className="text-muted-foreground">
+                    {effectivePricesIncludeTax ? "IVA" : "Sales Tax"}
+                  </span>
                   <span className="tabular-nums">{money(comandaTax)}</span>
                 </div>
                 <div className="flex items-center justify-between border-t pt-1">
@@ -5262,9 +5330,9 @@ export function PosView({
               </DropdownMenuItem>
               <DropdownMenuItem
                 closeOnClick={false}
-                disabled={cardTextSize >= 4}
+                disabled={cardTextSize >= 6}
                 onClick={() =>
-                  setCardTextSize((current) => Math.min(4, current + 1))
+                  setCardTextSize((current) => Math.min(6, current + 1))
                 }
               >
                 <PlusIcon />
@@ -6461,6 +6529,38 @@ export function PosView({
         session={cash.session}
         summary={cash.summary}
       />
+
+      <AlertDialog
+        open={cancelQueueTarget !== null}
+        onOpenChange={(open) => {
+          if (!open) setCancelQueueTarget(null)
+        }}
+      >
+        <AlertDialogContent size="sm">
+          <AlertDialogHeader>
+            <AlertDialogMedia className="bg-destructive/10 text-destructive dark:bg-destructive/20 dark:text-destructive">
+              <TriangleAlertIcon />
+            </AlertDialogMedia>
+            <AlertDialogTitle>¿Cancelar esta ronda?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {cancelQueueTarget
+                ? `Se anularán los artículos de ${orderLabel(
+                    cancelQueueTarget.order
+                  )} y la ronda dejará de aparecer en cocina.`
+                : "Se anularán los artículos de la ronda."}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Conservar</AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              onClick={() => void confirmCancelQueueRound()}
+            >
+              Cancelar ronda
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
     </PosRenderProfiler>
   )
@@ -7049,6 +7149,55 @@ function AddItemDialog({
 
   const [prepIndex, setPrepIndex] = React.useState(0)
   const [collapseOpen, setCollapseOpen] = React.useState(false)
+
+  /**
+   * Chips de preparación agrupadas por presentación. El orden del grupo es el
+   * de su primera aparición y, dentro de cada grupo, se conserva el orden de
+   * captura. Cada chip guarda el índice original para editar la preparación
+   * correcta aunque visualmente esté reordenada.
+   */
+  const preparationChips = React.useMemo(() => {
+    const groups = new Map<
+      string,
+      Array<{ prep: Preparation; index: number }>
+    >()
+    const preparations = config.preparations ?? []
+
+    preparations.forEach((prep, index) => {
+      const key = prep.variantId ?? ""
+      const list = groups.get(key)
+
+      if (list) {
+        list.push({ prep, index })
+      } else {
+        groups.set(key, [{ prep, index }])
+      }
+    })
+
+    const chips: Array<{
+      prep: Preparation
+      index: number
+      label: string
+    }> = []
+
+    for (const entries of groups.values()) {
+      entries.forEach((entry, position) => {
+        const variant = entry.prep.variantId
+          ? variants.find(
+              (candidate) => candidate.id === entry.prep.variantId
+            )
+          : null
+        const base = variant?.name?.trim() || product.name
+
+        chips.push({
+          ...entry,
+          label: entries.length > 1 ? `${base} ${position + 1}` : base,
+        })
+      })
+    }
+
+    return chips
+  }, [config.preparations, product.name, variants])
 
   /** Preparaciones efectivas del comensal: compartidas o personalizadas. */
   const effectivePreparations = (candidate: GuestConfig): Preparation[] => {
@@ -7812,7 +7961,7 @@ function AddItemDialog({
 
               {config.preparations ? (
                 <div className="flex flex-wrap gap-1.5">
-                  {config.preparations.map((prep, index) => {
+                  {preparationChips.map(({ prep, index, label }) => {
                     const active =
                       index ===
                       Math.min(
@@ -7830,7 +7979,7 @@ function AddItemDialog({
                         className={jalapenoChipClass(active)}
                         onClick={() => setPrepIndex(index)}
                       >
-                        Preparación {index + 1}
+                        {label}
                       </Button>
                     )
                   })}

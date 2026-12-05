@@ -2,13 +2,10 @@
 
 import { useRouter } from "next/navigation"
 import { useState, type ReactNode } from "react"
-import { PackageIcon, PackageSearchIcon, TriangleAlertIcon } from "lucide-react"
+import { PackageIcon, TriangleAlertIcon } from "lucide-react"
 import { toast } from "sonner"
 
-import {
-  setCoreIngredientCategoriesActive,
-  setUseCoreSuggestions,
-} from "@/app/(app)/settings/actions"
+import { setCoreIngredientCategoriesActive } from "@/app/(app)/settings/actions"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -20,13 +17,6 @@ import {
   AlertDialogMedia,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card"
 import { FieldError } from "@/components/ui/field"
 import { Switch } from "@/components/ui/switch"
 import { useActionForm } from "@/hooks/use-action-form"
@@ -73,15 +63,10 @@ function PreferenceRow({
 
 export function InventoryPreferencesCard({
   categories,
-  useCoreSuggestions,
   canManage,
-  canManageSuggestions,
 }: {
   categories: IngredientCategory[]
-  useCoreSuggestions: boolean
   canManage: boolean
-  /** El flag de sugerencias es una preferencia de la organización (ADMIN). */
-  canManageSuggestions: boolean
 }) {
   const router = useRouter()
   const form = useActionForm(() => router.refresh())
@@ -117,68 +102,29 @@ export function InventoryPreferencesCard({
     applyCategoriesToggle(true)
   }
 
-  function handleSuggestionsToggle(checked: boolean) {
-    form.run(() =>
-      setUseCoreSuggestions(checked).then((result) => {
-        if (result.ok) {
-          toast.success(
-            checked
-              ? "Insumos core sugeridos activados"
-              : "Insumos core sugeridos desactivados"
-          )
-        }
-        return result
-      })
-    )
-  }
-
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Preferencias de inventario</CardTitle>
-        <CardDescription>
-          Activa o desactiva las categorías core del inventario y la sección de
-          insumos sugeridos.
-        </CardDescription>
-      </CardHeader>
+    <>
+      <PreferenceRow
+        icon={<PackageIcon className="size-4" />}
+        title="Categorías de inventario"
+        description={
+          coreCategories.length > 0
+            ? `${coreCategories.length} categorías core compartidas para clasificar insumos.`
+            : "No hay categorías core disponibles."
+        }
+        checked={allActive}
+        disabled={!canManage || form.pending || coreCategories.length === 0}
+        onCheckedChange={handleCategoriesToggle}
+      />
 
-      <CardContent className="flex flex-col gap-3">
-        <PreferenceRow
-          icon={<PackageIcon className="size-4" />}
-          title="Categorías de inventario"
-          description={
-            coreCategories.length > 0
-              ? `${coreCategories.length} categorías core compartidas para clasificar insumos.`
-              : "No hay categorías core disponibles."
-          }
-          checked={allActive}
-          disabled={!canManage || form.pending || coreCategories.length === 0}
-          onCheckedChange={handleCategoriesToggle}
-        />
+      {!canManage ? (
+        <p className="text-xs text-muted-foreground">
+          Solo un administrador o encargado de inventario puede cambiar esta
+          preferencia.
+        </p>
+      ) : null}
 
-        <PreferenceRow
-          icon={<PackageSearchIcon className="size-4" />}
-          title="Insumos core sugeridos"
-          description="Muestra la sección para agregar insumos sugeridos al inventario."
-          checked={useCoreSuggestions}
-          disabled={!canManageSuggestions || form.pending}
-          onCheckedChange={handleSuggestionsToggle}
-        />
-
-        {!canManage ? (
-          <p className="text-xs text-muted-foreground">
-            Solo un administrador o encargado de inventario puede cambiar estas
-            preferencias.
-          </p>
-        ) : !canManageSuggestions ? (
-          <p className="text-xs text-muted-foreground">
-            Solo un administrador puede activar o desactivar los insumos
-            sugeridos.
-          </p>
-        ) : null}
-
-        {form.error ? <FieldError>{form.error}</FieldError> : null}
-      </CardContent>
+      {form.error ? <FieldError>{form.error}</FieldError> : null}
 
       <AlertDialog
         open={confirmDisableCategories}
@@ -207,6 +153,6 @@ export function InventoryPreferencesCard({
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </Card>
+    </>
   )
 }

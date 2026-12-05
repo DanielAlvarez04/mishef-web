@@ -65,6 +65,7 @@ export function ArticlesTable({
   categories,
   canManage = false,
   taxRate = "0",
+  pricesIncludeTax = true,
   onCreate,
   onEdit,
   onActivate,
@@ -87,6 +88,8 @@ export function ArticlesTable({
   canManage?: boolean
   /** Tasa de IVA por defecto de la organización (fracción). */
   taxRate?: string
+  /** `true`: los precios del catálogo incluyen impuesto. */
+  pricesIncludeTax?: boolean
   onCreate?: () => void
   onEdit?: (article: ArticleListItem) => void
   onActivate?: (article: ArticleListItem) => Promise<boolean>
@@ -298,6 +301,7 @@ export function ArticlesTable({
         selectable: canManage || isSelectMode,
         recipes,
         taxRate,
+        pricesIncludeTax,
         variant: isSelectMode ? "selection" : "full",
         money,
         selectAll: selectAllArticles,
@@ -324,6 +328,7 @@ export function ArticlesTable({
       isSelectMode,
       recipes,
       taxRate,
+      pricesIncludeTax,
       money,
       selectAllArticles,
       clearSelection,

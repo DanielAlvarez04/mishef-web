@@ -227,6 +227,7 @@ export default async function PointOfSalePage() {
       canManageCash={canManageCash(user.roles)}
       displays={displays}
         taxRate={user.organizationTaxRate ?? "0.16"}
+        pricesIncludeTax={user.organizationPricesIncludeTax}
         kitchenAdvanced={kitchenMode.mode === "ADVANCED"}
         diningTables={diningTables}
         diningZones={diningZones}

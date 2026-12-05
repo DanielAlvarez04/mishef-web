@@ -101,6 +101,7 @@ export default async function ProductDetailPage({
           user.organizationUseCoreOptionGroups ? optionPresets : []
         }
         organizationTaxRate={user.organizationTaxRate}
+        organizationPricesIncludeTax={user.organizationPricesIncludeTax}
         organizationCurrency={user.organizationCurrency}
         canManage={canManageCatalog(user.roles)}
       />

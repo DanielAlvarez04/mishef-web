@@ -9,12 +9,24 @@ import {
   RefreshCwIcon,
   SparklesIcon,
   TimerIcon,
+  TriangleAlertIcon,
   WifiIcon,
   WifiOffIcon,
 } from "lucide-react"
 import { toast } from "sonner"
 
 import { OrderStatusIcon } from "@/components/order-status-icon"
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogMedia,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { useNotificationSounds } from "@/hooks/use-notification-sounds"
@@ -113,6 +125,8 @@ export function KitchenView({
   const [pendingGroupKey, setPendingGroupKey] = React.useState<string | null>(
     null
   )
+  const [cancelTarget, setCancelTarget] =
+    React.useState<KitchenBoardCard | null>(null)
   const [connected, setConnected] = React.useState(false)
   const [sound] = usePersistentBoolean(KITCHEN_SOUND_KEY, true)
   const [onlyDelayed, setOnlyDelayed] = React.useState(false)
@@ -290,7 +304,8 @@ export function KitchenView({
   async function toggleItems(
     card: KitchenBoardCard,
     groupKey: string,
-    items: OrderItem[]
+    items: OrderItem[],
+    status: "READY" | "PREPARING"
   ) {
     if (items.length === 0) return
 
@@ -301,12 +316,15 @@ export function KitchenView({
 
     try {
       for (const item of items) {
-        const result = await transitionKitchenItem(item.id, "READY")
+        const result = await transitionKitchenItem(item.id, status)
 
         if (!result.ok) {
           failed = true
           toast.error(
-            result.message ?? "No se pudo marcar el artículo"
+            result.message ??
+              (status === "READY"
+                ? "No se pudo marcar el artículo"
+                : "No se pudo devolver el artículo a preparación")
           )
           break
         }
@@ -314,14 +332,22 @@ export function KitchenView({
 
       if (!failed) {
         toast.success(
-          `${units} unidad${units === 1 ? "" : "es"} lista${
-            units === 1 ? "" : "s"
-          }`
+          status === "READY"
+            ? `${units} unidad${units === 1 ? "" : "es"} lista${
+                units === 1 ? "" : "s"
+              }`
+            : `${units} unidad${units === 1 ? "" : "es"} devuelta${
+                units === 1 ? "" : "s"
+              } a preparación`
         )
       }
       router.refresh()
     } catch {
-      toast.error("No se pudo marcar el artículo")
+      toast.error(
+        status === "READY"
+          ? "No se pudo marcar el artículo"
+          : "No se pudo devolver el artículo a preparación"
+      )
       router.refresh()
     } finally {
       setPendingGroupKey(null)
@@ -535,11 +561,9 @@ export function KitchenView({
                       onPickup={(target) =>
                         void runRoundAction(target, "PICKED_UP", true)
                       }
-                      onCancel={(target) =>
-                        void runRoundAction(target, "CANCELLED")
-                      }
-                      onToggleItems={(target, groupKey, items) =>
-                        void toggleItems(target, groupKey, items)
+                      onCancel={setCancelTarget}
+                      onToggleItems={(target, groupKey, items, status) =>
+                        void toggleItems(target, groupKey, items, status)
                       }
                     />
                   ))}
@@ -556,6 +580,43 @@ export function KitchenView({
           cambiar el estado de las comandas.
         </p>
       ) : null}
+
+      <AlertDialog
+        open={cancelTarget !== null}
+        onOpenChange={(open) => {
+          if (!open) setCancelTarget(null)
+        }}
+      >
+        <AlertDialogContent size="sm">
+          <AlertDialogHeader>
+            <AlertDialogMedia className="bg-destructive/10 text-destructive dark:bg-destructive/20 dark:text-destructive">
+              <TriangleAlertIcon />
+            </AlertDialogMedia>
+            <AlertDialogTitle>¿Cancelar esta ronda?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {cancelTarget
+                ? `Se anularán los artículos de ${orderLabel(
+                    cancelTarget.round.order
+                  )} y la ronda dejará de aparecer en cocina.`
+                : "Se anularán los artículos de la ronda."}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Conservar</AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              onClick={() => {
+                if (!cancelTarget) return
+                const target = cancelTarget
+                setCancelTarget(null)
+                void runRoundAction(target, "CANCELLED")
+              }}
+            >
+              Cancelar ronda
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   )
 }

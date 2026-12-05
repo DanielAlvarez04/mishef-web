@@ -28,6 +28,8 @@ export interface SessionUser {
   organizationLogoUrl: string | null
   /** IVA por defecto del negocio como fracción (`0.16` = 16 %). */
   organizationTaxRate: string
+  /** `true`: los precios del catálogo incluyen impuesto. */
+  organizationPricesIncludeTax: boolean
   /** Moneda del negocio (código ISO 4217, p. ej. `MXN`). */
   organizationCurrency: string
   /** Tema visual del panel (`default`, `sky`, …). */
@@ -86,6 +88,7 @@ interface MeResponse {
     brandColor?: string | null
     logoUrl?: string | null
     taxRate?: string | null
+    pricesIncludeTax?: boolean | null
     currency?: string | null
     theme?: string | null
     useCoreSuggestions?: boolean | null
@@ -136,6 +139,8 @@ export const getCurrentUser = cache(async (): Promise<SessionUser | null> => {
       organizationBrandColor: data.organization?.brandColor ?? null,
       organizationLogoUrl: data.organization?.logoUrl ?? null,
       organizationTaxRate: data.organization?.taxRate ?? "0.16",
+      organizationPricesIncludeTax:
+        data.organization?.pricesIncludeTax ?? true,
       organizationCurrency: data.organization?.currency ?? "MXN",
       organizationTheme: data.organization?.theme ?? "default",
       organizationUseCoreSuggestions:

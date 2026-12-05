@@ -137,6 +137,7 @@ export interface ChargeSummary {
   total: string
   subtotal: string
   taxTotal: string
+  pricesIncludeTax?: boolean
   deliveryFee: string
   paidTotal: string
   balance: string
@@ -150,6 +151,7 @@ export interface ChargeSummary {
       variantName: string | null
       quantity: number
       subtotal: string
+      taxAmount?: string
       guestId: string | null
       guestName: string | null
       notes: string | null
@@ -423,6 +425,8 @@ export interface Order {
   subtotal: string
   taxTotal: string
   total: string
+  /** `true`: los precios ya incluyen impuesto; `false`: se suma al cobrar. */
+  pricesIncludeTax?: boolean
   createdAt: string
   /** Última modificación de la cuenta; sirve para sincronizar sin recargar. */
   updatedAt?: string
@@ -608,6 +612,7 @@ export interface ComandaItem {
   variantName: string | null
   quantity: number
   subtotal: string
+  taxAmount?: string
   notes: string | null
   guestId?: string | null
   guestName?: string | null
@@ -644,6 +649,7 @@ export interface ComandaRound {
 export interface ComandaDetail {
   id: string
   total: string
+  pricesIncludeTax?: boolean
   rounds: ComandaRound[]
 }
 

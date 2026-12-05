@@ -249,6 +249,22 @@ function ItemCard({
             Marcar listo
           </Button>
         ) : null}
+        {canWork && item.status === "READY" ? (
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={busy}
+            onClick={() => onTransition(item, "PREPARING")}
+          >
+            {busy ? (
+              <Loader2Icon data-icon="inline-start" className="animate-spin" />
+            ) : (
+              <FlameIcon data-icon="inline-start" />
+            )}
+            Devolver a preparación
+          </Button>
+        ) : null}
         {canWork && item.status === "READY" && item.held ? (
           <Button
             type="button"

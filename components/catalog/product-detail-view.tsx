@@ -27,6 +27,7 @@ export function ProductDetailView({
   optionGroups,
   optionPresets,
   organizationTaxRate,
+  organizationPricesIncludeTax,
   organizationCurrency,
   canManage,
 }: {
@@ -37,6 +38,7 @@ export function ProductDetailView({
   optionGroups: OptionGroup[]
   optionPresets: OptionGroupPreset[]
   organizationTaxRate: string
+  organizationPricesIncludeTax: boolean
   /** Moneda del negocio (código ISO 4217). */
   organizationCurrency: string
   canManage: boolean
@@ -67,7 +69,8 @@ export function ProductDetailView({
             <p className="text-sm text-muted-foreground">
               {product.sku ?? "Sin SKU"} ·{" "}
               {product.category?.name ?? "Sin categoría"} ·{" "}
-              {formatMoneySymbol(product.price, organizationCurrency)} · IVA{" "}
+              {formatMoneySymbol(product.price, organizationCurrency)} ·{" "}
+              {organizationPricesIncludeTax ? "IVA" : "Sales Tax"}{" "}
               {formatPercent(product.taxRate ?? organizationTaxRate)}
             </p>
           </div>
@@ -79,6 +82,7 @@ export function ProductDetailView({
           <ProductGeneralForm
             product={product}
             categories={categories}
+            pricesIncludeTax={organizationPricesIncludeTax}
             canManage={canManage}
           />
         </div>
@@ -90,6 +94,7 @@ export function ProductDetailView({
           library={optionGroups}
           presets={optionPresets}
           taxRate={product.taxRate ?? organizationTaxRate}
+          pricesIncludeTax={organizationPricesIncludeTax}
           canManage={canManage}
         />
 

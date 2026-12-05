@@ -124,7 +124,10 @@ export default async function PublicMenuPage() {
       ))}
 
       <footer className="mt-auto pt-6 text-center text-xs text-muted-foreground">
-        Precios en pesos mexicanos, IVA incluido.
+        Precios en {brand.currency},{" "}
+        {brand.pricesIncludeTax === false
+          ? "sin impuesto; el impuesto se agrega al pagar."
+          : "IVA incluido."}
       </footer>
     </main>
   )

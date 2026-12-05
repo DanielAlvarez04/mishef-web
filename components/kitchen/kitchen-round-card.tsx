@@ -106,26 +106,43 @@ function GroupCheckbox({
   column: KitchenBoardCard["column"]
   canWork: boolean
   busy: boolean
-  onToggle: (items: OrderItem[]) => void
+  onToggle: (items: OrderItem[], status: "READY" | "PREPARING") => void
 }) {
   if (column !== "PREPARING" || !canWork || items.length === 0) return null
 
   const pending = items.filter(itemPending)
+  const ready = items.filter((item) => item.kitchenStatus === "READY")
   const checked = items.filter(itemChecked).length
   const allChecked = checked === items.length
   const indeterminate = checked > 0 && !allChecked
   const units = items.reduce((sum, item) => sum + item.quantity, 0)
+  // Todo listo: el clic deshace y devuelve a preparación. Si hay pendientes,
+  // el clic completa el grupo como antes.
+  const unchecking = allChecked && ready.length === items.length
+  const disabled = busy || (pending.length === 0 && ready.length === 0)
 
   return (
     <Checkbox
       className="mt-0.5"
       checked={allChecked}
       indeterminate={indeterminate}
-      disabled={busy || pending.length === 0}
-      aria-label={`Marcar ${units} unidad(es) de ${label} como listas`}
-      title={`Marcar ${units} unidad(es) de ${label} como listas`}
+      disabled={disabled}
+      aria-label={
+        unchecking
+          ? `Devolver ${units} unidad(es) de ${label} a preparación`
+          : `Marcar ${units} unidad(es) de ${label} como listas`
+      }
+      title={
+        unchecking
+          ? `Devolver ${units} unidad(es) de ${label} a preparación`
+          : `Marcar ${units} unidad(es) de ${label} como listas`
+      }
       onCheckedChange={() => {
-        if (pending.length > 0) onToggle(pending)
+        if (unchecking && ready.length > 0) {
+          onToggle(ready, "PREPARING")
+        } else if (pending.length > 0) {
+          onToggle(pending, "READY")
+        }
       }}
     />
   )
@@ -206,7 +223,8 @@ export function KitchenRoundCard({
   onToggleItems: (
     card: KitchenBoardCard,
     groupKey: string,
-    items: OrderItem[]
+    items: OrderItem[],
+    status: "READY" | "PREPARING"
   ) => void
 }) {
   const timer = kitchenCardTimer(card, now, queueMinutes)
@@ -279,8 +297,8 @@ export function KitchenRoundCard({
                   column={card.column}
                   canWork={canWork}
                   busy={groupBusy}
-                  onToggle={(items) =>
-                    onToggleItems(card, group.key, items)
+                  onToggle={(items, status) =>
+                    onToggleItems(card, group.key, items, status)
                   }
                 />
                 <p className="text-sm font-medium">

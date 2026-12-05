@@ -15,7 +15,7 @@ export function FoodCostReportView({ report }: { report: FoodCostReport }) {
     <div className="flex flex-col gap-4">
       <p className="text-sm text-muted-foreground">
         Costo real por artículo con el costo actual de cada insumo. El precio se
-        compara sin IVA. Objetivo: {formatPercent(report.target)} o menos.
+        compara sin impuesto. Objetivo: {formatPercent(report.target)} o menos.
       </p>
 
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">

@@ -24,7 +24,11 @@ export interface PosDisplayCreated {
 export interface PosDisplayState {
   sessionKey: string
   items: Array<{ name: string; quantity: number; price: number }>
+  /** Neto antes de impuesto; en estados antiguos coincide con el total. */
+  subtotal?: number
+  tax?: number
   total: number
+  pricesIncludeTax?: boolean
   customerName: string | null
   tipPercent: number | null
   paymentMethod: PaymentMethod | null

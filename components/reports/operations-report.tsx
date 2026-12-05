@@ -97,10 +97,14 @@ function getServerVisibility(): boolean | null {
  */
 export function OperationsReport({
   report,
+  pricesIncludeTax = true,
 }: {
   report: PosOperationsReport
+  /** `true`: los precios del catálogo incluyen impuesto. */
+  pricesIncludeTax?: boolean
 }) {
   const money = useMoney()
+  const taxName = pricesIncludeTax ? "IVA" : "Sales Tax"
   const manual = React.useSyncExternalStore(
     subscribeVisibility,
     readVisibility,
@@ -406,8 +410,9 @@ export function OperationsReport({
             <CardHeader>
               <CardTitle>Consumo por cliente y por mesa</CardTitle>
               <CardDescription>
-                Cuentas de mesa no canceladas. «Con IVA» incluye impuestos;
-                «sin IVA» es el subtotal. Por mesa divide entre los comensales
+                Cuentas de mesa no canceladas. «Con {taxName}» incluye
+                impuestos; «sin {taxName}» es el subtotal. Por mesa divide
+                entre los comensales
                 declarados; por cliente, entre los clientes con consumo
                 asignado. Incluye todo el periodo, sin filtrar calibración.
               </CardDescription>
@@ -415,19 +420,19 @@ export function OperationsReport({
             <CardContent className="flex flex-col gap-4">
               <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
                 <Metric
-                  label="Por cliente · con IVA"
+                  label={`Por cliente · con ${taxName}`}
                   value={formatMoneyValue(report.guests.averageGrossPerGuest, money)}
                 />
                 <Metric
-                  label="Por cliente · sin IVA"
+                  label={`Por cliente · sin ${taxName}`}
                   value={formatMoneyValue(report.guests.averageNetPerGuest, money)}
                 />
                 <Metric
-                  label="Por mesa (asiento) · con IVA"
+                  label={`Por mesa (asiento) · con ${taxName}`}
                   value={formatMoneyValue(report.guests.averageGrossPerSeat, money)}
                 />
                 <Metric
-                  label="Por mesa (asiento) · sin IVA"
+                  label={`Por mesa (asiento) · sin ${taxName}`}
                   value={formatMoneyValue(report.guests.averageNetPerSeat, money)}
                 />
               </div>
@@ -479,8 +484,8 @@ export function OperationsReport({
                   <TableRow>
                     <TableCell>Sin asignar (General)</TableCell>
                     <TableCell className="text-right tabular-nums">
-                      {money(report.guests.generalGross)} con IVA ·{" "}
-                      {money(report.guests.generalNet)} sin IVA
+                      {money(report.guests.generalGross)} con {taxName} ·{" "}
+                      {money(report.guests.generalNet)} sin {taxName}
                     </TableCell>
                   </TableRow>
                 </TableBody>

@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { HistoryIcon, PackageIcon } from "lucide-react"
 
 import { BulkIngredientsDialog } from "@/components/inventory/bulk-ingredients-dialog"
@@ -59,6 +59,30 @@ export function InventoryClient({
   const [bulkCreating, setBulkCreating] = useState(false)
   const [importingCsv, setImportingCsv] = useState(false)
   const [editing, setEditing] = useState<Ingredient | null>(null)
+  const [editingOpen, setEditingOpen] = useState(false)
+  // Reinicia los formularios después de guardar, sin desmontarlos al cerrar.
+  const [ingredientEpoch, setIngredientEpoch] = useState(0)
+  const createSavedRef = useRef(false)
+  const editSavedRef = useRef(false)
+
+  function openCreate() {
+    if (createSavedRef.current) {
+      createSavedRef.current = false
+      setIngredientEpoch((epoch) => epoch + 1)
+    }
+
+    setCreating(true)
+  }
+
+  function openEdit(ingredient: Ingredient) {
+    if (editSavedRef.current) {
+      editSavedRef.current = false
+      setIngredientEpoch((epoch) => epoch + 1)
+    }
+
+    setEditing(ingredient)
+    setEditingOpen(true)
+  }
 
   // Cargar categorías y ubicaciones
   useEffect(() => {
@@ -124,10 +148,10 @@ export function InventoryClient({
               branch={branch}
               global={branch === null}
               canManage={canManage}
-              onCreate={() => setCreating(true)}
+              onCreate={openCreate}
               onBulkCreate={() => setBulkCreating(true)}
               onImportCsv={() => setImportingCsv(true)}
-              onEdit={(ingredient) => setEditing(ingredient)}
+              onEdit={openEdit}
               categories={categories}
               locations={locations}
             />
@@ -139,34 +163,40 @@ export function InventoryClient({
         </TabsContent>
       </Tabs>
 
-      {canManage && creating ? (
-        <IngredientDialog
-          open
-          onOpenChange={(open) => {
-            if (!open) setCreating(false)
-          }}
-          ingredient={null}
-          categories={categories}
-          locations={locations}
-          ingredients={initialIngredients}
-          articleCategories={articleCategories}
-          branchName={branch?.name ?? null}
-        />
-      ) : null}
+      {canManage ? (
+        <>
+          <IngredientDialog
+            key={`create-${ingredientEpoch}`}
+            open={creating}
+            onOpenChange={setCreating}
+            ingredient={null}
+            categories={categories}
+            locations={locations}
+            ingredients={initialIngredients}
+            articleCategories={articleCategories}
+            branchName={branch?.name ?? null}
+            onSaveSuccess={() => {
+              createSavedRef.current = true
+            }}
+          />
 
-      {canManage && editing ? (
-        <IngredientDialog
-          open
-          onOpenChange={(open) => {
-            if (!open) setEditing(null)
-          }}
-          ingredient={editing}
-          categories={categories}
-          locations={locations}
-          ingredients={initialIngredients}
-          articleCategories={articleCategories}
-          branchName={branch?.name ?? null}
-        />
+          <IngredientDialog
+            key={`edit-${editing?.id ?? "none"}-${ingredientEpoch}`}
+            open={editingOpen}
+            onOpenChange={(open) => {
+              if (!open) setEditingOpen(false)
+            }}
+            ingredient={editing}
+            categories={categories}
+            locations={locations}
+            ingredients={initialIngredients}
+            articleCategories={articleCategories}
+            branchName={branch?.name ?? null}
+            onSaveSuccess={() => {
+              editSavedRef.current = true
+            }}
+          />
+        </>
       ) : null}
 
       {canManage && bulkCreating ? (

@@ -84,6 +84,7 @@ export function ReportsView({
   branch,
   initialTab,
   showBenchmark,
+  pricesIncludeTax = true,
 }: {
   days: number
   sales: SalesReport | null
@@ -101,6 +102,8 @@ export function ReportsView({
   initialTab?: string
   /** Benchmark existe pero todavía no está disponible. */
   showBenchmark: boolean
+  /** `true`: los precios del catálogo incluyen impuesto. */
+  pricesIncludeTax?: boolean
 }) {
   const money = useMoney()
   const availableTabs = useMemo(
@@ -371,7 +374,10 @@ export function ReportsView({
 
         {operations ? (
           <TabsContent value="operations" className="flex flex-col gap-4">
-            <OperationsReport report={operations} />
+            <OperationsReport
+              report={operations}
+              pricesIncludeTax={pricesIncludeTax}
+            />
           </TabsContent>
         ) : null}
 

@@ -1,15 +1,11 @@
 "use client"
 
-import * as React from "react"
 import { usePathname } from "next/navigation"
-import { ClockIcon } from "lucide-react"
 
-import { KioskDialog } from "@/components/attendance/kiosk-dialog"
 import { FullscreenToggle } from "@/components/fullscreen-toggle"
 import { KitchenSoundToggle } from "@/components/kitchen/kitchen-sound-toggle"
 import { OfflineStatus } from "@/components/offline/offline-status"
 import { ModeToggle } from "@/components/mode-toggle"
-import { Button } from "@/components/ui/button"
 import { Separator } from "@/components/ui/separator"
 import { SidebarTrigger } from "@/components/ui/sidebar"
 
@@ -33,13 +29,10 @@ const pageTitles: Record<string, string> = {
 
 export function SiteHeader({
   branchName,
-  showClock = false,
 }: {
   branchName?: string | null
-  showClock?: boolean
 }) {
   const pathname = usePathname()
-  const [kioskOpen, setKioskOpen] = React.useState(false)
 
   const nestedTitle = Object.keys(pageTitles)
     .sort((left, right) => right.length - left.length)
@@ -64,31 +57,11 @@ export function SiteHeader({
           <div className="ml-auto flex items-center gap-2">
             {pathname.startsWith("/kitchen") ? <KitchenSoundToggle /> : null}
             <ModeToggle />
-            {showClock ? (
-              <Button
-                type="button"
-                variant="outline"
-                size="icon"
-                title="Checador"
-                onClick={() => setKioskOpen(true)}
-              >
-                <ClockIcon className="size-4" />
-                <span className="sr-only">Checador</span>
-              </Button>
-            ) : null}
             <FullscreenToggle />
             <OfflineStatus />
           </div>
         </div>
       </header>
-
-      {showClock ? (
-        <KioskDialog
-          key={kioskOpen ? "open" : "closed"}
-          open={kioskOpen}
-          onOpenChange={setKioskOpen}
-        />
-      ) : null}
     </>
   )
 }

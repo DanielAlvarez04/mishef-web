@@ -145,6 +145,7 @@ export default async function ReportsPage({
       branch={branch}
       initialTab={initialTab}
       showBenchmark={money}
+      pricesIncludeTax={user.organizationPricesIncludeTax}
     />
   )
 }

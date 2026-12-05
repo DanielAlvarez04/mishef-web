@@ -34,12 +34,14 @@ export function ProductOptions({
   library,
   presets,
   taxRate,
+  pricesIncludeTax = true,
   canManage,
 }: {
   product: ItemDetail
   library: OptionGroup[]
   presets: OptionGroupPreset[]
   taxRate: string
+  pricesIncludeTax?: boolean
   canManage: boolean
 }) {
   const router = useRouter()
@@ -98,6 +100,7 @@ export function ProductOptions({
           onChange={setGroups}
           disabled={!canManage || form.pending}
           taxRate={taxRate}
+          pricesIncludeTax={pricesIncludeTax}
         />
 
         {canManage ? (

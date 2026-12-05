@@ -249,9 +249,17 @@ function recipePrice(article: ArticleListItem | null): number | null {
   return Number.isFinite(price) ? price : null
 }
 
-/** Precio sugerido: costo / 35 % más el IVA correspondiente. */
-function recipeSuggestedPrice(recipe: Recipe, taxRate: string): number | null {
-  return suggestedPriceFromCost(recipeCost(recipe), taxRate)
+/** Precio sugerido: costo / 35 % más el impuesto correspondiente. */
+function recipeSuggestedPrice(
+  recipe: Recipe,
+  taxRate: string,
+  pricesIncludeTax: boolean
+): number | null {
+  return suggestedPriceFromCost(
+    recipeCost(recipe),
+    taxRate,
+    pricesIncludeTax
+  )
 }
 
 /**
@@ -261,31 +269,38 @@ function recipeSuggestedPrice(recipe: Recipe, taxRate: string): number | null {
 function recipePriceBasis(
   recipe: Recipe,
   article: ArticleListItem | null,
-  taxRate: string
+  taxRate: string,
+  pricesIncludeTax: boolean
 ): number | null {
   const price = recipePrice(article)
   if (price !== null && price > 0) return price
 
-  const suggested = recipeSuggestedPrice(recipe, taxRate)
+  const suggested = recipeSuggestedPrice(recipe, taxRate, pricesIncludeTax)
   return suggested !== null && suggested > 0 ? suggested : null
 }
 
-/** Precio sin IVA usado para costo % y margen. */
+/** Precio neto usado para costo % y margen. */
 function recipeNetPriceBasis(
   recipe: Recipe,
   article: ArticleListItem | null,
-  taxRate: string
+  taxRate: string,
+  pricesIncludeTax: boolean
 ): number | null {
-  return priceWithoutTax(recipePriceBasis(recipe, article, taxRate), taxRate)
+  return priceWithoutTax(
+    recipePriceBasis(recipe, article, taxRate, pricesIncludeTax),
+    taxRate,
+    pricesIncludeTax
+  )
 }
 
-/** Margen en dinero: precio sin IVA menos costo. */
+/** Margen en dinero: precio neto menos costo. */
 function recipeMargin(
   recipe: Recipe,
   article: ArticleListItem | null,
-  taxRate: string
+  taxRate: string,
+  pricesIncludeTax: boolean
 ): number | null {
-  const price = recipeNetPriceBasis(recipe, article, taxRate)
+  const price = recipeNetPriceBasis(recipe, article, taxRate, pricesIncludeTax)
   const cost = recipeCost(recipe)
   if (price === null || cost === null) return null
   return price - cost
@@ -317,6 +332,8 @@ export function createRecipeColumns(
     selectable: boolean
     articles: ArticleListItem[]
     taxRate: string
+    /** `true`: los precios del catálogo incluyen impuesto. */
+    pricesIncludeTax?: boolean
     money: MoneyFormatter
     /** Selecciona todas las recetas de la tabla, no solo las filtradas. */
     selectAll: () => void
@@ -329,6 +346,7 @@ export function createRecipeColumns(
   }
 ) {
   const { money } = options
+  const pricesIncludeTax = options.pricesIncludeTax ?? true
   const articleById = new Map<string, ArticleListItem>()
   const articleByCatalogEntry = new Map<string, ArticleListItem>()
 
@@ -471,7 +489,11 @@ export function createRecipeColumns(
         const price = recipePrice(articleForRecipe(recipe))
         return price !== null && price > 0
           ? price
-          : recipeSuggestedPrice(recipe, taxRateFor(recipe))
+          : recipeSuggestedPrice(
+              recipe,
+              taxRateFor(recipe),
+              pricesIncludeTax
+            )
       },
       {
         id: "price",
@@ -480,7 +502,11 @@ export function createRecipeColumns(
             title="Precio/Sugerido"
             column={column}
             align="right"
-            hint="Precio guardado del producto; si aún no tiene precio, el sugerido con margen bruto del 65 % e IVA incluido."
+            hint={
+              pricesIncludeTax
+                ? "Precio guardado del producto; si aún no tiene precio, el sugerido con margen bruto del 65 % e IVA incluido."
+                : "Precio guardado del producto; si aún no tiene precio, el sugerido con margen bruto del 65 %."
+            }
           />
         ),
         cell: ({ row }) => {
@@ -488,7 +514,8 @@ export function createRecipeColumns(
           const hasPrice = price !== null && price > 0
           const suggested = recipeSuggestedPrice(
             row.original,
-            taxRateFor(row.original)
+            taxRateFor(row.original),
+            pricesIncludeTax
           )
 
           return (
@@ -527,7 +554,8 @@ export function createRecipeColumns(
         const netPrice = recipeNetPriceBasis(
           recipe,
           articleForRecipe(recipe),
-          taxRateFor(recipe)
+          taxRateFor(recipe),
+          pricesIncludeTax
         )
         return netPrice !== null && netPrice > 0 ? cost / netPrice : null
       },
@@ -539,7 +567,11 @@ export function createRecipeColumns(
             suffix="($/%)"
             column={column}
             align="right"
-            hint="Costo estimado del producto y su porcentaje sobre el precio sin IVA."
+            hint={
+              pricesIncludeTax
+                ? "Costo estimado del producto y su porcentaje sobre el precio sin IVA."
+                : "Costo estimado del producto y su porcentaje sobre el precio neto."
+            }
           />
         ),
         cell: ({ row }) => {
@@ -551,7 +583,8 @@ export function createRecipeColumns(
           const netPrice = recipeNetPriceBasis(
             row.original,
             articleForRecipe(row.original),
-            taxRateFor(row.original)
+            taxRateFor(row.original),
+            pricesIncludeTax
           )
           const share =
             netPrice !== null && netPrice > 0 ? cost / netPrice : null
@@ -573,11 +606,17 @@ export function createRecipeColumns(
     columnHelper.accessor(
       (recipe) => {
         const article = articleForRecipe(recipe)
-        const margin = recipeMargin(recipe, article, taxRateFor(recipe))
+        const margin = recipeMargin(
+          recipe,
+          article,
+          taxRateFor(recipe),
+          pricesIncludeTax
+        )
         const netPrice = recipeNetPriceBasis(
           recipe,
           article,
-          taxRateFor(recipe)
+          taxRateFor(recipe),
+          pricesIncludeTax
         )
         if (margin === null || netPrice === null || netPrice <= 0) return null
         return margin / netPrice
@@ -590,19 +629,25 @@ export function createRecipeColumns(
             suffix="($/%)"
             column={column}
             align="right"
-            hint="Diferencia entre el precio sin IVA y el costo, y su margen bruto sobre el precio sin IVA."
+            hint={
+              pricesIncludeTax
+                ? "Diferencia entre el precio sin IVA y el costo, y su margen bruto sobre el precio sin IVA."
+                : "Diferencia entre el precio neto y el costo, y su margen bruto sobre el precio neto."
+            }
           />
         ),
         cell: ({ row }) => {
           const margin = recipeMargin(
             row.original,
             articleForRecipe(row.original),
-            taxRateFor(row.original)
+            taxRateFor(row.original),
+            pricesIncludeTax
           )
           const netPrice = recipeNetPriceBasis(
             row.original,
             articleForRecipe(row.original),
-            taxRateFor(row.original)
+            taxRateFor(row.original),
+            pricesIncludeTax
           )
 
           if (margin === null || netPrice === null || netPrice <= 0) {

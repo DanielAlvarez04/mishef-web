@@ -59,6 +59,7 @@ export default async function Page({
       branch={branch}
       days={days}
       currency={user.organizationCurrency}
+      pricesIncludeTax={user.organizationPricesIncludeTax}
     />
   )
 }

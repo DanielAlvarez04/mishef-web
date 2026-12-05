@@ -172,6 +172,7 @@ export interface VariantUpdateInput {
   name?: string
   priceAdjust?: number
   recipeFactor?: number
+  manualCost?: number | null
   isActive?: boolean
   /** Clave en R2; `null` quita la imagen propia de la presentación. */
   imageKey?: string | null
@@ -283,6 +284,7 @@ export interface RecipePublishInput {
     name: string
     priceAdjust?: number
     recipeFactor?: number
+    manualCost?: number | null
     sortOrder?: number
     isActive?: boolean
     isPrimary?: boolean
@@ -446,6 +448,7 @@ export interface ArticleInput {
     name: string
     priceAdjust?: number
     recipeFactor?: number
+    manualCost?: number | null
     sortOrder?: number
     isActive?: boolean
     isPrimary?: boolean

@@ -75,7 +75,7 @@ export default function TermsPage() {
         <li className={LI}>
           Los planes y precios vigentes se muestran dentro de la aplicación o en{" "}
           {LEGAL.website}. Los precios se expresan en pesos mexicanos y no
-          incluyen IVA, salvo que se indique lo contrario.
+          incluyen impuestos, salvo que se indique lo contrario.
         </li>
         <li className={LI}>
           El cobro se realiza a través de Mercado Pago. Al contratar autorizas

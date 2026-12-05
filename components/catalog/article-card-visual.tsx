@@ -10,7 +10,14 @@ import { EntityImage } from "@/components/ui/entity-image"
 import { CARD_IMAGE_SIZES, type ImageAssets } from "@/lib/images"
 
 /** Escala del texto sobre la card (nombre, precio y detalle). */
-export type ArticleCardTextSize = "sm" | "md" | "lg" | "xl" | "2xl"
+export type ArticleCardTextSize =
+  | "sm"
+  | "md"
+  | "lg"
+  | "xl"
+  | "2xl"
+  | "3xl"
+  | "4xl"
 
 const CARD_TEXT_CLASSES: Record<
   ArticleCardTextSize,
@@ -45,6 +52,18 @@ const CARD_TEXT_CLASSES: Record<
     name: "text-[18px]",
     nameLeading: "leading-[1.05]",
     subtitle: "text-sm",
+  },
+  "3xl": {
+    price: "text-[18px]",
+    name: "text-[20px]",
+    nameLeading: "leading-none",
+    subtitle: "text-[15px]",
+  },
+  "4xl": {
+    price: "text-[20px]",
+    name: "text-[22px]",
+    nameLeading: "leading-none",
+    subtitle: "text-base",
   },
 }
 

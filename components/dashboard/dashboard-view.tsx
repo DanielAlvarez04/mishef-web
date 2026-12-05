@@ -49,6 +49,7 @@ export function DashboardView({
   branch,
   days,
   currency,
+  pricesIncludeTax = true,
 }: {
   data: DashboardOverview
   userName: string
@@ -58,6 +59,8 @@ export function DashboardView({
   days: number
   /** Moneda del negocio (código ISO 4217). */
   currency: string
+  /** `true`: los precios del catálogo incluyen impuesto. */
+  pricesIncludeTax?: boolean
 }) {
   const kitchenActive =
     data.kitchen.pending + data.kitchen.preparing + data.kitchen.ready
@@ -112,7 +115,10 @@ export function DashboardView({
           }
           hint={
             data.money
-              ? `IVA incluido ${formatMoney(data.today.taxTotal ?? 0, currency)}`
+              ? `${pricesIncludeTax ? "IVA incluido" : "Sales Tax"} ${formatMoney(
+                  data.today.taxTotal ?? 0,
+                  currency
+                )}`
               : "Tu rol no incluye importes"
           }
           icon={<CircleDollarSignIcon className="size-4" />}

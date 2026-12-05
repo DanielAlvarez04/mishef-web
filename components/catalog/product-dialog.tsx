@@ -189,6 +189,7 @@ function variantsChanged(
       !sameText(existing.name, variant.name) ||
       !sameNumber(existing.priceAdjust, variant.priceAdjust ?? 0) ||
       !sameNumber(existing.recipeFactor, variant.recipeFactor ?? 1) ||
+      !sameNumber(existing.manualCost ?? null, variant.manualCost ?? null) ||
       existing.isPrimary !== Boolean(variant.isPrimary)
     )
   })
@@ -239,6 +240,12 @@ function initialRows(article: ArticleListItem | null): PresentationRow[] {
         index === primaryIndex
           ? ""
           : String(round2(base + toNumber(variant.priceAdjust))),
+      // La principal hereda el costo del artículo; las demás guardan el suyo.
+      cost:
+        index === primaryIndex
+          ? ""
+          : (variant.manualCost ?? ""),
+      costPlaceholder: article.manualCost ?? "0.00",
       // Si el factor es el sugerido, el campo queda vacío y usa el placeholder.
       recipeFactor:
         Number(variant.recipeFactor) === Number(placeholder)
@@ -380,8 +387,10 @@ export function ProductDialog({
   optionPresets,
   products,
   taxRate,
+  pricesIncludeTax = true,
   businessPrepMinutes,
   onSaved,
+  onSaveSuccess,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -398,10 +407,14 @@ export function ProductDialog({
   products: ArticleListItem[]
   /** Tasa de IVA por defecto de la organización (fracción). */
   taxRate: string
+  /** `true`: los precios del catálogo incluyen impuesto. */
+  pricesIncludeTax?: boolean
   /** Tiempo de preparación del negocio, usado como placeholder. */
   businessPrepMinutes: number
   /** Se llama tras crear un producto, para abrir el tab donde aparece. */
   onSaved?: (saveAs: ProductSaveAs) => void
+  /** Se llama tras cualquier guardado correcto, para reiniciar el borrador. */
+  onSaveSuccess?: () => void
 }) {
   const router = useRouter()
   const isNew = !article && !recipe
@@ -433,6 +446,7 @@ export function ProductDialog({
     )
     router.refresh()
     if (isNew) onSaved?.(saveAs)
+    onSaveSuccess?.()
     onOpenChange(false)
   })
 
@@ -564,13 +578,16 @@ export function ProductDialog({
   // En un producto nuevo el switch arranca apagado. Solo se enciende si el
   // registro que se edita ya trae insumos capturados.
   const [recipeEnabled, setRecipeEnabled] = useState(
-    () => Boolean(recipe?.ingredients.length)
+    () => Boolean(recipe?.isActive && recipe.ingredients.length)
   )
   const effectiveRecipeEnabled = saveAs === "article" ? recipeEnabled : true
-  // El costo manual solo aplica a artículos sin receta. Los combos usan el
-  // precio real de sus componentes y su propia promoción.
-  const manualCostVisible = saveAs === "article"
-  const manualCostDisabled = saveAs === "article" && effectiveRecipeEnabled
+  // El costo manual solo aplica a artículos sin receta. Con presentaciones,
+  // el campo vive en cada fila (la principal edita el del artículo). Los
+  // combos usan el precio real de sus componentes y su propia promoción.
+  const manualCostApplicable = saveAs === "article"
+  const manualCostVisible = manualCostApplicable && !multiple
+  const manualCostDisabled =
+    manualCostApplicable && effectiveRecipeEnabled
   const [dialogTab, setDialogTab] = useState("presentaciones")
 
   const storedYield = initialYield(recipe)
@@ -686,8 +703,9 @@ export function ProductDialog({
     }
   }
 
-  // El precio es opcional en una receta; solo el artículo lo exige.
-  const priceVisible = saveAs !== "ingredient"
+  // El precio es opcional en una receta; solo el artículo lo exige. Con
+  // presentaciones, el precio y el costo viven en cada fila.
+  const priceVisible = saveAs !== "ingredient" && !multiple
   const priceRequired = saveAs === "article" || saveAs === "combo"
   const yieldVisible = saveAs === "ingredient"
   const notesVisible =
@@ -830,6 +848,41 @@ export function ProductDialog({
   const showRecipeScopes =
     saveAs !== "ingredient" && multiple && presentationScopes.length > 0
 
+  // Costo real de la receta por presentación. La principal y las guardadas
+  // usan el cálculo de la API; las nuevas estiman con la base × factor.
+  const recipeCosts: Record<string, string | null> = {}
+
+  if (saveAs !== "article" || effectiveRecipeEnabled) {
+    const baseCost =
+      recipe?.estimatedCost !== null && recipe?.estimatedCost !== undefined
+        ? Number(recipe.estimatedCost)
+        : null
+
+    for (const row of rows) {
+      const saved = row.variantId
+        ? recipe?.variantCosts?.find((cost) => cost.variantId === row.variantId)
+        : null
+
+      if (saved) {
+        recipeCosts[row.key] = saved.estimatedCost
+        continue
+      }
+
+      if (baseCost !== null && Number.isFinite(baseCost)) {
+        const rawFactor =
+          row.recipeFactor.trim() || row.recipeFactorPlaceholder || "1"
+        const factor = Number(rawFactor)
+        recipeCosts[row.key] = String(
+          round2(
+            baseCost * (Number.isFinite(factor) && factor > 0 ? factor : 1)
+          )
+        )
+      } else {
+        recipeCosts[row.key] = null
+      }
+    }
+  }
+
   const activeRecipeScope =
     showRecipeScopes &&
     presentationScopes.some((presentation) => presentation.scope === recipeScope)
@@ -944,8 +997,12 @@ export function ProductDialog({
     setIngredientCategoryId("")
     setPrice("")
     setManualCost("")
+    setPrepMinutes("")
     setExcludedIngredientIds([])
-    setImage(null)
+    setImage((current) => {
+      if (current?.kind === "pending") URL.revokeObjectURL(current.url)
+      return null
+    })
     setMultiple(false)
     setRows([])
     setPresentationMode("variant")
@@ -953,6 +1010,7 @@ export function ProductDialog({
     setGroups([])
     setOptionsEnabled(false)
     setRecipeRows([emptyRecipeRow()])
+    setRecipeScope(null)
     setRecipeEnabled(saveAs !== "article")
     setYieldQuantity("")
     setYieldUnit("KG")
@@ -1425,7 +1483,7 @@ export function ProductDialog({
     }
 
     if (
-      manualCostVisible &&
+      manualCostApplicable &&
       !manualCostDisabled &&
       manualCost.trim() !== "" &&
       (!Number.isFinite(manualCostBase) || manualCostBase < 0)
@@ -1502,11 +1560,33 @@ export function ProductDialog({
             ? parsedFactor
             : 1
 
+        const rawCost = row.cost.trim()
+        const parsedCost = rawCost ? toNumber(rawCost) : null
+
+        if (
+          saveAs === "article" &&
+          !manualCostDisabled &&
+          !row.isPrimary &&
+          parsedCost !== null &&
+          (!Number.isFinite(parsedCost) || parsedCost < 0)
+        ) {
+          form.setError(
+            `El costo de "${rowName}" debe ser un número mayor o igual a 0`
+          )
+          return
+        }
+
+        const manualCost = row.isPrimary ? null : parsedCost
+
         variants.push({
           ...(row.variantId ? { id: row.variantId } : {}),
           name: rowName,
           priceAdjust: round2(rowPrice - priceBase),
           recipeFactor,
+          manualCost:
+            manualCost !== null && Number.isFinite(manualCost)
+              ? manualCost
+              : null,
           sortOrder: index,
           isPrimary: row.isPrimary,
         })
@@ -1614,6 +1694,11 @@ export function ProductDialog({
           (recipe.categoryId ?? null) !== (recipeCategoryId || null)
             ? { categoryId: recipeCategoryId || null }
             : {}),
+          ...(saveAs === "article" &&
+          recipe &&
+          recipe.isActive !== effectiveRecipeEnabled
+            ? { isActive: effectiveRecipeEnabled }
+            : {}),
           ...(ingredientsToSave ? { ingredients: ingredientsToSave } : {}),
           ...(recipe?.producesIngredientId && saveAs === "article"
             ? { clearProduce: true }
@@ -1641,7 +1726,7 @@ export function ProductDialog({
           !sameNumber(article.price, priceBase)
             ? { price: priceBase }
             : {}),
-          ...(manualCostVisible &&
+          ...(manualCostApplicable &&
           !manualCostDisabled &&
           !sameNumber(article.manualCost, manualCostValue)
             ? { manualCost: manualCostValue }
@@ -1798,7 +1883,7 @@ export function ProductDialog({
             description: description.trim() || null,
             categoryId: articleCategoryId,
             price: priceBase,
-            ...(manualCostVisible && !manualCostDisabled
+            ...(manualCostApplicable && !manualCostDisabled
               ? { manualCost: manualCostValue }
               : {}),
             prepMinutes: prepValue,
@@ -2298,7 +2383,11 @@ export function ProductDialog({
   ) : null
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog
+      open={open}
+      onOpenChange={onOpenChange}
+      disablePointerDismissal
+    >
       <DialogContent
         mobile="full"
         className="flex max-h-[92dvh] flex-col gap-0 overflow-hidden p-0! sm:max-w-3xl"
@@ -2418,7 +2507,9 @@ export function ProductDialog({
                           saveAs === "combo"
                             ? "Precio real del combo: suma de los artículos y presentaciones seleccionados. Se actualiza automáticamente."
                             : priceRequired
-                              ? "Precio final con IVA incluido. Con varias presentaciones, es el de la presentación principal."
+                              ? pricesIncludeTax
+                                ? "Precio final con IVA incluido. Con varias presentaciones, es el de la presentación principal."
+                                : "Precio sin impuesto; el impuesto se suma al cobrar. Con varias presentaciones, es el de la principal."
                               : "Opcional. Si lo indicas, se conserva para cuando publiques la receta como artículo."
                         }
                       />
@@ -2876,6 +2967,7 @@ export function ProductDialog({
                       disabled={form.pending}
                       allowEmpty={activeRecipeScope !== null}
                       showOptional={saveAs !== "ingredient"}
+                      firstRowLabels
                     />
 
                     {activeRecipeScope !== null &&
@@ -2948,6 +3040,12 @@ export function ProductDialog({
                       articleName={name}
                       articlePrice={price}
                       onArticlePriceChange={setPrice}
+                      articleManualCost={manualCost}
+                      onArticleManualCostChange={setManualCost}
+                      recipeCosts={recipeCosts}
+                      costLocked={
+                        saveAs !== "article" || effectiveRecipeEnabled
+                      }
                       mode={presentationMode}
                       onModeChange={handlePresentationModeChange}
                       showRecipeFactor={effectiveRecipeEnabled}
@@ -2993,6 +3091,7 @@ export function ProductDialog({
                       disabled={form.pending}
                       ingredients={ingredients}
                       taxRate={article?.taxRate ?? taxRate}
+                      pricesIncludeTax={pricesIncludeTax}
                       effectsEnabled={effectiveRecipeEnabled}
                       hideHeader
                     />

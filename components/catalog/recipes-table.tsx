@@ -52,6 +52,7 @@ export function RecipesTable({
   categories,
   canManage,
   taxRate,
+  pricesIncludeTax = true,
   onCreate,
   onEdit,
   onPublish,
@@ -69,6 +70,8 @@ export function RecipesTable({
   canManage: boolean
   /** Tasa de IVA por defecto de la organización (fracción). */
   taxRate: string
+  /** `true`: los precios del catálogo incluyen impuesto. */
+  pricesIncludeTax?: boolean
   onCreate: () => void
   onEdit: (recipe: Recipe) => void
   onPublish: (recipe: Recipe) => void
@@ -242,6 +245,7 @@ export function RecipesTable({
           selectable: canManage,
           articles,
           taxRate,
+          pricesIncludeTax,
           money,
           selectAll: selectAllRecipes,
           clearSelection,
@@ -260,6 +264,7 @@ export function RecipesTable({
       canManage,
       articles,
       taxRate,
+      pricesIncludeTax,
       money,
       selectAllRecipes,
       clearSelection,

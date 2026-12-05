@@ -26,12 +26,15 @@ export function CatalogSummary({
   recipes,
   articles,
   taxRate,
+  pricesIncludeTax,
 }: {
   mode: "recipes" | "articles"
   recipes: Recipe[]
   articles: ArticleListItem[]
   /** Tasa de IVA por defecto de la organización (fracción). */
   taxRate: string
+  /** `true`: los precios del catálogo incluyen impuesto. */
+  pricesIncludeTax: boolean
 }) {
   const money = useMoney()
   const metrics = React.useMemo(() => {
@@ -73,8 +76,12 @@ export function CatalogSummary({
       const finalPrice =
         actualPrice !== null && actualPrice > 0
           ? actualPrice
-          : suggestedPriceFromCost(cost, rate)
-      const netPrice = priceWithoutTax(finalPrice, rate)
+          : suggestedPriceFromCost(cost, rate, pricesIncludeTax)
+      const netPrice = priceWithoutTax(
+        finalPrice,
+        rate,
+        pricesIncludeTax
+      )
 
       if (netPrice === null || netPrice <= 0) continue
 
@@ -95,6 +102,7 @@ export function CatalogSummary({
       recipes
         .filter(
           (recipe) =>
+            recipe.isActive &&
             recipe.itemId &&
             recipe.variantId === null
         )
@@ -113,31 +121,39 @@ export function CatalogSummary({
             : null
 
         if (!recipe) {
-          if (usableManualCost === null) return []
-
           const articleTaxRate = article.taxRate ?? taxRate
           const variants = article.variants.filter(
             (variant) => variant.isActive
           )
 
           if (variants.length === 0) {
+            if (usableManualCost === null) return []
+
             const netPrice = priceWithoutTax(
               Number(article.price),
-              articleTaxRate
+              articleTaxRate,
+              pricesIncludeTax
             )
             if (netPrice === null || netPrice <= 0) return []
             return [{ price: netPrice, amount: netPrice - usableManualCost }]
           }
 
           return variants.flatMap((variant) => {
+            const manual =
+              variant.manualCost === null
+                ? usableManualCost
+                : Number(variant.manualCost)
+            if (manual === null || !Number.isFinite(manual) || manual <= 0) {
+              return []
+            }
+
             const netPrice = priceWithoutTax(
               Number(article.price) + Number(variant.priceAdjust),
-              articleTaxRate
+              articleTaxRate,
+              pricesIncludeTax
             )
             if (netPrice === null || netPrice <= 0) return []
-            return [
-              { price: netPrice, amount: netPrice - usableManualCost },
-            ]
+            return [{ price: netPrice, amount: netPrice - manual }]
           })
         }
 
@@ -154,7 +170,8 @@ export function CatalogSummary({
           if (recipe.estimatedCost === null) return []
           const netPrice = priceWithoutTax(
             Number(article.price),
-            articleTaxRate
+            articleTaxRate,
+            pricesIncludeTax
           )
           if (netPrice === null || netPrice <= 0) return []
           return [
@@ -171,7 +188,8 @@ export function CatalogSummary({
           if (cost === null || cost === undefined) return []
           const netPrice = priceWithoutTax(
             Number(article.price) + Number(variant.priceAdjust),
-            articleTaxRate
+            articleTaxRate,
+            pricesIncludeTax
           )
           if (netPrice === null || netPrice <= 0) return []
           return [{ price: netPrice, amount: netPrice - Number(cost) }]
@@ -209,7 +227,7 @@ export function CatalogSummary({
       averageMargin,
       averageMarginPercent,
     }
-  }, [recipes, articles, taxRate])
+  }, [recipes, articles, taxRate, pricesIncludeTax])
 
   if (mode === "recipes") {
     return (
@@ -247,7 +265,11 @@ export function CatalogSummary({
               : formatMarginPercent(metrics.averageCostPercent)
           }
           title="Costo promedio"
-          hint="Insumos default con costo registrado y porcentaje sobre el precio sin IVA."
+          hint={
+            pricesIncludeTax
+              ? "Insumos default con costo registrado y porcentaje sobre el precio sin IVA."
+              : "Insumos default con costo registrado y porcentaje sobre el precio neto."
+          }
         />
       </div>
     )
@@ -286,7 +308,11 @@ export function CatalogSummary({
             : formatMarginPercent(metrics.averageMarginPercent)
         }
         title="Margen promedio"
-        hint="Precio sin IVA menos costo de cada presentación, promedio ponderado."
+        hint={
+          pricesIncludeTax
+            ? "Precio sin IVA menos costo de cada presentación, promedio ponderado."
+            : "Precio neto menos costo de cada presentación, promedio ponderado."
+        }
       />
     </div>
   )

@@ -1,7 +1,7 @@
 "use client"
 
 import { useRouter } from "next/navigation"
-import { useState } from "react"
+import { useRef, useState } from "react"
 import {
   BlenderIcon,
   GroupIcon,
@@ -88,6 +88,7 @@ export function CatalogClient({
   canManage,
   branch,
   taxRate,
+  pricesIncludeTax,
   businessPrepMinutes,
 }: {
   recipes: Recipe[]
@@ -102,6 +103,8 @@ export function CatalogClient({
   branch: Branch | null
   /** Tasa de IVA por defecto de la organización (fracción). */
   taxRate: string
+  /** `true`: los precios del catálogo incluyen impuesto. */
+  pricesIncludeTax: boolean
   /** Tiempo de preparación del negocio, usado como placeholder. */
   businessPrepMinutes: number
 }) {
@@ -120,6 +123,12 @@ export function CatalogClient({
   )
   const [showKpis, setShowKpis] = usePersistentBoolean("catalog-show-kpis")
   const [dialogOpen, setDialogOpen] = useState(false)
+  // Se monta en el primer uso y se queda montado: cerrar por accidente no
+  // borra lo que el usuario llevaba capturado.
+  const [dialogMounted, setDialogMounted] = useState(false)
+  // Fuerza un formulario limpio la próxima vez que se abra después de guardar.
+  const [dialogEpoch, setDialogEpoch] = useState(0)
+  const dialogSavedRef = useRef(false)
   const [initialSaveAs, setInitialSaveAs] =
     useState<ProductSaveAs>("article")
   const [editingArticle, setEditingArticle] = useState<ArticleListItem | null>(
@@ -135,11 +144,25 @@ export function CatalogClient({
     recipe: Recipe
   } | null>(null)
 
+  /**
+   * Abre el diálogo conservando el borrador si se cerró sin guardar. Tras un
+   * guardado sí se reinicia, para no mostrar los datos anteriores.
+   */
+  function prepareDialog() {
+    if (dialogSavedRef.current) {
+      dialogSavedRef.current = false
+      setDialogEpoch((epoch) => epoch + 1)
+    }
+
+    setDialogMounted(true)
+    setDialogOpen(true)
+  }
+
   function openNewProduct(saveAs: ProductSaveAs) {
     setInitialSaveAs(saveAs)
     setEditingArticle(null)
     setEditingRecipe(null)
-    setDialogOpen(true)
+    prepareDialog()
   }
 
   /** Artículo vinculado o borrador archivado que comparte la entrada. */
@@ -167,7 +190,7 @@ export function CatalogClient({
           ? "article"
           : "recipe"
     )
-    setDialogOpen(true)
+    prepareDialog()
   }
 
   function openArticle(article: ArticleListItem) {
@@ -178,14 +201,14 @@ export function CatalogClient({
       ) ?? null
     )
     setInitialSaveAs("article")
-    setDialogOpen(true)
+    prepareDialog()
   }
 
   function openCombo(combo: ArticleListItem) {
     setEditingArticle(combo)
     setEditingRecipe(null)
     setInitialSaveAs("combo")
-    setDialogOpen(true)
+    prepareDialog()
   }
 
   function openComboById(comboId: string) {
@@ -415,6 +438,7 @@ export function CatalogClient({
                 recipes={recipes}
                 articles={regularArticles}
                 taxRate={taxRate}
+                pricesIncludeTax={pricesIncludeTax}
               />
             ) : null}
             {rowForm.error ? (
@@ -428,6 +452,7 @@ export function CatalogClient({
               categories={articleCategories}
               canManage={canManage}
               taxRate={taxRate}
+              pricesIncludeTax={pricesIncludeTax}
               onCreate={() => openNewProduct("article")}
               onEdit={openArticle}
               onActivate={handleActivateArticle}
@@ -447,6 +472,7 @@ export function CatalogClient({
                 recipes={recipes}
                 articles={articles}
                 taxRate={taxRate}
+                pricesIncludeTax={pricesIncludeTax}
               />
             ) : null}
             {rowForm.error ? (
@@ -460,6 +486,7 @@ export function CatalogClient({
               categories={recipeCategories}
               canManage={canManage}
               taxRate={taxRate}
+              pricesIncludeTax={pricesIncludeTax}
               onCreate={() => openNewProduct("recipe")}
               onEdit={(recipe) => openRecipe(recipe)}
               onPublish={(recipe) => openRecipe(recipe, true)}
@@ -502,9 +529,10 @@ export function CatalogClient({
         </TabsContent>
       </Tabs>
 
-      {canManage && dialogOpen ? (
+      {canManage && dialogMounted ? (
         <ProductDialog
-          open
+          key={`${editingArticle?.id ?? editingRecipe?.id ?? "new"}-${dialogEpoch}`}
+          open={dialogOpen}
           onOpenChange={(open) => {
             if (!open) setDialogOpen(false)
           }}
@@ -521,7 +549,11 @@ export function CatalogClient({
             (article) => !article.isCombo && !article.isArchived
           )}
           taxRate={taxRate}
+          pricesIncludeTax={pricesIncludeTax}
           businessPrepMinutes={businessPrepMinutes}
+          onSaveSuccess={() => {
+            dialogSavedRef.current = true
+          }}
           onSaved={(saveAs) => {
             setTab(
               saveAs === "combo"

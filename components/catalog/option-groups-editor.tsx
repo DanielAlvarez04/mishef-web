@@ -374,6 +374,7 @@ export function OptionGroupsEditor({
   ingredients,
   effectsEnabled = false,
   taxRate = "0",
+  pricesIncludeTax = true,
 }: {
   /** Biblioteca de grupos de la organización. */
   library: OptionGroup[]
@@ -389,6 +390,8 @@ export function OptionGroupsEditor({
   effectsEnabled?: boolean
   /** Tasa de IVA aplicable al precio de las opciones (fracción). */
   taxRate?: string
+  /** `true`: los precios del catálogo incluyen impuesto. */
+  pricesIncludeTax?: boolean
 }) {
   // Operación en curso contra la API (crear grupo u opción).
   const [pending, setPending] = React.useState<string | null>(null)
@@ -882,6 +885,7 @@ export function OptionGroupsEditor({
                 ingredients={ingredients}
                 effectsEnabled={effectsEnabled}
                 taxRate={taxRate}
+                pricesIncludeTax={pricesIncludeTax}
                 onUpdate={(changes) => updateGroup(group.groupId, changes)}
                 onUpdateValue={(valueKey, changes) =>
                   updateValue(group.groupId, valueKey, changes)
@@ -1141,6 +1145,7 @@ function SortableGroupCard({
   ingredients,
   effectsEnabled,
   taxRate,
+  pricesIncludeTax,
   onUpdate,
   onUpdateValue,
   onAddValue,
@@ -1153,6 +1158,7 @@ function SortableGroupCard({
   ingredients?: Ingredient[]
   effectsEnabled?: boolean
   taxRate: string
+  pricesIncludeTax: boolean
   onUpdate: (changes: Partial<OptionGroupDraft>) => void
   onUpdateValue: (
     valueKey: string,
@@ -1457,6 +1463,7 @@ function SortableGroupCard({
                     ingredients={ingredients}
                     effectsEnabled={effectsEnabled}
                     taxRate={taxRate}
+                    pricesIncludeTax={pricesIncludeTax}
                     onUpdateValue={(changes) =>
                       onUpdateValue(item.key, changes)
                     }
@@ -1490,6 +1497,7 @@ function SortableOptionValue({
   ingredients,
   effectsEnabled,
   taxRate,
+  pricesIncludeTax,
 }: {
   group: OptionGroupDraft
   item: OptionGroupDraftValue
@@ -1500,6 +1508,7 @@ function SortableOptionValue({
   ingredients?: Ingredient[]
   effectsEnabled?: boolean
   taxRate: string
+  pricesIncludeTax: boolean
 }) {
   const {
     attributes,
@@ -1625,6 +1634,7 @@ function SortableOptionValue({
                 priceDelta={item.priceDelta}
                 ingredients={ingredients}
                 taxRate={taxRate}
+                pricesIncludeTax={pricesIncludeTax}
                 disabled={disabled}
                 onChange={(effects) => onUpdateValue({ effects })}
               />

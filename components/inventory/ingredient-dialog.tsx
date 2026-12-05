@@ -79,7 +79,6 @@ import {
   InputGroupText,
 } from "@/components/ui/input-group"
 import { Label } from "@/components/ui/label"
-import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
 import {
   Select,
   SelectContent,
@@ -354,14 +353,6 @@ function SortablePresentationCard({
           <GripVerticalIcon />
         </Button>
 
-        <RadioGroupItem
-          value={row.key}
-          aria-label={
-            "Marcar " + (row.name || "presentación") + " como principal"
-          }
-          disabled={disabled}
-        />
-
         <PresentationImageButton
           row={row}
           index={index}
@@ -593,6 +584,7 @@ export function IngredientDialog({
   ingredients = [],
   articleCategories = [],
   branchName = null,
+  onSaveSuccess,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -605,6 +597,8 @@ export function IngredientDialog({
   articleCategories?: Category[]
   /** Sucursal donde se registra el stock inicial; `null` = organización. */
   branchName?: string | null
+  /** Se llama tras guardar, para reiniciar el borrador del diálogo. */
+  onSaveSuccess?: () => void
 }) {
   const router = useRouter()
   const currency = useCurrency()
@@ -672,7 +666,7 @@ export function IngredientDialog({
     )
 
     if (saved.length > 0) {
-      return saved.map((presentation) => ({
+      const rows = saved.map((presentation) => ({
         key: presentation.id,
         id: presentation.id,
         name: presentation.name,
@@ -693,6 +687,13 @@ export function IngredientDialog({
         imagePreviewUrl: null,
         imageRemoved: false,
       }))
+
+      // Sin selector, la primera presentación es la predeterminada.
+      if (!rows.some((row) => row.isDefault) && rows.length > 0) {
+        rows[0].isDefault = true
+      }
+
+      return rows
     }
 
     return [
@@ -721,13 +722,9 @@ export function IngredientDialog({
     changes: Partial<PresentationDraft>
   ) {
     setPresentations((current) =>
-      current.map((row) => {
-        if (row.key !== key) {
-          return changes.isDefault ? { ...row, isDefault: false } : row
-        }
-
-        return { ...row, ...changes }
-      })
+      current.map((row) =>
+        row.key === key ? { ...row, ...changes, isDefault: row.isDefault } : row
+      )
     )
   }
 
@@ -738,7 +735,7 @@ export function IngredientDialog({
         {
           key: `presentation-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
           name: "",
-          isDefault: current.length === 0,
+          isDefault: !current.some((row) => row.isDefault),
           isActive: true,
           unitCost: "",
           minStock: "",
@@ -805,12 +802,6 @@ export function IngredientDialog({
           imageRemoved: Boolean(row.imageAssetId),
         }
       })
-    )
-  }
-
-  function setDefaultPresentation(key: string) {
-    setPresentations((current) =>
-      current.map((row) => ({ ...row, isDefault: row.key === key }))
     )
   }
 
@@ -1026,6 +1017,7 @@ export function IngredientDialog({
 
   const { pending, error, run } = useActionForm(() => {
     clearDraft(draftKey)
+    onSaveSuccess?.()
     onOpenChange(false)
     router.refresh()
   })
@@ -1314,7 +1306,11 @@ export function IngredientDialog({
   }
 
   return (
-    <Dialog open={open} onOpenChange={handleOpenChange}>
+    <Dialog
+      open={open}
+      onOpenChange={handleOpenChange}
+      disablePointerDismissal
+    >
       <DialogContent
         mobile="full"
         className="flex max-h-[92dvh] flex-col gap-0 overflow-hidden p-0! sm:max-w-3xl"
@@ -1413,11 +1409,6 @@ export function IngredientDialog({
                   })(),
                 ]
 
-            if (!presentationInputs.some((row) => row.isDefault)) {
-              setFormError("Marca una presentación como principal.")
-              return
-            }
-
             let pos: IngredientPosInput | undefined
 
             if (posEnabled) {
@@ -1443,7 +1434,7 @@ export function IngredientDialog({
                   basePrice < 0
                 ) {
                   setFormError(
-                    "Indica el precio de la presentación principal en el POS."
+                    "Indica el precio de la primera presentación en el POS."
                   )
                   return
                 }
@@ -2385,14 +2376,7 @@ export function IngredientDialog({
                               items={presentations.map((row) => row.key)}
                               strategy={verticalListSortingStrategy}
                             >
-                              <RadioGroup
-                                value={
-                                  presentations.find((row) => row.isDefault)
-                                    ?.key ?? ""
-                                }
-                                onValueChange={setDefaultPresentation}
-                                className="flex flex-col gap-2"
-                              >
+                              <div className="flex flex-col gap-2">
                                 {presentations.map((row, index) => {
                                   const rawStock = row.id
                                     ? (ingredient?.presentations?.find(
@@ -2447,7 +2431,7 @@ export function IngredientDialog({
                                     />
                                   )
                                 })}
-                              </RadioGroup>
+                              </div>
                             </SortableContext>
                           </DndContext>
 

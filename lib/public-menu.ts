@@ -26,6 +26,8 @@ export interface PublicMenuResponse {
     brandColor: string | null
     logoUrl: string | null
     address: string | null
+    currency: string
+    pricesIncludeTax: boolean
   }
   menus: PublicMenu[]
 }

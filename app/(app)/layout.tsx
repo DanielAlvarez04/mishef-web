@@ -193,7 +193,6 @@ export default async function AppLayout({
               branchName={
                 branches.length > 1 ? (activeBranch?.name ?? null) : null
               }
-              showClock={!platformMode}
             />
             {!user.isPlatformAdmin &&
             user.email &&
@@ -246,6 +245,7 @@ export default async function AppLayout({
           />
           <FirstArticleTour
             enabled={isAdmin(user) && features.catalog !== false}
+            pricesIncludeTax={user.organizationPricesIncludeTax}
           />
           <InstallAppDialog />
         </SidebarProvider>

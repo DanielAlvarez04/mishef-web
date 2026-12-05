@@ -15,9 +15,7 @@ import { PosDisplaysCard } from "@/components/settings/pos-displays-card"
 import { PosPinCard } from "@/components/settings/pos-pin-card"
 import { FiscalCard } from "@/components/settings/fiscal-card"
 import { MercadoPagoCard } from "@/components/settings/mercadopago-card"
-import { CatalogCategoriesCard } from "@/components/settings/catalog-categories-card"
 import { CoreOptionGroupsCard } from "@/components/settings/core-option-groups-card"
-import { CoreProductsCard } from "@/components/settings/core-products-card"
 import { InventoryPreferencesCard } from "@/components/settings/inventory-preferences-card"
 import { SettingsTabs } from "@/components/settings/settings-tabs"
 import { PasswordCard } from "@/components/settings/password-card"
@@ -44,9 +42,7 @@ import {
   canManageCatalog,
   canManageInventory,
   type Category,
-  type Ingredient,
   type IngredientCategory,
-  type IngredientLocation,
   type OptionGroupPreset,
 } from "@/lib/catalog"
 import { isAdmin, requireUser } from "@/lib/session"
@@ -292,43 +288,26 @@ export default async function SettingsPage({
         }>)
       : []
 
-  // Inventario actual: sirve para marcar los insumos core que ya existen y
-  // bloquear los que están en recetas.
   const [
-    ingredientsResponse,
     categoriesResponse,
-    locationsResponse,
     activeBranch,
     articleCategoriesResponse,
-    recipeCategoriesResponse,
     optionPresetsResponse,
     diningTablesResponse,
     diningZonesResponse,
   ] = await Promise.all([
-    apiFetch("/inventory/ingredients?includeInactive=true"),
     apiFetch("/inventory/ingredient-categories?includeInactive=true"),
-    apiFetch("/inventory/ingredient-locations"),
     getActiveBranch(),
     apiFetch("/catalog/categories?includeInactive=true&kind=article"),
-    apiFetch("/catalog/categories?includeInactive=true&kind=recipe"),
     apiFetch("/catalog/option-groups/presets"),
     admin ? apiFetch("/tables") : Promise.resolve(null),
     admin ? apiFetch("/tables/zones") : Promise.resolve(null),
   ])
-  const ingredients: Ingredient[] = ingredientsResponse.ok
-    ? ((await ingredientsResponse.json()) as Ingredient[])
-    : []
   const categories: IngredientCategory[] = categoriesResponse.ok
     ? ((await categoriesResponse.json()) as IngredientCategory[])
     : []
-  const locations: IngredientLocation[] = locationsResponse.ok
-    ? ((await locationsResponse.json()) as IngredientLocation[])
-    : []
   const articleCategories: Category[] = articleCategoriesResponse.ok
     ? ((await articleCategoriesResponse.json()) as Category[])
-    : []
-  const recipeCategories: Category[] = recipeCategoriesResponse.ok
-    ? ((await recipeCategoriesResponse.json()) as Category[])
     : []
   const optionPresets: OptionGroupPreset[] = optionPresetsResponse.ok
     ? ((await optionPresetsResponse.json()) as OptionGroupPreset[])
@@ -341,11 +320,7 @@ export default async function SettingsPage({
     diningZonesResponse?.ok
       ? ((await diningZonesResponse.json()) as DiningZone[])
       : []
-  const inventoryLoaded = ingredientsResponse.ok
-  const catalogLoaded =
-    inventoryLoaded && categoriesResponse.ok && locationsResponse.ok
-  const catalogCategoriesLoaded =
-    articleCategoriesResponse.ok && recipeCategoriesResponse.ok
+  const catalogLoaded = categoriesResponse.ok
 
   return (
     <div className="@container/main flex flex-1 flex-col gap-6 px-4 py-6 lg:px-6">
@@ -517,20 +492,11 @@ export default async function SettingsPage({
           </>
         }
         catalog={
-          <>
-            <CatalogCategoriesCard
-              articleCategories={articleCategories}
-              recipeCategories={recipeCategories}
-              canManage={
-                catalogCategoriesLoaded && canManageCatalog(user.roles)
-              }
-            />
-            <CoreOptionGroupsCard
-              presets={optionPresets}
-              active={user.organizationUseCoreOptionGroups}
-              canManage={canManageCatalog(user.roles)}
-            />
-          </>
+          <CoreOptionGroupsCard
+            presets={optionPresets}
+            active={user.organizationUseCoreOptionGroups}
+            canManage={canManageCatalog(user.roles)}
+          />
         }
         kitchen={
           <>
@@ -560,25 +526,10 @@ export default async function SettingsPage({
           </>
         }
         inventory={
-          <>
-            <InventoryPreferencesCard
-              categories={categories}
-              useCoreSuggestions={user.organizationUseCoreSuggestions}
-              canManage={catalogLoaded && canManageInventory(user.roles)}
-              canManageSuggestions={admin}
-            />
-
-            {user.organizationUseCoreSuggestions ? (
-              <CoreProductsCard
-                ingredients={ingredients}
-                categories={categories.filter((category) => category.isActive)}
-                locations={locations}
-                branchName={activeBranch?.name ?? null}
-                storageKey={`np-core-presets:${user.organizationId ?? "default"}`}
-                canManage={catalogLoaded && canManageInventory(user.roles)}
-              />
-            ) : null}
-          </>
+          <InventoryPreferencesCard
+            categories={categories}
+            canManage={catalogLoaded && canManageInventory(user.roles)}
+          />
         }
         personalization={
           <>
@@ -589,6 +540,7 @@ export default async function SettingsPage({
 
             <TaxSettingsCard
               taxRate={user.organizationTaxRate}
+              pricesIncludeTax={user.organizationPricesIncludeTax}
               canManage={admin}
             />
 
