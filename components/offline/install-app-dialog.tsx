@@ -23,6 +23,12 @@ import {
   subscribeToNothing,
   type BeforeInstallPromptEvent,
 } from "@/lib/pwa"
+import {
+  hasFirstArticleTourParam,
+  INSTALL_REQUEST_EVENT,
+  isTourActive,
+  TOUR_START_EVENT,
+} from "@/lib/tour-events"
 
 /**
  * Aviso de instalación de la PWA para quienes usan la app en una pestaña del
@@ -32,6 +38,8 @@ import {
  * - En iOS (o sin prompt disponible) muestra los pasos manuales.
  * - No aparece si la app ya corre instalada y recuerda el descarte por
  *   versión en `localStorage`.
+ * - Se coordina con el tour: no lo interrumpe y puede abrirse desde el
+ *   checklist mediante `np:install-request`.
  */
 export function InstallAppDialog() {
   const isStandalone = React.useSyncExternalStore(
@@ -46,6 +54,10 @@ export function InstallAppDialog() {
     )
   const [installed, setInstalled] = React.useState(false)
   const [open, setOpen] = React.useState(false)
+  /** Evita marcar el aviso como descartado cuando lo cierra un tour. */
+  const closedByTourRef = React.useRef(false)
+  /** El aviso ya se mostró en esta carga; no reabrirlo si el usuario lo cierra. */
+  const openedRef = React.useRef(false)
 
   React.useEffect(() => {
     const handlePrompt = (event: Event) => {
@@ -68,15 +80,72 @@ export function InstallAppDialog() {
     }
   }, [])
 
+  // Cualquier tour tiene prioridad: si el aviso ya estaba abierto, se cierra
+  // sin marcarlo como descartado.
+  React.useEffect(() => {
+    const handleTourStart = () => {
+      closedByTourRef.current = true
+      setOpen(false)
+      window.setTimeout(() => {
+        closedByTourRef.current = false
+      }, 0)
+    }
+
+    window.addEventListener(TOUR_START_EVENT, handleTourStart)
+
+    return () => {
+      window.removeEventListener(TOUR_START_EVENT, handleTourStart)
+    }
+  }, [])
+
   React.useEffect(() => {
     if (isStandalone || installed) return
     if (readInstallDismissed()) return
 
-    // Se deja pasar el primer pintado y la carga del prompt nativo.
-    const timer = window.setTimeout(() => setOpen(true), 3000)
+    // Un tour pendiente o en curso tiene prioridad sobre el aviso.
+    if (isTourActive() || hasFirstArticleTourParam()) return
 
-    return () => window.clearTimeout(timer)
+    let cancelled = false
+
+    const timer = window.setTimeout(() => {
+      if (cancelled || isTourActive() || openedRef.current) return
+      openedRef.current = true
+      setOpen(true)
+    }, 3000)
+
+    return () => {
+      cancelled = true
+      window.clearTimeout(timer)
+    }
   }, [isStandalone, installed])
+
+  // Apertura manual desde el checklist u otro punto de la app.
+  React.useEffect(() => {
+    const handleRequest = () => {
+      if (isStandalone || installed || isTourActive()) return
+
+      openedRef.current = true
+      setPromptEvent(window.__pwaInstallPrompt ?? null)
+      setOpen(true)
+    }
+
+    window.addEventListener(INSTALL_REQUEST_EVENT, handleRequest)
+
+    return () => {
+      window.removeEventListener(INSTALL_REQUEST_EVENT, handleRequest)
+    }
+  }, [isStandalone, installed])
+
+  // Mientras el diálogo está abierto, el checklist se oculta por CSS.
+  React.useEffect(() => {
+    if (!open) return
+
+    document.body.dataset.installDialog = "true"
+
+    return () => {
+      delete document.body.dataset.installDialog
+    }
+  }, [open])
 
   async function handleInstall() {
     if (!promptEvent) return
@@ -100,9 +169,19 @@ export function InstallAppDialog() {
   return (
     <AlertDialog
       open={open}
-      onOpenChange={(next) => {
+      onOpenChange={(next, details) => {
         setOpen(next)
-        if (!next) dismissInstallPrompt()
+
+        if (next) return
+
+        const closedByUser =
+          details.reason !== "imperative-action" && details.reason !== "none"
+
+        if (closedByUser && !closedByTourRef.current) {
+          dismissInstallPrompt()
+        }
+
+        closedByTourRef.current = false
       }}
     >
       <AlertDialogContent size="sm">

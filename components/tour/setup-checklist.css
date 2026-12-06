@@ -1,0 +1,143 @@
+/* Tema del checklist «Primeros pasos».
+   driver.js crea el widget en <body>, fuera del contenedor de la app; por eso
+   estas reglas viven fuera de Tailwind y usan los tokens del tema. */
+
+.np-checklist {
+  --driver-checklist-color: var(--primary);
+  --driver-checklist-offset-y: 20px;
+  font-family: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
+  color: var(--foreground);
+}
+
+.np-checklist .driver-checklist-launcher {
+  gap: 0.5rem;
+  padding: 0.55rem 0.85rem;
+  font-family: var(--font-sans), sans-serif;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 1.35;
+  color: var(--primary-foreground);
+  background-color: var(--primary);
+  border: 1px solid var(--primary);
+  border-radius: var(--radius-lg, 0.625rem);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.15);
+}
+
+.np-checklist .driver-checklist-launcher:hover,
+.np-checklist .driver-checklist-launcher:focus-visible {
+  color: var(--primary-foreground);
+  background-color: color-mix(in oklch, var(--primary) 88%, black);
+}
+
+.np-checklist .driver-checklist-launcher-count {
+  color: color-mix(in oklch, var(--primary-foreground) 78%, transparent);
+}
+
+.np-checklist .driver-checklist-panel {
+  background-color: var(--popover);
+  border-color: var(--border);
+  border-radius: var(--radius-lg, 0.625rem);
+  box-shadow:
+    0 18px 45px -18px rgb(0 0 0 / 0.35),
+    0 4px 14px -8px rgb(0 0 0 / 0.2);
+}
+
+.np-checklist .driver-checklist-header {
+  padding: 1rem 1rem 0.75rem;
+}
+
+.np-checklist .driver-checklist-title {
+  font-family: var(--font-heading, var(--font-sans)), sans-serif;
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--foreground);
+}
+
+.np-checklist .driver-checklist-description,
+.np-checklist .driver-checklist-progress-text,
+.np-checklist .driver-checklist-item-description {
+  color: var(--muted-foreground);
+}
+
+.np-checklist .driver-checklist-close-btn {
+  color: var(--muted-foreground);
+}
+
+.np-checklist .driver-checklist-close-btn:hover,
+.np-checklist .driver-checklist-close-btn:focus-visible {
+  color: var(--foreground);
+}
+
+.np-checklist .driver-checklist-progress {
+  margin-top: 0.75rem;
+}
+
+.np-checklist .driver-checklist-progress-bar {
+  background-color: var(--muted);
+}
+
+.np-checklist .driver-checklist-progress-fill {
+  background-color: var(--primary);
+}
+
+.np-checklist .driver-checklist-items {
+  padding-top: 0.25rem;
+}
+
+.np-checklist .driver-checklist-item-title {
+  color: var(--foreground);
+}
+
+.np-checklist .driver-checklist-item-done .driver-checklist-item-title {
+  color: var(--muted-foreground);
+}
+
+.np-checklist .driver-checklist-check {
+  border-color: var(--border);
+}
+
+.np-checklist .driver-checklist-check:hover {
+  border-color: var(--primary);
+}
+
+.np-checklist .driver-checklist-item-done .driver-checklist-check {
+  border-color: var(--primary);
+  background-color: var(--primary);
+}
+
+.np-checklist .driver-checklist-item:has(
+  button.driver-checklist-item-trigger:hover,
+  a.driver-checklist-item-trigger:hover,
+  button.driver-checklist-check + div.driver-checklist-item-trigger:hover,
+  .driver-checklist-item-trigger:focus-visible
+) {
+  background-color: var(--muted);
+}
+
+.np-checklist .driver-checklist-item-trigger:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.np-checklist.driver-checklist-complete .driver-checklist-launcher {
+  color: var(--primary-foreground);
+  background-color: var(--primary);
+}
+
+/* En móvil vertical, dejar el launcher por encima de la barra inferior. */
+@media (max-width: 1023px) and (orientation: portrait) {
+  .np-checklist {
+    --driver-checklist-offset-y: 5.25rem;
+  }
+}
+
+/* El diálogo de instalación es modal: no competir con el checklist. */
+body[data-install-dialog="true"] .np-checklist {
+  display: none;
+}
+
+/* Tampoco flotar encima de modales, sheets o el menú móvil. */
+body:has([data-slot$="-overlay"]) .np-checklist {
+  display: none;
+}

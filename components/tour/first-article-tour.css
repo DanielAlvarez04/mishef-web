@@ -151,55 +151,17 @@
   border-bottom-color: var(--popover);
 }
 
-.np-tour-choice {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-  margin-top: 0.875rem;
-}
+/* En móvil los controles del tour deben ser cómodos de tocar. */
+@media (max-width: 1023px) {
+  .np-tour .driver-popover-footer-btn {
+    min-height: 2.5rem;
+    padding: 0.5rem 0.875rem;
+    font-size: 0.8125rem;
+  }
 
-.np-tour-choice-btn {
-  box-sizing: border-box;
-  display: flex;
-  width: 100%;
-  align-items: center;
-  justify-content: center;
-  padding: 0.5rem 0.75rem;
-  appearance: none;
-  font-family: var(--font-sans), sans-serif;
-  font-size: 0.8125rem;
-  font-weight: 500;
-  line-height: 1.35;
-  color: var(--foreground);
-  background: var(--background);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  cursor: pointer;
-  transition:
-    background-color 120ms ease,
-    border-color 120ms ease;
-}
-
-.np-tour-choice-btn:hover,
-.np-tour-choice-btn:focus-visible {
-  background: var(--muted);
-  outline: none;
-}
-
-.np-tour-choice-btn:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
-}
-
-.np-tour-choice-primary {
-  color: var(--primary-foreground);
-  background: var(--primary);
-  border-color: var(--primary);
-}
-
-.np-tour-choice-primary:hover,
-.np-tour-choice-primary:focus-visible {
-  color: var(--primary-foreground);
-  background: color-mix(in oklch, var(--primary) 88%, black);
-  border-color: color-mix(in oklch, var(--primary) 88%, black);
+  .np-tour .driver-popover-close-btn {
+    width: 2.5rem;
+    height: 2.5rem;
+    font-size: 1.5rem;
+  }
 }

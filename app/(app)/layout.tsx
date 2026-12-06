@@ -12,6 +12,7 @@ import { InstallAppDialog } from "@/components/offline/install-app-dialog"
 import { PracticeModeWatcher } from "@/components/practice-mode-watcher"
 import { SiteHeader } from "@/components/site-header"
 import { FirstArticleTour } from "@/components/tour/first-article-tour"
+import { SetupChecklist } from "@/components/tour/setup-checklist"
 import { Button } from "@/components/ui/button"
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar"
 import { apiFetch } from "@/lib/api"
@@ -244,8 +245,26 @@ export default async function AppLayout({
             features={features}
           />
           <FirstArticleTour
-            enabled={isAdmin(user) && features.catalog !== false}
+            enabled={
+              isAdmin(user) &&
+              !user.isPlatformAdmin &&
+              !user.impersonation &&
+              !user.mustChangePassword &&
+              features.catalog !== false
+            }
             pricesIncludeTax={user.organizationPricesIncludeTax}
+          />
+          <SetupChecklist
+            enabled={
+              isAdmin(user) &&
+              !user.isPlatformAdmin &&
+              !user.impersonation &&
+              !user.mustChangePassword &&
+              features.catalog !== false
+            }
+            userId={user.id}
+            posEnabled={features.pos !== false}
+            teamEnabled={features.users !== false}
           />
           <InstallAppDialog />
         </SidebarProvider>

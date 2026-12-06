@@ -380,7 +380,11 @@ export function CatalogClient({
     <div
       data-tour="catalog-root"
       data-tour-has-categories={
-        articleCategories.length > 0 ? "true" : "false"
+        articleCategories.some(
+          (category) => !category.isCore && category.isActive
+        )
+          ? "true"
+          : "false"
       }
       className="@container/main flex flex-1 flex-col gap-4 px-4 py-6 lg:px-6"
     >

@@ -257,14 +257,9 @@ export function OnboardingFlow({
   const [businessType, setBusinessType] = useState(() =>
     normalizeBusinessType(initialBusinessType)
   )
-  const [openBusinessGroup, setOpenBusinessGroup] = useState(() => {
-    const current = normalizeBusinessType(initialBusinessType)
-    const match = BUSINESS_TYPE_GROUPS.find((group) =>
-      group.options.some((option) => businessTypeValue(option) === current)
-    )
-
-    return match?.label ?? BUSINESS_TYPE_GROUPS[0]?.label ?? ""
-  })
+  // Todos los grupos del paso 1 empiezan cerrados. Al abrir uno, los demás se
+  // cierran: `openBusinessGroup` guarda como máximo una etiqueta.
+  const [openBusinessGroup, setOpenBusinessGroup] = useState("")
   const [businessName, setBusinessName] = useState(initialBusinessName)
   // La dirección se sugiere con el nombre real del negocio. El slug aleatorio
   // del registro (`pending-…` o `nombre-abcdef`) es solo un placeholder.

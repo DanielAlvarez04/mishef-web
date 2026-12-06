@@ -88,6 +88,7 @@ import {
 import type { MercadoPagoPointConfig } from "@/lib/mercadopago"
 import { isPdvTerminal, supportsTerminalTips } from "@/lib/mercadopago"
 import { DialogShell } from "@/components/ui/dialog-shell"
+import { POS_CHECKOUT_VIEWED_EVENT } from "@/lib/tour-events"
 import { cn } from "@/lib/utils"
 
 const PROVIDER_DETAIL_LABELS: Record<string, string> = {
@@ -297,6 +298,27 @@ export function ChargeDialog({
     ? Number(linkPayment.amount) + Number(linkPayment.tipAmount ?? 0)
     : 0
   const [step, setStep] = React.useState<ChargeStep>("review")
+  const paymentMethodsRef = React.useRef<HTMLDivElement | null>(null)
+  const checkoutViewedRef = React.useRef(false)
+
+  /**
+   * El checklist de primeros pasos se completa cuando el usuario llega a ver
+   * las tarjetas de métodos de pago, sin confirmar ningún cobro. El evento es
+   * solo de UI: no registra pagos ni pedidos.
+   */
+  React.useEffect(() => {
+    if (step !== "payment") {
+      checkoutViewedRef.current = false
+      return
+    }
+
+    if (embedded || checkoutViewedRef.current || !paymentMethodsRef.current) {
+      return
+    }
+
+    checkoutViewedRef.current = true
+    window.dispatchEvent(new Event(POS_CHECKOUT_VIEWED_EVENT))
+  }, [embedded, method, step])
 
   const steps = React.useMemo(() => {
     const entries: ChargeStep[] = ["review", "payment"]
@@ -2319,7 +2341,10 @@ export function ChargeDialog({
           ) : !canClose ? (
             <>
               <Separator />
-              <div className="grid grid-cols-2 gap-2">
+              <div
+                ref={paymentMethodsRef}
+                className="grid grid-cols-2 gap-2"
+              >
                 {methodCards.map(({ id, label }) => {
                   const Icon = METHOD_ICONS[id]
                   const active =

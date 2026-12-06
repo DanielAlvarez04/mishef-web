@@ -504,10 +504,12 @@ export default async function SettingsPage({
               <KitchenConfigCard
                 config={kitchenConfig}
                 items={kitchenItems}
-                categories={articleCategories.map((category) => ({
-                  id: category.id,
-                  name: category.name,
-                }))}
+                categories={articleCategories
+                  .filter((category) => !category.isCore)
+                  .map((category) => ({
+                    id: category.id,
+                    name: category.name,
+                  }))}
                 menus={kitchenMenus}
                 canManage={admin}
               />

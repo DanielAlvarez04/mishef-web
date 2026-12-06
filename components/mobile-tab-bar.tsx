@@ -148,9 +148,7 @@ function MoreButton({
       type="button"
       onClick={onOpen}
       aria-label="Abrir menú de navegación"
-      data-tour={
-        variant === "bottom" ? "mobile-more-bottom" : "mobile-more-rail"
-      }
+      data-tour="mobile-more"
       className={cn(
         "flex flex-col items-center justify-center gap-0.5 rounded-lg px-1 font-medium text-muted-foreground transition-colors hover:bg-muted/50 hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none active:bg-muted/60",
         variant === "bottom" ? "min-h-14 text-[10px]" : "min-h-12 text-[9px]"

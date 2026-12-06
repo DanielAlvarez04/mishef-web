@@ -2715,6 +2715,10 @@ export function ProductDialog({
                     >
                       <SelectTrigger
                         id="product-category"
+                        data-tour="product-category"
+                        data-tour-has-value={
+                          categoryValue ? "true" : "false"
+                        }
                         className="w-full"
                         aria-invalid={
                           invalidFields.has("category") || undefined
