@@ -5,7 +5,10 @@ import { useRouter } from "next/navigation"
 import { Loader2Icon } from "lucide-react"
 import { toast } from "sonner"
 
-import { createFinanceEntry } from "@/app/(app)/finance/actions"
+import {
+  createFinanceEntry,
+  updateFinanceEntryPartial,
+} from "@/app/(app)/finance/actions"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -21,6 +24,7 @@ import { Textarea } from "@/components/ui/textarea"
 import type {
   FinanceAccount,
   FinanceCategory,
+  FinanceEntry,
   FinanceEntryKind,
 } from "@/lib/finance"
 
@@ -37,20 +41,74 @@ export function FinanceEntryDialog({
   kind,
   categories,
   accounts,
+  entry = null,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   kind: FinanceEntryKind
   categories: FinanceCategory[]
   accounts: FinanceAccount[]
+  entry?: FinanceEntry | null
 }) {
   const router = useRouter()
   const [pending, startTransition] = React.useTransition()
-  const isExpense = kind === "EXPENSE"
+  const entryKind = entry?.kind ?? kind
+  const isExpense = entryKind === "EXPENSE"
+  const editing = Boolean(entry)
 
   function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const form = new FormData(event.currentTarget)
+
+    if (entry) {
+      const changes: Record<string, unknown> = {}
+      const date = String(form.get("issueDate") ?? "")
+      const description = String(form.get("description") ?? "").trim()
+      const total = Number(form.get("total") ?? 0)
+      const tax = Number(form.get("tax") ?? 0)
+      const categoryId = String(form.get("categoryId") ?? "")
+      const accountId = String(form.get("accountId") ?? "")
+      const customerName = String(form.get("customerName") ?? "").trim()
+      const reference = String(form.get("reference") ?? "").trim()
+      const notes = String(form.get("notes") ?? "").trim()
+
+      if (date !== entry.issueDate.slice(0, 10)) changes.issueDate = date
+      if (description !== entry.description) changes.description = description
+      if (total !== Number(entry.total)) changes.total = total
+      if (tax !== Number(entry.tax)) changes.tax = tax
+      if (categoryId !== (entry.category?.id ?? "")) {
+        changes.categoryId = categoryId || null
+      }
+      if (accountId !== (entry.account?.id ?? "")) {
+        changes.accountId = accountId || null
+      }
+      if (customerName !== (entry.customerName ?? "")) {
+        changes.customerName = customerName || null
+      }
+      if (reference !== (entry.reference ?? "")) {
+        changes.reference = reference || null
+      }
+      if (notes !== (entry.notes ?? "")) changes.notes = notes || null
+
+      if (Object.keys(changes).length === 0) {
+        toast.info("Sin cambios")
+        return
+      }
+
+      startTransition(async () => {
+        const result = await updateFinanceEntryPartial(entry.id, changes)
+
+        if (!result.ok) {
+          toast.error(result.message ?? "No se pudo actualizar el movimiento")
+          return
+        }
+
+        toast.success("Movimiento actualizado")
+        onOpenChange(false)
+        router.refresh()
+      })
+      return
+    }
 
     startTransition(async () => {
       const result = await createFinanceEntry(form)
@@ -70,16 +128,26 @@ export function FinanceEntryDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-lg" mobile="full">
         <DialogHeader>
-          <DialogTitle>{isExpense ? "Nuevo gasto" : "Nuevo ingreso"}</DialogTitle>
+          <DialogTitle>
+            {editing
+              ? isExpense
+                ? "Editar gasto"
+                : "Editar ingreso"
+              : isExpense
+                ? "Nuevo gasto"
+                : "Nuevo ingreso"}
+          </DialogTitle>
           <DialogDescription>
-            {isExpense
-              ? "Registra una salida de dinero. La utilidad y el flujo de caja se actualizan al guardar."
-              : "Registra un ingreso distinto a las ventas del POS."}
+            {editing
+              ? "Solo se guardan los campos que cambies."
+              : isExpense
+                ? "Registra una salida de dinero. La utilidad y el flujo de caja se actualizan al guardar."
+                : "Registra un ingreso distinto a las ventas del POS."}
           </DialogDescription>
         </DialogHeader>
 
-        <form onSubmit={submit} className="flex flex-col gap-4">
-          <input type="hidden" name="kind" value={kind} />
+        <form key={entry?.id ?? "new"} onSubmit={submit} className="flex flex-col gap-4">
+          <input type="hidden" name="kind" value={entryKind} />
 
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="flex flex-col gap-1.5">
@@ -88,7 +156,7 @@ export function FinanceEntryDialog({
                 id="finance-date"
                 name="issueDate"
                 type="date"
-                defaultValue={today()}
+                defaultValue={entry?.issueDate.slice(0, 10) ?? today()}
                 required
               />
             </div>
@@ -101,6 +169,7 @@ export function FinanceEntryDialog({
                 min="0.01"
                 step="0.01"
                 placeholder="0.00"
+                defaultValue={entry?.total ?? undefined}
                 required
               />
             </div>
@@ -112,6 +181,7 @@ export function FinanceEntryDialog({
               id="finance-description"
               name="description"
               placeholder={isExpense ? "Ej. Renta de marzo" : "Ej. Renta de salón"}
+              defaultValue={entry?.description ?? undefined}
               maxLength={300}
               required
             />
@@ -124,7 +194,7 @@ export function FinanceEntryDialog({
                 id="finance-category"
                 name="categoryId"
                 className="h-9 rounded-md border border-input bg-background px-2.5 text-sm"
-                defaultValue=""
+                defaultValue={entry?.category?.id ?? ""}
               >
                 <option value="">Sin categoría</option>
                 {categories
@@ -142,7 +212,7 @@ export function FinanceEntryDialog({
                 id="finance-account"
                 name="accountId"
                 className="h-9 rounded-md border border-input bg-background px-2.5 text-sm"
-                defaultValue={accounts[0]?.id ?? ""}
+                defaultValue={entry?.account?.id ?? accounts[0]?.id ?? ""}
               >
                 <option value="">Sin cuenta</option>
                 {accounts
@@ -166,6 +236,7 @@ export function FinanceEntryDialog({
                 min="0"
                 step="0.01"
                 placeholder="0.00"
+                defaultValue={entry?.tax ?? undefined}
               />
             </div>
             <div className="flex flex-col gap-1.5">
@@ -174,6 +245,7 @@ export function FinanceEntryDialog({
                 id="finance-reference"
                 name="reference"
                 placeholder="Folio, factura o nota"
+                defaultValue={entry?.reference ?? undefined}
                 maxLength={120}
               />
             </div>
@@ -186,6 +258,7 @@ export function FinanceEntryDialog({
                 id="finance-customer"
                 name="customerName"
                 placeholder="Opcional"
+                defaultValue={entry?.customerName ?? undefined}
                 maxLength={160}
               />
             </div>
@@ -198,6 +271,7 @@ export function FinanceEntryDialog({
               name="notes"
               rows={2}
               placeholder="Opcional"
+              defaultValue={entry?.notes ?? undefined}
             />
           </div>
 
@@ -212,7 +286,11 @@ export function FinanceEntryDialog({
             </Button>
             <Button type="submit" disabled={pending}>
               {pending ? <Loader2Icon className="animate-spin" /> : null}
-              {isExpense ? "Guardar gasto" : "Guardar ingreso"}
+              {editing
+                ? "Guardar cambios"
+                : isExpense
+                  ? "Guardar gasto"
+                  : "Guardar ingreso"}
             </Button>
           </DialogFooter>
         </form>

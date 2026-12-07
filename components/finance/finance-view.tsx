@@ -197,12 +197,16 @@ function EntriesTable({
   entries,
   money,
   canApprove,
+  canEdit,
   onVoid,
+  onEdit,
 }: {
   entries: FinanceEntry[]
   money: (value: string | number) => string
   canApprove: boolean
+  canEdit: boolean
   onVoid: (entry: FinanceEntry) => void
+  onEdit: (entry: FinanceEntry) => void
 }) {
   if (entries.length === 0) {
     return (
@@ -223,7 +227,7 @@ function EntriesTable({
             <th className="px-4 py-2 font-medium">Cuenta</th>
             <th className="px-4 py-2 font-medium">Estado</th>
             <th className="px-4 py-2 text-right font-medium">Total</th>
-            {canApprove ? <th className="px-4 py-2" /> : null}
+            {canApprove || canEdit ? <th className="px-4 py-2" /> : null}
           </tr>
         </thead>
         <tbody>
@@ -260,19 +264,31 @@ function EntriesTable({
                 {entry.kind === "EXPENSE" ? "- " : "+ "}
                 {money(entry.total)}
               </td>
-              {canApprove ? (
+              {canApprove || canEdit ? (
                 <td className="px-4 py-2 text-right">
-                  {entry.status !== "VOID" ? (
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="ghost"
-                      className="text-destructive hover:text-destructive"
-                      onClick={() => onVoid(entry)}
-                    >
-                      Anular
-                    </Button>
-                  ) : null}
+                  <div className="flex justify-end gap-1">
+                    {canEdit && entry.status !== "VOID" ? (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => onEdit(entry)}
+                      >
+                        Editar
+                      </Button>
+                    ) : null}
+                    {canApprove && entry.status !== "VOID" ? (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        className="text-destructive hover:text-destructive"
+                        onClick={() => onVoid(entry)}
+                      >
+                        Anular
+                      </Button>
+                    ) : null}
+                  </div>
                 </td>
               ) : null}
             </tr>
@@ -322,6 +338,7 @@ export function FinanceView({
   const [accountOpen, setAccountOpen] = React.useState(false)
   const [categoryOpen, setCategoryOpen] = React.useState(false)
   const [voidTarget, setVoidTarget] = React.useState<FinanceEntry | null>(null)
+  const [editTarget, setEditTarget] = React.useState<FinanceEntry | null>(null)
   const [voidPending, startVoid] = React.useTransition()
   const [aiPending, startAi] = React.useTransition()
 
@@ -651,7 +668,9 @@ export function FinanceView({
             }
             money={money}
             canApprove={canApprove}
+            canEdit={canManage}
             onVoid={setVoidTarget}
+            onEdit={setEditTarget}
           />
         </TabsContent>
 
@@ -684,7 +703,9 @@ export function FinanceView({
             entries={expenses}
             money={money}
             canApprove={canApprove}
+            canEdit={canManage}
             onVoid={setVoidTarget}
+            onEdit={setEditTarget}
           />
         </TabsContent>
 
@@ -708,7 +729,9 @@ export function FinanceView({
             entries={incomes}
             money={money}
             canApprove={canApprove}
+            canEdit={canManage}
             onVoid={setVoidTarget}
+            onEdit={setEditTarget}
           />
         </TabsContent>
 
@@ -1056,6 +1079,17 @@ export function FinanceView({
               if (!open) setEntryKind(null)
             }}
             kind="OTHER_INCOME"
+            categories={categories}
+            accounts={accounts}
+          />
+          <FinanceEntryDialog
+            key={editTarget?.id ?? "edit"}
+            open={Boolean(editTarget)}
+            onOpenChange={(open) => {
+              if (!open) setEditTarget(null)
+            }}
+            kind={editTarget?.kind ?? "EXPENSE"}
+            entry={editTarget}
             categories={categories}
             accounts={accounts}
           />

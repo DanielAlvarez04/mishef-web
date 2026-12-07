@@ -153,6 +153,14 @@ export async function updateFinanceEntry(
   )
 }
 
+/** Actualización parcial real: solo los campos que cambiaron. */
+export async function updateFinanceEntryPartial(
+  id: string,
+  input: Record<string, unknown>
+): Promise<ActionResult<FinanceEntry>> {
+  return mutateApi(`/finance/entries/${id}`, "PATCH", input, ["/finance"])
+}
+
 export async function voidFinanceEntry(
   id: string
 ): Promise<ActionResult<FinanceEntry>> {
