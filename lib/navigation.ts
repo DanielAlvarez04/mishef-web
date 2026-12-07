@@ -21,6 +21,7 @@ import {
   TrendingUpIcon,
   TruckIcon,
   UsersIcon,
+  WalletIcon,
   WandSparklesIcon,
   type LucideIcon,
 } from "lucide-react"
@@ -154,6 +155,12 @@ export const APPLICATION_NAV: NavItem[] = [
     title: "Reportes",
     url: "/reports",
     icon: ChartBarIcon,
+  },
+  {
+    title: "Finanzas",
+    url: "/finance",
+    icon: WalletIcon,
+    roles: ["ADMIN", "SUPERVISOR", "CASHIER", "INVENTORY_MANAGER"],
   },
   {
     title: "Food cost",
