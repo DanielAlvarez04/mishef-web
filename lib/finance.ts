@@ -135,6 +135,15 @@ export interface FinanceReceipt {
   model: string | null
   createdAt: string
   extraction?: FinanceReceiptExtraction
+  mapping?: FinanceReceiptMapping
+}
+
+export interface FinanceReceiptMapping {
+  supplierId: string | null
+  supplierName: string | null
+  categoryId: string | null
+  categoryName: string | null
+  reason: string | null
 }
 
 export interface FinanceAiConfig {

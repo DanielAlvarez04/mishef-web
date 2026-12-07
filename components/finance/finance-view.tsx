@@ -56,6 +56,7 @@ import {
   type FinanceReceipt,
   type FinanceSummary,
 } from "@/lib/finance"
+import type { Supplier } from "@/lib/purchases"
 
 import { saveFinanceAiConfig, voidFinanceEntry } from "@/app/(app)/finance/actions"
 import { FinanceAccountDialog, FinanceCategoryDialog } from "./finance-config-dialogs"
@@ -305,6 +306,7 @@ export function FinanceView({
   accounts,
   categories,
   receipts,
+  suppliers,
   aiConfig,
   rangeLabel,
   days,
@@ -318,6 +320,7 @@ export function FinanceView({
   accounts: FinanceAccount[]
   categories: FinanceCategory[]
   receipts: FinanceReceipt[]
+  suppliers: Supplier[]
   aiConfig: FinanceAiConfig | null
   rangeLabel: string
   days?: string
@@ -1098,6 +1101,7 @@ export function FinanceView({
             onOpenChange={setReceiptOpen}
             categories={categories}
             accounts={accounts}
+            suppliers={suppliers}
           />
           <FinanceTransferDialog
             open={transferOpen}

@@ -20,6 +20,7 @@ import {
   canManageFinance,
 } from "@/lib/finance"
 import { requireAnyRole } from "@/lib/session"
+import type { Supplier } from "@/lib/purchases"
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>
 
@@ -49,7 +50,7 @@ export default async function FinancePage({
   })
   const tab = param(params, "tab") ?? "resumen"
 
-  const [summaryResponse, entriesResponse, accountsResponse, categoriesResponse, receiptsResponse, aiConfigResponse] =
+  const [summaryResponse, entriesResponse, accountsResponse, categoriesResponse, receiptsResponse, aiConfigResponse, suppliersResponse] =
     await Promise.all([
       apiFetch(`/finance/summary?from=${range.from}&to=${range.to}`),
       apiFetch(`/finance/entries?from=${range.from}&to=${range.to}&limit=200`),
@@ -57,6 +58,7 @@ export default async function FinancePage({
       apiFetch("/finance/categories"),
       apiFetch("/finance/receipts"),
       apiFetch("/finance/ai-config"),
+      apiFetch("/suppliers"),
     ])
 
   if (!summaryResponse.ok) {
@@ -92,6 +94,9 @@ export default async function FinancePage({
   const aiConfig = aiConfigResponse.ok
     ? ((await aiConfigResponse.json()) as FinanceAiConfig | null)
     : null
+  const suppliers = suppliersResponse.ok
+    ? ((await suppliersResponse.json()) as Supplier[])
+    : []
 
   return (
     <FinanceView
@@ -100,6 +105,7 @@ export default async function FinancePage({
       accounts={accounts}
       categories={categories}
       receipts={receipts}
+      suppliers={suppliers}
       aiConfig={aiConfig}
       rangeLabel={range.label}
       days={param(params, "days")}

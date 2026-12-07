@@ -30,7 +30,9 @@ import type {
   FinanceCategory,
   FinanceReceipt,
   FinanceReceiptExtraction,
+  FinanceReceiptMapping,
 } from "@/lib/finance"
+import type { Supplier } from "@/lib/purchases"
 
 type Phase = "pick" | "uploading" | "reading" | "review" | "saving"
 
@@ -43,11 +45,13 @@ export function FinanceReceiptDialog({
   onOpenChange,
   categories,
   accounts,
+  suppliers,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   categories: FinanceCategory[]
   accounts: FinanceAccount[]
+  suppliers: Supplier[]
 }) {
   const router = useRouter()
   const [phase, setPhase] = React.useState<Phase>("pick")
@@ -56,6 +60,7 @@ export function FinanceReceiptDialog({
   const [receipt, setReceipt] = React.useState<FinanceReceipt | null>(null)
   const [extraction, setExtraction] =
     React.useState<FinanceReceiptExtraction | null>(null)
+  const [mapping, setMapping] = React.useState<FinanceReceiptMapping | null>(null)
   const cameraRef = React.useRef<HTMLInputElement>(null)
   const fileRef = React.useRef<HTMLInputElement>(null)
 
@@ -66,6 +71,7 @@ export function FinanceReceiptDialog({
       setInventoryPurchase(false)
       setReceipt(null)
       setExtraction(null)
+      setMapping(null)
       if (cameraRef.current) cameraRef.current.value = ""
       if (fileRef.current) fileRef.current.value = ""
     }
@@ -138,9 +144,11 @@ export function FinanceReceiptDialog({
     if (extracted.ok && extracted.data) {
       setReceipt(extracted.data)
       setExtraction(extracted.data.extraction ?? null)
+      setMapping(extracted.data.mapping ?? null)
       toast.success("Ticket leído. Revisa los datos antes de guardar.")
     } else {
       setExtraction({})
+      setMapping(null)
       toast.error(
         extracted.message ??
           "La IA no pudo leer el ticket. Completa los datos a mano."
@@ -355,7 +363,7 @@ export function FinanceReceiptDialog({
                   id="receipt-category"
                   name="categoryId"
                   className="h-9 rounded-md border border-input bg-background px-2.5 text-sm"
-                  defaultValue=""
+                  defaultValue={mapping?.categoryId ?? ""}
                 >
                   <option value="">Sin categoría</option>
                   {categories
@@ -366,6 +374,11 @@ export function FinanceReceiptDialog({
                       </option>
                     ))}
                 </select>
+                {mapping?.categoryName ? (
+                  <p className="text-[11px] text-muted-foreground">
+                    Sugerido: {mapping.categoryName}
+                  </p>
+                ) : null}
               </div>
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="receipt-account">Cuenta</Label>
@@ -383,6 +396,28 @@ export function FinanceReceiptDialog({
                   ))}
                 </select>
               </div>
+            </div>
+
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="receipt-supplier">Proveedor</Label>
+              <select
+                id="receipt-supplier"
+                name="supplierId"
+                className="h-9 rounded-md border border-input bg-background px-2.5 text-sm"
+                defaultValue={mapping?.supplierId ?? ""}
+              >
+                <option value="">Sin proveedor</option>
+                {suppliers.map((supplier) => (
+                  <option key={supplier.id} value={supplier.id}>
+                    {supplier.name}
+                  </option>
+                ))}
+              </select>
+              {mapping?.supplierName ? (
+                <p className="text-[11px] text-muted-foreground">
+                  Coincide con {mapping.supplierName}
+                </p>
+              ) : null}
             </div>
 
             <div className="grid gap-3 sm:grid-cols-3">
