@@ -33,6 +33,23 @@ function param(
   return Array.isArray(value) ? value[0] : value
 }
 
+/**
+ * Lee JSON sin romper la página cuando la API responde 204 o 200 con body
+ * vacío (por ejemplo, `GET /finance/ai-config` cuando no hay configuración).
+ */
+async function readJson<T>(response: Response, fallback: T): Promise<T> {
+  if (!response.ok) return fallback
+
+  const text = await response.text()
+  if (!text) return fallback
+
+  try {
+    return JSON.parse(text) as T
+  } catch {
+    return fallback
+  }
+}
+
 export default async function FinancePage({
   searchParams,
 }: {
@@ -62,7 +79,9 @@ export default async function FinancePage({
       apiFetch("/suppliers"),
     ])
 
-  if (!summaryResponse.ok) {
+  const summary = await readJson<FinanceSummary | null>(summaryResponse, null)
+
+  if (!summaryResponse.ok || !summary) {
     return (
       <div className="flex flex-1 items-center justify-center px-4 py-10">
         <Card className="max-w-md text-center">
@@ -79,25 +98,12 @@ export default async function FinancePage({
     )
   }
 
-  const summary = (await summaryResponse.json()) as FinanceSummary
-  const entries = entriesResponse.ok
-    ? ((await entriesResponse.json()) as FinanceEntry[])
-    : []
-  const accounts = accountsResponse.ok
-    ? ((await accountsResponse.json()) as FinanceAccount[])
-    : []
-  const categories = categoriesResponse.ok
-    ? ((await categoriesResponse.json()) as FinanceCategory[])
-    : []
-  const receipts = receiptsResponse.ok
-    ? ((await receiptsResponse.json()) as FinanceReceipt[])
-    : []
-  const aiConfig = aiConfigResponse.ok
-    ? ((await aiConfigResponse.json()) as FinanceAiConfig | null)
-    : null
-  const suppliers = suppliersResponse.ok
-    ? ((await suppliersResponse.json()) as Supplier[])
-    : []
+  const entries = await readJson<FinanceEntry[]>(entriesResponse, [])
+  const accounts = await readJson<FinanceAccount[]>(accountsResponse, [])
+  const categories = await readJson<FinanceCategory[]>(categoriesResponse, [])
+  const receipts = await readJson<FinanceReceipt[]>(receiptsResponse, [])
+  const aiConfig = await readJson<FinanceAiConfig | null>(aiConfigResponse, null)
+  const suppliers = await readJson<Supplier[]>(suppliersResponse, [])
 
   return (
     <FinanceView
