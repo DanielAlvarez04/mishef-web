@@ -18,6 +18,7 @@ import {
   type FinanceSummary,
   canApproveFinance,
   canManageFinance,
+  canViewFinanceReports,
 } from "@/lib/finance"
 import { requireAnyRole } from "@/lib/session"
 import type { Supplier } from "@/lib/purchases"
@@ -112,6 +113,7 @@ export default async function FinancePage({
       initialTab={tab}
       canManage={canManageFinance(user.roles)}
       canApprove={canApproveFinance(user.roles)}
+      canViewReports={canViewFinanceReports(user.roles)}
       canConfig={user.roles.includes("ADMIN")}
     />
   )

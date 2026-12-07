@@ -313,6 +313,7 @@ export function FinanceView({
   initialTab,
   canManage,
   canApprove,
+  canViewReports,
   canConfig,
 }: {
   summary: FinanceSummary
@@ -327,14 +328,22 @@ export function FinanceView({
   initialTab?: string
   canManage: boolean
   canApprove: boolean
+  canViewReports: boolean
   canConfig: boolean
 }) {
   const money = useMoney()
   const router = useRouter()
-  const defaultTab: FinanceTab = TABS.includes(initialTab as FinanceTab)
+  const visibleTabs = React.useMemo<readonly FinanceTab[]>(
+    () =>
+      canViewReports
+        ? TABS
+        : TABS.filter((item) => item !== "resumen" && item !== "reportes"),
+    [canViewReports]
+  )
+  const defaultTab: FinanceTab = visibleTabs.includes(initialTab as FinanceTab)
     ? (initialTab as FinanceTab)
-    : "resumen"
-  const [tab, setTab] = usePersistentTab("finance-tab", TABS, defaultTab)
+    : visibleTabs[0]
+  const [tab, setTab] = usePersistentTab("finance-tab", visibleTabs, defaultTab)
   const [entryKind, setEntryKind] = React.useState<"EXPENSE" | "OTHER_INCOME" | null>(null)
   const [transferOpen, setTransferOpen] = React.useState(false)
   const [receiptOpen, setReceiptOpen] = React.useState(false)
@@ -507,12 +516,16 @@ export function FinanceView({
 
       <Tabs value={tab} onValueChange={(value) => setTab(value as FinanceTab)}>
         <TabsList className="w-full justify-start overflow-x-auto">
-          <TabsTrigger value="resumen">Resumen</TabsTrigger>
+          {canViewReports ? (
+            <TabsTrigger value="resumen">Resumen</TabsTrigger>
+          ) : null}
           <TabsTrigger value="movimientos">Movimientos</TabsTrigger>
           <TabsTrigger value="gastos">Gastos</TabsTrigger>
           <TabsTrigger value="ingresos">Ingresos</TabsTrigger>
           <TabsTrigger value="caja">Caja</TabsTrigger>
-          <TabsTrigger value="reportes">Reportes</TabsTrigger>
+          {canViewReports ? (
+            <TabsTrigger value="reportes">Reportes</TabsTrigger>
+          ) : null}
           <TabsTrigger value="configuracion">Configuración</TabsTrigger>
         </TabsList>
 

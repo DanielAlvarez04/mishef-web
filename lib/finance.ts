@@ -227,6 +227,16 @@ export function canApproveFinance(roles: readonly string[]): boolean {
   return roles.some((role) => ["ADMIN", "SUPERVISOR"].includes(role))
 }
 
+/**
+ * P&L, IVA y gasto por proveedor. El cajero opera movimientos y caja, pero no
+ * ve utilidad ni reportes fiscales.
+ */
+export function canViewFinanceReports(roles: readonly string[]): boolean {
+  return roles.some((role) =>
+    ["ADMIN", "SUPERVISOR", "INVENTORY_MANAGER"].includes(role)
+  )
+}
+
 export function canReadFinance(roles: readonly string[]): boolean {
   return roles.some((role) =>
     ["ADMIN", "SUPERVISOR", "CASHIER", "INVENTORY_MANAGER"].includes(role)
