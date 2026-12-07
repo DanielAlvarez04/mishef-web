@@ -2,6 +2,7 @@ import type { FeatureKey } from "@/lib/features"
 import { isFeatureEnabled } from "@/lib/features"
 import {
   BadgeDollarSignIcon,
+  BellIcon,
   ChartBarIcon,
   ChefHatIcon,
   ClockIcon,
@@ -9,12 +10,21 @@ import {
   LayoutDashboardIcon,
   NotebookTextIcon,
   PackageIcon,
+  PercentIcon,
+  ReceiptTextIcon,
+  ScanEyeIcon,
   Settings2Icon,
+  ShieldAlertIcon,
   ShoppingBasketIcon,
   SlidersHorizontalIcon,
+  SparklesIcon,
   StoreIcon,
   Trash2Icon,
+  TrendingUpIcon,
+  TruckIcon,
   UsersIcon,
+  WalletIcon,
+  WandSparklesIcon,
   type LucideIcon,
 } from "lucide-react"
 
@@ -37,7 +47,10 @@ export interface NavItem {
 }
 
 const CATALOG: string[] = ["ADMIN", "INVENTORY_MANAGER"]
+const MONEY: string[] = ["ADMIN", "CASHIER"]
 const SERVICE: string[] = ["ADMIN", "WAITER", "CASHIER"]
+const PURCHASES: string[] = ["ADMIN", "SUPERVISOR", "INVENTORY_MANAGER"]
+const INTEL: string[] = ["ADMIN", "SUPERVISOR", "INVENTORY_MANAGER"]
 
 /** Grupo «Servicio»: es el que aparece en la barra inferior. */
 export const SERVICE_NAV: NavItem[] = [
@@ -93,11 +106,35 @@ export function sortServiceNav<T extends { url: string }>(items: T[]): T[] {
 /** Grupo «Aplicación»: solo en el sidebar completo. */
 export const APPLICATION_NAV: NavItem[] = [
   {
+    title: "Intel",
+    url: "/intel",
+    icon: SparklesIcon,
+    roles: INTEL,
+  },
+  {
+    title: "Bandeja",
+    url: "/intel/notifications",
+    icon: BellIcon,
+    roles: INTEL,
+  },
+  {
+    title: "Anomalías",
+    url: "/intel/anomalies",
+    icon: ScanEyeIcon,
+    roles: ["ADMIN", "CASHIER", "SUPERVISOR", "INVENTORY_MANAGER"],
+  },
+  {
     title: "Catálogo",
     url: "/catalog",
     icon: CookingPotIcon,
     roles: CATALOG,
     feature: "catalog",
+  },
+  {
+    title: "Catálogo IA",
+    url: "/catalog/ai",
+    icon: WandSparklesIcon,
+    roles: CATALOG,
   },
   {
     title: "Inventario",
@@ -107,10 +144,47 @@ export const APPLICATION_NAV: NavItem[] = [
     feature: "inventory",
   },
   {
+    title: "Compras",
+    url: "/purchases",
+    icon: ReceiptTextIcon,
+    roles: PURCHASES,
+  },
+  {
+    title: "Sugerencias",
+    url: "/purchases/suggestions",
+    icon: TrendingUpIcon,
+    roles: PURCHASES,
+  },
+  {
+    title: "Proveedores",
+    url: "/suppliers",
+    icon: TruckIcon,
+    roles: PURCHASES,
+  },
+  {
     title: "Reportes",
     url: "/reports",
     icon: ChartBarIcon,
     feature: "reports",
+  },
+  {
+    title: "Finanzas",
+    url: "/finance",
+    icon: WalletIcon,
+    roles: ["ADMIN", "SUPERVISOR", "CASHIER", "INVENTORY_MANAGER"],
+    feature: "finance",
+  },
+  {
+    title: "Food cost",
+    url: "/reports/food-cost",
+    icon: PercentIcon,
+    roles: ["ADMIN", "CASHIER", "INVENTORY_MANAGER"],
+  },
+  {
+    title: "Fuga interna",
+    url: "/reports/leakage",
+    icon: ShieldAlertIcon,
+    roles: MONEY,
   },
   {
     title: "Asistencia",

@@ -39,6 +39,7 @@ export const FEATURE_CATALOG: FeatureDefinition[] = [
   { key: "catalog.ai", label: "Catálogo IA", group: "application", path: "/catalog/ai", default: false },
   { key: "inventory", label: "Inventario", group: "application", path: "/inventory", default: true },
   { key: "reports", label: "Reportes", group: "application", path: "/reports", default: true },
+  { key: "finance", label: "Finanzas", group: "application", path: "/finance", default: false },
   { key: "attendance", label: "Asistencia", group: "application", path: "/attendance", default: false },
   { key: "waste", label: "Merma", group: "application", path: "/waste", default: true },
   { key: "purchases", label: "Compras", group: "application", path: "/purchases", default: false },

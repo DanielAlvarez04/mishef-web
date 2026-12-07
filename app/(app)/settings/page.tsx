@@ -9,6 +9,7 @@ import {
 } from "@/components/settings/kitchen-settings-card"
 import { KitchenConfigCard } from "@/components/settings/kitchen-config-card"
 import { SalonSettings } from "@/components/settings/salon-settings"
+import { IntelCard } from "@/components/settings/intel-card"
 import { BranchesCard } from "@/components/settings/branches-card"
 import { PosDevicesCard } from "@/components/settings/pos-devices-card"
 import { PosDisplaysCard } from "@/components/settings/pos-displays-card"
@@ -47,6 +48,7 @@ import {
 } from "@/lib/catalog"
 import { isAdmin, requireUser } from "@/lib/session"
 import type { FiscalProfile } from "@/lib/fiscal"
+import type { IntelConfig } from "@/lib/intel"
 import type { KitchenSettings } from "@/lib/kitchen"
 import type { KitchenConfig } from "@/lib/kitchen-config"
 import type { DiningTable, DiningZone } from "@/lib/tables"
@@ -259,6 +261,11 @@ export default async function SettingsPage({
   const fiscalResponse = admin ? await apiFetch("/fiscal/profile") : null
   const fiscalProfile = await readJson<FiscalProfile>(fiscalResponse)
 
+  const intelResponse = admin ? await apiFetch("/intel/config") : null
+  const intelConfig: IntelConfig | null = intelResponse?.ok
+    ? ((await intelResponse.json()) as IntelConfig)
+    : null
+
   const kitchenSettingsResponse = await apiFetch("/kitchen/settings")
   const kitchenSettings: KitchenSettings | null = kitchenSettingsResponse.ok
     ? ((await kitchenSettingsResponse.json()) as KitchenSettings)
@@ -398,6 +405,17 @@ export default async function SettingsPage({
               longitude={organization?.longitude ?? null}
               canManage={admin}
             />
+
+            {intelConfig ? (
+              <IntelCard
+                enabled={intelConfig.enabled}
+                configured={intelConfig.configured}
+                models={intelConfig.models}
+                monthlyTokenLimit={intelConfig.monthlyTokenLimit}
+                usage={intelConfig.usage}
+                canManage={admin}
+              />
+            ) : null}
 
             <BranchesCard
               branches={branches}
