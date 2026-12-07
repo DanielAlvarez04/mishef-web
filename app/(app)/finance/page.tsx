@@ -11,6 +11,7 @@ import { apiFetch } from "@/lib/api"
 import {
   financeRange,
   type FinanceAccount,
+  type FinanceAiConfig,
   type FinanceCategory,
   type FinanceEntry,
   type FinanceReceipt,
@@ -48,13 +49,14 @@ export default async function FinancePage({
   })
   const tab = param(params, "tab") ?? "resumen"
 
-  const [summaryResponse, entriesResponse, accountsResponse, categoriesResponse, receiptsResponse] =
+  const [summaryResponse, entriesResponse, accountsResponse, categoriesResponse, receiptsResponse, aiConfigResponse] =
     await Promise.all([
       apiFetch(`/finance/summary?from=${range.from}&to=${range.to}`),
       apiFetch(`/finance/entries?from=${range.from}&to=${range.to}&limit=200`),
       apiFetch("/finance/accounts"),
       apiFetch("/finance/categories"),
       apiFetch("/finance/receipts"),
+      apiFetch("/finance/ai-config"),
     ])
 
   if (!summaryResponse.ok) {
@@ -87,6 +89,9 @@ export default async function FinancePage({
   const receipts = receiptsResponse.ok
     ? ((await receiptsResponse.json()) as FinanceReceipt[])
     : []
+  const aiConfig = aiConfigResponse.ok
+    ? ((await aiConfigResponse.json()) as FinanceAiConfig | null)
+    : null
 
   return (
     <FinanceView
@@ -95,11 +100,13 @@ export default async function FinancePage({
       accounts={accounts}
       categories={categories}
       receipts={receipts}
+      aiConfig={aiConfig}
       rangeLabel={range.label}
       days={param(params, "days")}
       initialTab={tab}
       canManage={canManageFinance(user.roles)}
       canApprove={canApproveFinance(user.roles)}
+      canConfig={user.roles.includes("ADMIN")}
     />
   )
 }

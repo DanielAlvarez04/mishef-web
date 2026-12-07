@@ -2,6 +2,7 @@
 
 import { mutateApi, type ActionResult } from "@/lib/server-api"
 import type {
+  FinanceAiConfig,
   FinanceCategory,
   FinanceEntry,
   FinanceReceipt,
@@ -230,6 +231,35 @@ export async function createFinanceCategory(
       group,
       costBehavior: text(form, "costBehavior") ?? "VARIABLE",
       isDeductible: form.get("isDeductible") === "on",
+    },
+    ["/finance"]
+  )
+}
+
+export async function saveFinanceAiConfig(
+  form: FormData
+): Promise<ActionResult<FinanceAiConfig>> {
+  const provider = text(form, "provider")
+  const baseUrl = text(form, "baseUrl")
+  const model = text(form, "model")
+  const visionModel = text(form, "visionModel")
+  const pdfModel = text(form, "pdfModel")
+  const apiKey = text(form, "apiKey")
+  const monthly = text(form, "monthlyTokenLimit")
+
+  return mutateApi(
+    "/finance/ai-config",
+    "PATCH",
+    {
+      ...(provider ? { provider } : {}),
+      ...(baseUrl ? { baseUrl } : {}),
+      ...(model ? { model } : {}),
+      ...(visionModel ? { visionModel } : {}),
+      ...(pdfModel ? { pdfModel } : {}),
+      ...(monthly ? { monthlyTokenLimit: Number(monthly) } : {}),
+      isEnabled: form.get("isEnabled") === "on",
+      ...(apiKey ? { apiKey } : {}),
+      ...(form.get("clearApiKey") === "on" ? { clearApiKey: true } : {}),
     },
     ["/finance"]
   )

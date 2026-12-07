@@ -33,6 +33,8 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
 import {
   Tabs,
   TabsContent,
@@ -47,13 +49,14 @@ import {
   FINANCE_STATUS_LABELS,
   financeStatusVariant,
   type FinanceAccount,
+  type FinanceAiConfig,
   type FinanceCategory,
   type FinanceEntry,
   type FinanceReceipt,
   type FinanceSummary,
 } from "@/lib/finance"
 
-import { voidFinanceEntry } from "@/app/(app)/finance/actions"
+import { saveFinanceAiConfig, voidFinanceEntry } from "@/app/(app)/finance/actions"
 import { FinanceAccountDialog, FinanceCategoryDialog } from "./finance-config-dialogs"
 import { FinanceEntryDialog } from "./finance-entry-dialog"
 import { FinanceReceiptDialog } from "./finance-receipt-dialog"
@@ -285,22 +288,26 @@ export function FinanceView({
   accounts,
   categories,
   receipts,
+  aiConfig,
   rangeLabel,
   days,
   initialTab,
   canManage,
   canApprove,
+  canConfig,
 }: {
   summary: FinanceSummary
   entries: FinanceEntry[]
   accounts: FinanceAccount[]
   categories: FinanceCategory[]
   receipts: FinanceReceipt[]
+  aiConfig: FinanceAiConfig | null
   rangeLabel: string
   days?: string
   initialTab?: string
   canManage: boolean
   canApprove: boolean
+  canConfig: boolean
 }) {
   const money = useMoney()
   const router = useRouter()
@@ -315,6 +322,7 @@ export function FinanceView({
   const [categoryOpen, setCategoryOpen] = React.useState(false)
   const [voidTarget, setVoidTarget] = React.useState<FinanceEntry | null>(null)
   const [voidPending, startVoid] = React.useTransition()
+  const [aiPending, startAi] = React.useTransition()
 
   const expenses = entries.filter((entry) => entry.kind === "EXPENSE")
   const incomes = entries.filter((entry) => entry.kind === "OTHER_INCOME")
@@ -392,6 +400,23 @@ export function FinanceView({
     link.click()
     link.remove()
     URL.revokeObjectURL(url)
+  }
+
+  function saveAi(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const form = new FormData(event.currentTarget)
+
+    startAi(async () => {
+      const result = await saveFinanceAiConfig(form)
+
+      if (!result.ok) {
+        toast.error(result.message ?? "No se pudo guardar la configuración")
+        return
+      }
+
+      toast.success("Configuración de IA guardada")
+      router.refresh()
+    })
   }
 
   return (
@@ -903,6 +928,109 @@ export function FinanceView({
               </div>
             </CardContent>
           </Card>
+
+          {canConfig ? (
+            <Card>
+              <CardHeader>
+                <CardTitle>IA de tickets</CardTitle>
+                <CardDescription>
+                  Configura el proveedor por organización. Si no hay clave
+                  propia, se usa la de plataforma. La clave se guarda cifrada y
+                  nunca se devuelve.
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <form onSubmit={saveAi} className="grid gap-4 lg:grid-cols-2">
+                  <div className="flex flex-col gap-1.5">
+                    <Label htmlFor="ai-provider">Proveedor</Label>
+                    <Input
+                      id="ai-provider"
+                      name="provider"
+                      defaultValue={aiConfig?.provider ?? "openai-compatible"}
+                      placeholder="opencode-go"
+                    />
+                  </div>
+                  <div className="flex flex-col gap-1.5">
+                    <Label htmlFor="ai-base-url">URL base</Label>
+                    <Input
+                      id="ai-base-url"
+                      name="baseUrl"
+                      defaultValue={aiConfig?.baseUrl ?? ""}
+                      placeholder="https://…/v1"
+                    />
+                  </div>
+                  <div className="flex flex-col gap-1.5">
+                    <Label htmlFor="ai-model">Modelo de texto</Label>
+                    <Input
+                      id="ai-model"
+                      name="model"
+                      defaultValue={aiConfig?.model ?? ""}
+                      placeholder="deepseek-v4.1-flash"
+                    />
+                  </div>
+                  <div className="flex flex-col gap-1.5">
+                    <Label htmlFor="ai-vision">Modelo de imágenes</Label>
+                    <Input
+                      id="ai-vision"
+                      name="visionModel"
+                      defaultValue={aiConfig?.visionModel ?? ""}
+                      placeholder="deepseek-v4.1-flash"
+                    />
+                  </div>
+                  <div className="flex flex-col gap-1.5">
+                    <Label htmlFor="ai-pdf">Modelo de PDF</Label>
+                    <Input
+                      id="ai-pdf"
+                      name="pdfModel"
+                      defaultValue={aiConfig?.pdfModel ?? ""}
+                      placeholder="claude-haiku-5-5"
+                    />
+                  </div>
+                  <div className="flex flex-col gap-1.5">
+                    <Label htmlFor="ai-limit">Límite mensual de tokens</Label>
+                    <Input
+                      id="ai-limit"
+                      name="monthlyTokenLimit"
+                      type="number"
+                      min="0"
+                      defaultValue={aiConfig?.monthlyTokenLimit ?? ""}
+                      placeholder="500000"
+                    />
+                  </div>
+                  <div className="flex flex-col gap-1.5 lg:col-span-2">
+                    <Label htmlFor="ai-key">Clave API (BYOK)</Label>
+                    <Input
+                      id="ai-key"
+                      name="apiKey"
+                      type="password"
+                      autoComplete="new-password"
+                      placeholder={
+                        aiConfig?.hasKey
+                          ? "•••••••• (guardada; escribe otra para cambiarla)"
+                          : "Opcional: usa la clave de plataforma"
+                      }
+                    />
+                  </div>
+                  <label className="flex items-center gap-2 text-sm">
+                    <input type="checkbox" name="isEnabled" defaultChecked={aiConfig?.isEnabled ?? true} />
+                    IA activa para esta organización
+                  </label>
+                  <label className="flex items-center gap-2 text-sm">
+                    <input type="checkbox" name="clearApiKey" />
+                    Borrar la clave guardada
+                  </label>
+                  <div className="flex items-center justify-between gap-2 lg:col-span-2">
+                    <Badge variant={aiConfig?.hasKey ? "success" : "secondary"} size="sm">
+                      {aiConfig?.hasKey ? "Clave propia configurada" : "Usando clave de plataforma"}
+                    </Badge>
+                    <Button type="submit" disabled={aiPending}>
+                      {aiPending ? "Guardando…" : "Guardar IA"}
+                    </Button>
+                  </div>
+                </form>
+              </CardContent>
+            </Card>
+          ) : null}
         </TabsContent>
       </Tabs>
 
