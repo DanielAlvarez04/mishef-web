@@ -287,6 +287,28 @@ export function FinanceReceiptDialog({
               ) : null}
             </div>
 
+            {receipt?.documentUrl ? (
+              <div className="overflow-hidden rounded-xl border bg-muted/20 p-2">
+                {receipt.mimeType.startsWith("image/") ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={receipt.documentUrl}
+                    alt="Ticket capturado"
+                    className="mx-auto max-h-72 w-auto rounded-lg object-contain"
+                  />
+                ) : (
+                  <a
+                    href={receipt.documentUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="block px-3 py-4 text-center text-sm underline underline-offset-4"
+                  >
+                    Abrir PDF del ticket
+                  </a>
+                )}
+              </div>
+            ) : null}
+
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="receipt-date">Fecha</Label>

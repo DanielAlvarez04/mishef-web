@@ -8,6 +8,7 @@ import {
   CameraIcon,
   DownloadIcon,
   PlusIcon,
+  PrinterIcon,
   Trash2Icon,
   TriangleAlertIcon,
 } from "lucide-react"
@@ -629,6 +630,10 @@ export function FinanceView({
               <Button size="sm" variant="outline" onClick={exportCsv}>
                 <DownloadIcon data-icon="inline-start" />
                 Exportar CSV
+              </Button>
+              <Button size="sm" variant="outline" onClick={() => window.print()}>
+                <PrinterIcon data-icon="inline-start" />
+                Imprimir / PDF
               </Button>
               {canManage ? (
                 <Button size="sm" variant="outline" onClick={() => setReceiptOpen(true)}>
