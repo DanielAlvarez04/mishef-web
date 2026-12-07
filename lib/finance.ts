@@ -146,17 +146,6 @@ export interface FinanceReceiptMapping {
   reason: string | null
 }
 
-export interface FinanceAiConfig {
-  provider: string
-  baseUrl: string
-  model: string
-  visionModel: string | null
-  pdfModel: string | null
-  monthlyTokenLimit: number | null
-  isEnabled: boolean
-  hasKey: boolean
-}
-
 export interface FinanceReceiptLine {
   description: string
   quantity?: number
