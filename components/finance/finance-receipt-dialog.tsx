@@ -11,6 +11,7 @@ import {
   extractFinanceReceipt,
   presignFinanceReceipt,
 } from "@/app/(app)/finance/actions"
+import { createTicket } from "@/app/(app)/purchases/actions"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
@@ -51,6 +52,7 @@ export function FinanceReceiptDialog({
   const router = useRouter()
   const [phase, setPhase] = React.useState<Phase>("pick")
   const [file, setFile] = React.useState<File | null>(null)
+  const [inventoryPurchase, setInventoryPurchase] = React.useState(false)
   const [receipt, setReceipt] = React.useState<FinanceReceipt | null>(null)
   const [extraction, setExtraction] =
     React.useState<FinanceReceiptExtraction | null>(null)
@@ -61,6 +63,7 @@ export function FinanceReceiptDialog({
     if (!next) {
       setPhase("pick")
       setFile(null)
+      setInventoryPurchase(false)
       setReceipt(null)
       setExtraction(null)
       if (cameraRef.current) cameraRef.current.value = ""
@@ -95,6 +98,24 @@ export function FinanceReceiptDialog({
     if (!upload?.ok) {
       toast.error("No se pudo subir el archivo a R2")
       setPhase("pick")
+      return
+    }
+
+    if (inventoryPurchase) {
+      const ticket = await createTicket({
+        documentKey: presign.data.key,
+        documentMime: file.type,
+      })
+
+      if (!ticket.ok || !ticket.data) {
+        toast.error(ticket.message ?? "No se pudo registrar la compra")
+        setPhase("pick")
+        return
+      }
+
+      toast.info("Ticket enviado a Compras para revisar el inventario")
+      onOpenChange(false)
+      router.push(`/purchases/${ticket.data.id}`)
       return
     }
 
@@ -194,6 +215,14 @@ export function FinanceReceiptDialog({
                   JPG, PNG, WebP o PDF · máximo 10 MB
                 </p>
               </div>
+              <label className="flex items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  checked={inventoryPurchase}
+                  onChange={(event) => setInventoryPurchase(event.target.checked)}
+                />
+                Es compra de inventario (se revisa en Compras)
+              </label>
               <div className="flex flex-wrap justify-center gap-2">
                 <Button
                   type="button"
@@ -246,6 +275,16 @@ export function FinanceReceiptDialog({
                   ? "PDF · Claude Haiku"
                   : "Imagen · DeepSeek"}
               </span>
+              {receipt?.documentUrl ? (
+                <a
+                  href={receipt.documentUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="ml-auto text-xs underline underline-offset-4"
+                >
+                  Ver ticket
+                </a>
+              ) : null}
             </div>
 
             <div className="grid gap-3 sm:grid-cols-2">
