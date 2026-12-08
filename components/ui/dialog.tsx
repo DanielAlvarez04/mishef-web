@@ -44,9 +44,15 @@ function DialogContent({
   children,
   showCloseButton = true,
   mobile = "center",
+  keepMounted = false,
   ...props
 }: DialogPrimitive.Popup.Props & {
   showCloseButton?: boolean
+  /**
+   * Mantiene el contenido montado mientras el diálogo está cerrado. Sirve para
+   * conservar un borrador en memoria al cerrar por accidente.
+   */
+  keepMounted?: boolean
   /**
    * En teléfono, `full` ocupa toda la pantalla. Es el patrón para editores
    * largos (producto, insumo, cobro) donde un diálogo centrado deja poco alto
@@ -55,7 +61,7 @@ function DialogContent({
   mobile?: "center" | "full"
 }) {
   return (
-    <DialogPortal>
+    <DialogPortal keepMounted={keepMounted}>
       <DialogOverlay />
       <DialogPrimitive.Popup
         data-slot="dialog-content"

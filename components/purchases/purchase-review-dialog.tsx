@@ -1,7 +1,6 @@
 "use client"
 
 import * as React from "react"
-import { useRouter } from "next/navigation"
 import { Loader2Icon } from "lucide-react"
 import { toast } from "sonner"
 
@@ -31,13 +30,16 @@ export function PurchaseReviewDialog({
   purchaseId,
   canManage,
   onOpenChange,
+  onFinished,
+  onDirtyChange,
 }: {
   open: boolean
   purchaseId: string | null
   canManage: boolean
   onOpenChange: (open: boolean) => void
+  onFinished: () => void
+  onDirtyChange?: (dirty: boolean) => void
 }) {
-  const router = useRouter()
   const [purchase, setPurchase] = React.useState<PurchaseDetail | null>(null)
   const [suppliers, setSuppliers] = React.useState<Supplier[]>([])
   const [ingredients, setIngredients] = React.useState<PurchaseIngredient[]>([])
@@ -89,7 +91,7 @@ export function PurchaseReviewDialog({
 
   function finish() {
     onOpenChange(false)
-    router.refresh()
+    onFinished()
   }
 
   function refresh() {
@@ -117,6 +119,7 @@ export function PurchaseReviewDialog({
       <DialogContent
         className="flex max-h-[92dvh] flex-col gap-0 overflow-hidden p-0! sm:max-w-7xl"
         mobile="full"
+        keepMounted
       >
         <DialogTitle className="sr-only">Revisar compra</DialogTitle>
         <DialogDescription className="sr-only">
@@ -163,6 +166,7 @@ export function PurchaseReviewDialog({
                 canManage={canManage}
                 onDone={finish}
                 onRefresh={refresh}
+                onDirtyChange={onDirtyChange}
               />
             </div>
           ) : null}

@@ -409,6 +409,12 @@ export function FinanceView({
   const [purchaseReviewId, setPurchaseReviewId] = React.useState<string | null>(
     initialPurchaseId ?? null
   )
+  const [purchaseReviewOpen, setPurchaseReviewOpen] = React.useState(
+    Boolean(initialPurchaseId)
+  )
+  const [purchaseReviewDirty, setPurchaseReviewDirty] = React.useState(false)
+  const [pendingPurchaseReviewId, setPendingPurchaseReviewId] =
+    React.useState<string | null>(null)
   const [accountOpen, setAccountOpen] = React.useState(false)
   const [categoryOpen, setCategoryOpen] = React.useState(false)
   const [voidTarget, setVoidTarget] = React.useState<FinanceEntry | null>(null)
@@ -504,13 +510,43 @@ export function FinanceView({
   ].filter((row) => row.value !== 0)
 
   function openPurchaseReview(id: string) {
+    if (purchaseReviewId && purchaseReviewId !== id && purchaseReviewDirty) {
+      setPendingPurchaseReviewId(id)
+      return
+    }
+
+    if (purchaseReviewId !== id) {
+      setPurchaseReviewDirty(false)
+    }
+
     setPurchaseReviewId(id)
+    setPurchaseReviewOpen(true)
     router.refresh()
   }
 
-  function closePurchaseReview() {
-    setPurchaseReviewId(null)
+  function discardPurchaseDraft() {
+    if (!pendingPurchaseReviewId) return
 
+    setPurchaseReviewDirty(false)
+    setPurchaseReviewId(pendingPurchaseReviewId)
+    setPurchaseReviewOpen(true)
+    setPendingPurchaseReviewId(null)
+  }
+
+  function closePurchaseReview() {
+    setPurchaseReviewOpen(false)
+    clearPurchaseQueryParam()
+  }
+
+  function finishPurchaseReview() {
+    setPurchaseReviewOpen(false)
+    setPurchaseReviewId(null)
+    setPurchaseReviewDirty(false)
+    setPendingPurchaseReviewId(null)
+    clearPurchaseQueryParam()
+  }
+
+  function clearPurchaseQueryParam() {
     if (typeof window === "undefined") return
 
     const params = new URLSearchParams(window.location.search)
@@ -1347,14 +1383,43 @@ export function FinanceView({
       {purchaseReviewId ? (
         <PurchaseReviewDialog
           key={purchaseReviewId}
-          open
+          open={purchaseReviewOpen}
           purchaseId={purchaseReviewId}
           canManage={canManagePurchases}
           onOpenChange={(open) => {
-            if (!open) closePurchaseReview()
+            if (open) setPurchaseReviewOpen(true)
+            else closePurchaseReview()
           }}
+          onFinished={finishPurchaseReview}
+          onDirtyChange={setPurchaseReviewDirty}
         />
       ) : null}
+
+      <AlertDialog
+        open={Boolean(pendingPurchaseReviewId)}
+        onOpenChange={(open) => {
+          if (!open) setPendingPurchaseReviewId(null)
+        }}
+      >
+        <AlertDialogContent size="sm">
+          <AlertDialogHeader>
+            <AlertDialogMedia className="bg-amber-500/10 text-amber-600 dark:bg-amber-400/20 dark:text-amber-400">
+              <TriangleAlertIcon />
+            </AlertDialogMedia>
+            <AlertDialogTitle>Cambios sin aprobar</AlertDialogTitle>
+            <AlertDialogDescription>
+              Tienes cambios sin aprobar en otra compra. Si abres esta, se
+              descartarán.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction onClick={discardPurchaseDraft}>
+              Descartar y abrir
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <AlertDialog
         open={Boolean(voidTarget)}

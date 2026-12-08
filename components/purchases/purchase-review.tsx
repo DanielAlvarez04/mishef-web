@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useTransition } from "react"
+import { useEffect, useState, useTransition } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import {
@@ -18,7 +18,6 @@ import {
   approvePurchase,
   extractTicket,
   rejectPurchase,
-  reviewPurchase,
   type PurchaseItemInput,
   type ReviewInput,
 } from "@/app/(app)/purchases/actions"
@@ -166,6 +165,7 @@ export function PurchaseReview({
   canManage,
   onDone,
   onRefresh,
+  onDirtyChange,
 }: {
   purchase: PurchaseDetail
   suppliers: Supplier[]
@@ -173,6 +173,7 @@ export function PurchaseReview({
   canManage: boolean
   onDone?: () => void
   onRefresh?: () => void
+  onDirtyChange?: (dirty: boolean) => void
 }) {
   const router = useRouter()
   const [pending, startTransition] = useTransition()
@@ -259,6 +260,17 @@ export function PurchaseReview({
   const unmapped = items.filter(
     (item) => Number(item.lineTotalGross) > 0 && !item.ingredientId
   ).length
+  const dirty =
+    supplierId !== (purchase.supplierId ?? "") ||
+    !sameText(folio, purchase.folio) ||
+    purchasedAt !== purchase.purchasedAt.slice(0, 10) ||
+    !sameNumber(total, purchase.total) ||
+    !sameText(notes, purchase.notes) ||
+    normalizeItems(items) !== normalizeItems(toDraft(purchase.items))
+
+  useEffect(() => {
+    onDirtyChange?.(dirty)
+  }, [dirty, onDirtyChange])
 
   function updateItem(key: string, patch: Partial<DraftItem>) {
     setItems((current) =>
@@ -418,29 +430,7 @@ export function PurchaseReview({
       }))
     }
 
-    return Object.keys(patch).length > 0 ? patch : null
-  }
-
-  function save() {
-    const patch = buildPatch()
-
-    if (!patch) {
-      toast.info("Sin cambios")
-      return
-    }
-
-    startTransition(async () => {
-      const result = await reviewPurchase(purchase.id, patch)
-
-      if (!result.ok) {
-        toast.error(result.message ?? "No pudimos guardar la revisión")
-        return
-      }
-
-      toast.success("Revisión guardada")
-      if (onDone) onDone()
-      else router.refresh()
-    })
+    return patch
   }
 
   function reExtract() {
@@ -475,8 +465,12 @@ export function PurchaseReview({
       return
     }
 
+    const patch = buildPatch()
+
+    if (!patch) return
+
     startTransition(async () => {
-      const result = await approvePurchase(purchase.id)
+      const result = await approvePurchase(purchase.id, patch)
 
       if (!result.ok) {
         toast.error(result.message ?? "No pudimos aprobar el ticket")
@@ -1039,18 +1033,16 @@ export function PurchaseReview({
             <XIcon data-icon="inline-start" />
             Rechazar
           </Button>
-          <Button variant="secondary" onClick={save} disabled={pending}>
-            {pending ? (
-              <Loader2Icon data-icon="inline-start" className="animate-spin" />
-            ) : null}
-            Guardar cambios
-          </Button>
           <Button
             onClick={() => setConfirmApprove(true)}
             disabled={pending || items.length === 0}
           >
-            <CheckIcon data-icon="inline-start" />
-            Aprobar y entrar al inventario
+            {pending ? (
+              <Loader2Icon data-icon="inline-start" className="animate-spin" />
+            ) : (
+              <CheckIcon data-icon="inline-start" />
+            )}
+            {pending ? "Guardando y aprobando…" : "Aprobar y entrar al inventario"}
           </Button>
         </div>
       ) : null}
@@ -1063,9 +1055,10 @@ export function PurchaseReview({
             </AlertDialogMedia>
             <AlertDialogTitle>¿Aprobar esta compra?</AlertDialogTitle>
             <AlertDialogDescription>
-              Se crearán {items.length} movimiento(s) de inventario por $
-              {money.format(linesTotal)} y el costo de cada insumo se
-              actualizará al de este ticket. No se puede deshacer.
+              Se guardará el mapeo actual y se crearán {items.length}{" "}
+              movimiento(s) de inventario por ${money.format(linesTotal)}. El
+              costo de cada insumo se actualizará al de este ticket. No se puede
+              deshacer.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

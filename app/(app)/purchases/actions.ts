@@ -142,11 +142,12 @@ export async function reviewPurchase(
   ])
 }
 
-/** Aprueba el ticket: crea un movimiento de inventario por línea. */
+/** Aprueba el ticket: guarda la revisión y crea un movimiento por línea. */
 export async function approvePurchase(
-  id: string
+  id: string,
+  input: ReviewInput = {}
 ): Promise<ActionResult<PurchaseDetail>> {
-  return mutateApi(`/purchases/${id}/approve`, "POST", {}, [
+  return mutateApi(`/purchases/${id}/approve`, "POST", input, [
     "/purchases",
     `/purchases/${id}`,
     "/inventory",
