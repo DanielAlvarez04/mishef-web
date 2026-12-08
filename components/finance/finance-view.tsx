@@ -240,6 +240,14 @@ function EntriesTable({
                   {entry.kind === "EXPENSE" ? "Gasto" : "Ingreso"}
                   {entry.supplier ? ` · ${entry.supplier.name}` : ""}
                 </span>
+                {Number(entry.tax) > 0 || Number(entry.ieps) > 0 ? (
+                  <span className="block text-[11px] text-muted-foreground">
+                    IVA {money(entry.tax)}
+                    {Number(entry.ieps) > 0
+                      ? ` · IEPS ${money(entry.ieps)}`
+                      : ""}
+                  </span>
+                ) : null}
               </td>
               <td className="px-4 py-2 text-muted-foreground">
                 {entry.category?.name ?? "Sin categoría"}
@@ -390,6 +398,7 @@ export function FinanceView({
       "Estado",
       "Subtotal",
       "IVA",
+      "IEPS",
       "Total",
       "Referencia",
     ]
@@ -405,6 +414,7 @@ export function FinanceView({
         FINANCE_STATUS_LABELS[entry.status],
         entry.subtotal,
         entry.tax,
+        entry.ieps,
         entry.total,
         entry.reference ?? "",
       ]

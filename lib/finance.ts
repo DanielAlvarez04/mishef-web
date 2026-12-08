@@ -59,6 +59,7 @@ export interface FinanceEntry {
   paidAt: string | null
   subtotal: string
   tax: string
+  ieps: string
   total: string
   description: string
   reference: string | null
@@ -162,11 +163,15 @@ export interface FinanceReceiptExtraction {
   rfc?: string
   folio?: string
   issuedAt?: string
+  issuedAtRaw?: string
   currency?: string
   lines?: FinanceReceiptLine[]
   subtotal?: number
   discounts?: number
   tax?: number
+  ivaPrinted?: number
+  iepsPrinted?: number
+  taxLabel?: string
   total?: number
   paymentMethod?: string
   confidence?: number

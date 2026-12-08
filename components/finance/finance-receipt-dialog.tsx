@@ -184,12 +184,17 @@ export function FinanceReceiptDialog({
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="sm:max-w-3xl" mobile="full">
+      <DialogContent
+        className="flex max-h-[92dvh] flex-col gap-0 overflow-hidden p-0! sm:max-w-3xl"
+        mobile="full"
+      >
+        <div className="scroll-fade-y no-scrollbar min-h-0 flex-1 overflow-y-auto p-6">
+          <div className="grid gap-6">
         <DialogHeader>
           <DialogTitle>Capturar ticket de gasto</DialogTitle>
           <DialogDescription>
-            Foto con DeepSeek o PDF con Claude Haiku. Siempre revisas los datos
-            antes de crear el gasto.
+            La IA lee la foto o el PDF; tú revisas los datos antes de crear el
+            gasto.
           </DialogDescription>
         </DialogHeader>
 
@@ -252,36 +257,21 @@ export function FinanceReceiptDialog({
                 </Button>
               </div>
             </div>
-
-            <DialogFooter>
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => onOpenChange(false)}
-                disabled={busy}
-              >
-                Cancelar
-              </Button>
-              <Button type="button" onClick={read} disabled={busy || !file}>
-                {busy ? <Loader2Icon className="animate-spin" /> : null}
-                {phase === "uploading"
-                  ? "Subiendo…"
-                  : phase === "reading"
-                    ? "Leyendo ticket…"
-                    : "Leer ticket"}
-              </Button>
-            </DialogFooter>
           </div>
         ) : (
-          <form onSubmit={approve} className="flex flex-col gap-4">
+          <form
+            id="finance-receipt-form"
+            onSubmit={approve}
+            className="flex flex-col gap-4"
+          >
             <div className="flex flex-wrap items-center gap-2">
               <Badge variant={extraction?.total ? "success" : "secondary"}>
                 {extraction?.total ? "Lectura lista" : "Captura manual"}
               </Badge>
               <span className="text-xs text-muted-foreground">
                 {receipt?.mimeType === "application/pdf"
-                  ? "PDF · Claude Haiku"
-                  : "Imagen · DeepSeek"}
+                  ? "PDF · IA"
+                  : "Imagen · IA"}
               </span>
               {receipt?.documentUrl ? (
                 <a
@@ -420,7 +410,7 @@ export function FinanceReceiptDialog({
               ) : null}
             </div>
 
-            <div className="grid gap-3 sm:grid-cols-3">
+            <div className="grid gap-3 sm:grid-cols-4">
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="receipt-subtotal">Subtotal</Label>
                 <Input
@@ -439,6 +429,16 @@ export function FinanceReceiptDialog({
                   type="number"
                   step="0.01"
                   defaultValue={extraction?.tax ?? ""}
+                />
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="receipt-ieps">IEPS</Label>
+                <Input
+                  id="receipt-ieps"
+                  name="ieps"
+                  type="number"
+                  step="0.01"
+                  defaultValue={extraction?.iepsPrinted ?? ""}
                 />
               </div>
               <div className="flex flex-col gap-1.5">
@@ -513,23 +513,40 @@ export function FinanceReceiptDialog({
                 }
               />
             </div>
-
-            <DialogFooter>
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => onOpenChange(false)}
-                disabled={busy}
-              >
-                Cancelar
-              </Button>
-              <Button type="submit" disabled={busy}>
-                {busy ? <Loader2Icon className="animate-spin" /> : null}
-                Crear gasto
-              </Button>
-            </DialogFooter>
           </form>
         )}
+          </div>
+        </div>
+
+        <DialogFooter className="mx-0 mb-0 shrink-0 rounded-none">
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => onOpenChange(false)}
+            disabled={busy}
+          >
+            Cancelar
+          </Button>
+          {phase === "pick" || phase === "uploading" || phase === "reading" ? (
+            <Button type="button" onClick={read} disabled={busy || !file}>
+              {busy ? <Loader2Icon className="animate-spin" /> : null}
+              {phase === "uploading"
+                ? "Subiendo…"
+                : phase === "reading"
+                  ? "Leyendo ticket…"
+                  : "Leer ticket"}
+            </Button>
+          ) : (
+            <Button
+              type="submit"
+              form="finance-receipt-form"
+              disabled={busy}
+            >
+              {busy ? <Loader2Icon className="animate-spin" /> : null}
+              Crear gasto
+            </Button>
+          )}
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   )

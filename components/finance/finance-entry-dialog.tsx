@@ -66,6 +66,7 @@ export function FinanceEntryDialog({
       const description = String(form.get("description") ?? "").trim()
       const total = Number(form.get("total") ?? 0)
       const tax = Number(form.get("tax") ?? 0)
+      const ieps = Number(form.get("ieps") ?? 0)
       const categoryId = String(form.get("categoryId") ?? "")
       const accountId = String(form.get("accountId") ?? "")
       const customerName = String(form.get("customerName") ?? "").trim()
@@ -76,6 +77,7 @@ export function FinanceEntryDialog({
       if (description !== entry.description) changes.description = description
       if (total !== Number(entry.total)) changes.total = total
       if (tax !== Number(entry.tax)) changes.tax = tax
+      if (ieps !== Number(entry.ieps)) changes.ieps = ieps
       if (categoryId !== (entry.category?.id ?? "")) {
         changes.categoryId = categoryId || null
       }
@@ -126,7 +128,17 @@ export function FinanceEntryDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg" mobile="full">
+      <DialogContent
+        className="flex max-h-[92dvh] flex-col gap-0 overflow-hidden p-0! sm:max-w-lg"
+        mobile="full"
+      >
+        <form
+          key={entry?.id ?? "new"}
+          onSubmit={submit}
+          className="flex min-h-0 flex-1 flex-col"
+        >
+          <div className="scroll-fade-y no-scrollbar min-h-0 flex-1 overflow-y-auto p-6">
+            <div className="grid gap-6">
         <DialogHeader>
           <DialogTitle>
             {editing
@@ -146,7 +158,6 @@ export function FinanceEntryDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <form key={entry?.id ?? "new"} onSubmit={submit} className="flex flex-col gap-4">
           <input type="hidden" name="kind" value={entryKind} />
 
           <div className="grid gap-3 sm:grid-cols-2">
@@ -226,7 +237,7 @@ export function FinanceEntryDialog({
             </div>
           </div>
 
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid gap-3 sm:grid-cols-3">
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="finance-tax">IVA incluido</Label>
               <Input
@@ -237,6 +248,18 @@ export function FinanceEntryDialog({
                 step="0.01"
                 placeholder="0.00"
                 defaultValue={entry?.tax ?? undefined}
+              />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="finance-ieps">IEPS incluido</Label>
+              <Input
+                id="finance-ieps"
+                name="ieps"
+                type="number"
+                min="0"
+                step="0.01"
+                placeholder="0.00"
+                defaultValue={entry?.ieps ?? undefined}
               />
             </div>
             <div className="flex flex-col gap-1.5">
@@ -275,7 +298,10 @@ export function FinanceEntryDialog({
             />
           </div>
 
-          <DialogFooter>
+            </div>
+          </div>
+
+          <DialogFooter className="mx-0 mb-0 shrink-0 rounded-none">
             <Button
               type="button"
               variant="outline"
