@@ -14,7 +14,6 @@ import type {
 import { mutateApi, readApi, type ActionResult } from "@/lib/server-api"
 
 const CATALOG_PATHS = ["/catalog"]
-const productPaths = (itemId: string) => ["/catalog", `/catalog/${itemId}`]
 
 function text(formData: FormData, key: string): string | undefined {
   const value = formData.get(key)
@@ -99,31 +98,6 @@ export async function createItem(
   )
 }
 
-export interface ItemUpdateInput {
-  name?: string
-  description?: string | null
-  sku?: string | null
-  categoryId?: string | null
-  price?: number
-  manualCost?: number | null
-  isCombo?: boolean
-  isActive?: boolean
-  isSoldOut?: boolean
-}
-
-/**
- * Actualiza solo los campos recibidos.
- *
- * El formulario calcula el diff antes de llamar: si no hay cambios no se hace
- * la petición y la API tampoco escribe columnas idénticas.
- */
-export async function updateItem(
-  itemId: string,
-  input: Partial<ItemUpdateInput>
-): Promise<ActionResult> {
-  return mutateApi(`/catalog/items/${itemId}`, "PATCH", input, productPaths(itemId))
-}
-
 export async function deactivateItem(id: string): Promise<ActionResult> {
   return mutateApi(`/catalog/items/${id}`, "DELETE", undefined, CATALOG_PATHS)
 }
@@ -152,22 +126,6 @@ export async function deleteItems(
 // Variantes
 // ---------------------------------------------------------------------------
 
-export async function createVariant(
-  itemId: string,
-  formData: FormData
-): Promise<ActionResult> {
-  return mutateApi(
-    `/catalog/items/${itemId}/variants`,
-    "POST",
-    {
-      name: text(formData, "name"),
-      priceAdjust: numeric(formData, "priceAdjust") ?? 0,
-      recipeFactor: numeric(formData, "recipeFactor") ?? 1,
-    },
-    productPaths(itemId)
-  )
-}
-
 export interface VariantUpdateInput {
   name?: string
   priceAdjust?: number
@@ -187,63 +145,7 @@ export async function updateVariant(
     `/catalog/items/${itemId}/variants/${variantId}`,
     "PATCH",
     input,
-    productPaths(itemId)
-  )
-}
-
-export async function deactivateVariant(
-  itemId: string,
-  variantId: string
-): Promise<ActionResult> {
-  return mutateApi(
-    `/catalog/items/${itemId}/variants/${variantId}`,
-    "DELETE",
-    undefined,
-    productPaths(itemId)
-  )
-}
-
-// ---------------------------------------------------------------------------
-// Extras
-// ---------------------------------------------------------------------------
-
-export async function createExtra(
-  itemId: string,
-  formData: FormData
-): Promise<ActionResult> {
-  const ingredientId = text(formData, "ingredientId")
-
-  return mutateApi(
-    `/catalog/items/${itemId}/extras`,
-    "POST",
-    {
-      name: text(formData, "name"),
-      price: numeric(formData, "price"),
-      ...(ingredientId
-        ? {
-            ingredients: [
-              {
-                ingredientId,
-                quantity: numeric(formData, "quantity"),
-                unit: text(formData, "unit") as UnitCode | undefined,
-              },
-            ],
-          }
-        : {}),
-    },
-    productPaths(itemId)
-  )
-}
-
-export async function deactivateExtra(
-  itemId: string,
-  extraId: string
-): Promise<ActionResult> {
-  return mutateApi(
-    `/catalog/items/${itemId}/extras/${extraId}`,
-    "DELETE",
-    undefined,
-    productPaths(itemId)
+    CATALOG_PATHS
   )
 }
 
@@ -669,7 +571,7 @@ export async function replaceExclusions(
     `/catalog/items/${itemId}/exclusions`,
     "PUT",
     { exclusions: ingredientIds.map((ingredientId) => ({ ingredientId })) },
-    productPaths(itemId)
+    CATALOG_PATHS
   )
 }
 
@@ -687,7 +589,7 @@ export async function replaceComboComponents(
     `/catalog/items/${itemId}/combo-components`,
     "PUT",
     { components },
-    productPaths(itemId)
+    CATALOG_PATHS
   )
 }
 
@@ -699,7 +601,7 @@ export async function replaceComboPromotions(
     `/catalog/items/${itemId}/promotions`,
     "PUT",
     { promotions },
-    productPaths(itemId)
+    CATALOG_PATHS
   )
 }
 

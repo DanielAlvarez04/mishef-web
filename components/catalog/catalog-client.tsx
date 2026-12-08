@@ -1,7 +1,7 @@
 "use client"
 
 import { useRouter } from "next/navigation"
-import { useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import {
   BlenderIcon,
   GroupIcon,
@@ -90,6 +90,7 @@ export function CatalogClient({
   taxRate,
   pricesIncludeTax,
   businessPrepMinutes,
+  initialEditId,
 }: {
   recipes: Recipe[]
   articles: ArticleListItem[]
@@ -107,6 +108,8 @@ export function CatalogClient({
   pricesIncludeTax: boolean
   /** Tiempo de preparación del negocio, usado como placeholder. */
   businessPrepMinutes: number
+  /** Artículo a abrir en el diálogo (enlaces desde Finanzas u otros). */
+  initialEditId?: string
 }) {
   const router = useRouter()
   const rowForm = useActionForm(() => router.refresh())
@@ -114,28 +117,52 @@ export function CatalogClient({
   // conservar presentaciones, opciones y precio al cambiar de chip.
   const visibleArticles = articles.filter((article) => !article.isArchived)
   const regularArticles = visibleArticles.filter((article) => !article.isCombo)
+  const initialArticle = initialEditId
+    ? (articles.find((article) => article.id === initialEditId) ?? null)
+    : null
+  const initialRecipe = initialArticle
+    ? (recipes.find(
+        (recipe) => recipe.itemId === initialArticle.id && !recipe.variantId
+      ) ?? null)
+    : null
 
   // La pestaña se recuerda entre visitas (incluida la vuelta desde Cocina).
   const [tab, setTab] = usePersistentTab(
     "catalog-tab",
     CATALOG_TABS,
-    "articulos"
+    initialArticle?.isCombo ? "combos" : "articulos"
   )
   const [showKpis, setShowKpis] = usePersistentBoolean("catalog-show-kpis")
-  const [dialogOpen, setDialogOpen] = useState(false)
+  const [dialogOpen, setDialogOpen] = useState(
+    Boolean(initialArticle) && canManage
+  )
   // Se monta en el primer uso y se queda montado: cerrar por accidente no
   // borra lo que el usuario llevaba capturado.
-  const [dialogMounted, setDialogMounted] = useState(false)
+  const [dialogMounted, setDialogMounted] = useState(
+    Boolean(initialArticle) && canManage
+  )
   // Fuerza un formulario limpio la próxima vez que se abra después de guardar.
   const [dialogEpoch, setDialogEpoch] = useState(0)
   const dialogSavedRef = useRef(false)
-  const [initialSaveAs, setInitialSaveAs] =
-    useState<ProductSaveAs>("article")
-  const [editingArticle, setEditingArticle] = useState<ArticleListItem | null>(
-    null
+  const deepLinkTabRef = useRef(false)
+  const [initialSaveAs, setInitialSaveAs] = useState<ProductSaveAs>(
+    initialArticle?.isCombo ? "combo" : "article"
   )
-  const [editingRecipe, setEditingRecipe] = useState<Recipe | null>(null)
+  const [editingArticle, setEditingArticle] = useState<ArticleListItem | null>(
+    initialArticle
+  )
+  const [editingRecipe, setEditingRecipe] = useState<Recipe | null>(
+    initialRecipe
+  )
   const [producing, setProducing] = useState<Recipe | null>(null)
+
+  // Enlaces profundos (`?edit=...`) abren el diálogo y dejan visible la
+  // pestaña del tipo de artículo, aunque haya otra pestaña persistida.
+  useEffect(() => {
+    if (!initialArticle || deepLinkTabRef.current) return
+    deepLinkTabRef.current = true
+    setTab(initialArticle.isCombo ? "combos" : "articulos")
+  }, [initialArticle, setTab])
 
   const [importOpen, setImportOpen] = useState(false)
   // Confirmación de acciones destructivas sobre recetas.
@@ -538,7 +565,19 @@ export function CatalogClient({
           key={`${editingArticle?.id ?? editingRecipe?.id ?? "new"}-${dialogEpoch}`}
           open={dialogOpen}
           onOpenChange={(open) => {
-            if (!open) setDialogOpen(false)
+            if (!open) {
+              setDialogOpen(false)
+              if (
+                initialEditId &&
+                window.location.search.includes("edit=")
+              ) {
+                window.history.replaceState(
+                  window.history.state,
+                  "",
+                  "/catalog"
+                )
+              }
+            }
           }}
           article={editingArticle}
           recipe={editingRecipe}

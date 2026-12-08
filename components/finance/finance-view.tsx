@@ -342,6 +342,7 @@ export function FinanceView({
   canManage,
   canApprove,
   canViewReports,
+  canEditCatalog,
 }: {
   summary: FinanceSummary
   entries: FinanceEntry[]
@@ -356,6 +357,7 @@ export function FinanceView({
   canManage: boolean
   canApprove: boolean
   canViewReports: boolean
+  canEditCatalog: boolean
 }) {
   const money = useMoney()
   const router = useRouter()
@@ -556,23 +558,59 @@ export function FinanceView({
                 <summary className="cursor-pointer font-medium">
                   Ver artículos
                 </summary>
-                <ul className="mt-2 max-h-40 space-y-1 overflow-y-auto pr-2">
+                <ul className="mt-2 max-h-40 space-y-2 overflow-y-auto pr-2">
                   {summary.cogs.gaps.map((gap) => (
                     <li
                       key={`${gap.itemId}-${gap.variantId ?? "base"}`}
                       className="text-muted-foreground"
                     >
-                      <Link
-                        href={`/catalog/${gap.itemId}`}
-                        className="font-medium text-foreground underline underline-offset-2"
-                      >
-                        {gap.itemName}
-                      </Link>
+                      {canEditCatalog ? (
+                        <Link
+                          href={`/catalog?edit=${encodeURIComponent(gap.itemId)}`}
+                          className="font-medium text-foreground underline underline-offset-2"
+                        >
+                          {gap.itemName}
+                        </Link>
+                      ) : (
+                        <span className="font-medium text-foreground">
+                          {gap.itemName}
+                        </span>
+                      )}
                       {gap.variantName ? ` · ${gap.variantName}` : ""} ×{" "}
                       {gap.quantity} — {gap.reason}
+                      {gap.missing?.length ? (
+                        <ul className="mt-1 ml-4 space-y-1">
+                          {gap.missing.map((part) => (
+                            <li
+                              key={`${part.itemId}-${part.variantId ?? "base"}`}
+                            >
+                              {canEditCatalog ? (
+                                <Link
+                                  href={`/catalog?edit=${encodeURIComponent(part.itemId)}`}
+                                  className="font-medium text-foreground underline underline-offset-2"
+                                >
+                                  {part.itemName}
+                                </Link>
+                              ) : (
+                                <span className="font-medium text-foreground">
+                                  {part.itemName}
+                                </span>
+                              )}
+                              {part.variantName ? ` · ${part.variantName}` : ""}{" "}
+                              × {part.quantity} — {part.reason}
+                            </li>
+                          ))}
+                        </ul>
+                      ) : null}
                     </li>
                   ))}
                 </ul>
+                {!canEditCatalog ? (
+                  <p className="mt-2">
+                    Solo administración o inventario puede corregir la receta o
+                    el costo.
+                  </p>
+                ) : null}
               </details>
             ) : null}
           </div>

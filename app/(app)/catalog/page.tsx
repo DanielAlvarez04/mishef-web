@@ -22,8 +22,15 @@ import {
 import { CurrencyProvider } from "@/lib/currency"
 import { requireAnyRole } from "@/lib/session"
 
-export default async function CatalogPage() {
+export default async function CatalogPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>
+}) {
   const user = await requireAnyRole(["ADMIN", "INVENTORY_MANAGER"])
+  const params = await searchParams
+  const initialEditId =
+    typeof params.edit === "string" ? params.edit : undefined
 
   const [
     recipesResponse,
@@ -119,6 +126,7 @@ export default async function CatalogPage() {
         taxRate={user.organizationTaxRate}
         pricesIncludeTax={user.organizationPricesIncludeTax}
         businessPrepMinutes={businessPrepMinutes}
+        initialEditId={initialEditId}
       />
     </CurrencyProvider>
   )

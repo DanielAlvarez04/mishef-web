@@ -108,6 +108,14 @@ export interface FinanceSummary {
       variantName: string | null
       quantity: number
       reason: string
+      missing: Array<{
+        itemId: string
+        itemName: string
+        variantId: string | null
+        variantName: string | null
+        quantity: number
+        reason: string
+      }>
     }>
   }
   opex: number

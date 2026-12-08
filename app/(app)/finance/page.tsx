@@ -20,6 +20,7 @@ import {
   canViewFinanceReports,
 } from "@/lib/finance"
 import { requireAnyRole } from "@/lib/session"
+import { canManageCatalog } from "@/lib/catalog"
 import type { Supplier } from "@/lib/purchases"
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>
@@ -119,6 +120,7 @@ export default async function FinancePage({
       canManage={canManageFinance(user.roles)}
       canApprove={canApproveFinance(user.roles)}
       canViewReports={canViewFinanceReports(user.roles)}
+      canEditCatalog={canManageCatalog(user.roles)}
     />
   )
 }
