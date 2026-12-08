@@ -52,6 +52,22 @@ export async function createFinanceReceipt(input: {
   return mutateApi("/finance/receipts", "POST", input, [])
 }
 
+export interface FinanceReceiptClassification {
+  kind: "purchase" | "expense"
+  confidence: number
+  reason: string | null
+}
+
+export async function classifyFinanceReceipt(
+  documentKey: string,
+  mimeType: string
+): Promise<ActionResult<FinanceReceiptClassification>> {
+  return mutateApi("/finance/receipts/classify", "POST", {
+    documentKey,
+    mimeType,
+  }, [])
+}
+
 export async function extractFinanceReceipt(
   id: string
 ): Promise<ActionResult<FinanceReceipt>> {

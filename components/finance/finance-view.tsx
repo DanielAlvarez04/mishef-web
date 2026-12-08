@@ -6,9 +6,12 @@ import { useRouter } from "next/navigation"
 import {
   ArrowRightLeftIcon,
   CameraIcon,
+  ChevronDownIcon,
   DownloadIcon,
   PlusIcon,
   PrinterIcon,
+  ReceiptTextIcon,
+  ShoppingBasketIcon,
   Trash2Icon,
   TriangleAlertIcon,
 } from "lucide-react"
@@ -37,6 +40,12 @@ import {
 } from "@/components/ui/card"
 import { DateRangePicker, type DateRangePreset } from "@/components/ui/date-picker"
 import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
+import {
   Tabs,
   TabsContent,
   TabsList,
@@ -45,6 +54,7 @@ import {
 import { usePersistentTab } from "@/hooks/use-persistent-tab"
 import { useFeature } from "@/components/features-provider"
 import { TicketCapture } from "@/components/purchases/ticket-capture"
+import { PurchaseDialog } from "@/components/purchases/purchase-dialog"
 import { useMoney } from "@/lib/currency"
 import { toISODate, toLocalDate, todayISO } from "@/lib/date"
 import {
@@ -58,7 +68,11 @@ import {
   type FinanceReceipt,
   type FinanceSummary,
 } from "@/lib/finance"
-import type { PurchaseListItem, Supplier } from "@/lib/purchases"
+import type {
+  PurchaseIngredient,
+  PurchaseListItem,
+  Supplier,
+} from "@/lib/purchases"
 
 import { voidFinanceEntry } from "@/app/(app)/finance/actions"
 import {
@@ -342,6 +356,7 @@ export function FinanceView({
   receipts,
   suppliers,
   purchases,
+  purchaseIngredients,
   rangeLabel,
   from,
   to,
@@ -359,6 +374,7 @@ export function FinanceView({
   receipts: FinanceReceipt[]
   suppliers: Supplier[]
   purchases: PurchaseListItem[]
+  purchaseIngredients: PurchaseIngredient[]
   rangeLabel: string
   from: string
   to: string
@@ -385,6 +401,7 @@ export function FinanceView({
   const [entryKind, setEntryKind] = React.useState<"EXPENSE" | "OTHER_INCOME" | null>(null)
   const [transferOpen, setTransferOpen] = React.useState(false)
   const [receiptOpen, setReceiptOpen] = React.useState(false)
+  const [purchaseOpen, setPurchaseOpen] = React.useState(false)
   const [accountOpen, setAccountOpen] = React.useState(false)
   const [categoryOpen, setCategoryOpen] = React.useState(false)
   const [voidTarget, setVoidTarget] = React.useState<FinanceEntry | null>(null)
@@ -845,21 +862,44 @@ export function FinanceView({
             </div>
             <div className="flex flex-wrap gap-2">
               {canManage ? (
-                <>
-                  <Button size="sm" variant="outline" onClick={() => setReceiptOpen(true)}>
-                    <CameraIcon data-icon="inline-start" />
-                    Capturar ticket
-                  </Button>
-                  <Button size="sm" onClick={() => setEntryKind("EXPENSE")}>
+                <Button size="sm" variant="outline" onClick={() => setReceiptOpen(true)}>
+                  <CameraIcon data-icon="inline-start" />
+                  Capturar ticket
+                </Button>
+              ) : null}
+              {canManage || showPurchases ? (
+                <DropdownMenu>
+                  <DropdownMenuTrigger
+                    render={
+                      <Button size="sm" />
+                    }
+                  >
                     <PlusIcon data-icon="inline-start" />
-                    Nuevo gasto
-                  </Button>
-                </>
+                    Nuevo
+                    <ChevronDownIcon data-icon="inline-end" />
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end">
+                    {canManage ? (
+                      <DropdownMenuItem
+                        onClick={() => setEntryKind("EXPENSE")}
+                      >
+                        <ReceiptTextIcon />
+                        Gasto
+                      </DropdownMenuItem>
+                    ) : null}
+                    {showPurchases ? (
+                      <DropdownMenuItem onClick={() => setPurchaseOpen(true)}>
+                        <ShoppingBasketIcon />
+                        Compra de inventario
+                      </DropdownMenuItem>
+                    ) : null}
+                  </DropdownMenuContent>
+                </DropdownMenu>
               ) : null}
             </div>
           </div>
 
-          {showPurchases ? (
+          {showPurchases && !canManage ? (
             <details className="rounded-xl border bg-muted/10">
               <summary className="cursor-pointer px-4 py-3 text-sm font-medium">
                 Capturar compra de inventario
@@ -1206,6 +1246,7 @@ export function FinanceView({
             categories={categories}
             accounts={accounts}
             suppliers={suppliers}
+            canManagePurchases={canManagePurchases}
           />
           <FinanceTransferDialog
             open={transferOpen}
@@ -1215,6 +1256,15 @@ export function FinanceView({
           <FinanceAccountDialog open={accountOpen} onOpenChange={setAccountOpen} />
           <FinanceCategoryDialog open={categoryOpen} onOpenChange={setCategoryOpen} />
         </>
+      ) : null}
+
+      {showPurchases && purchaseOpen ? (
+        <PurchaseDialog
+          open
+          onOpenChange={setPurchaseOpen}
+          suppliers={suppliers.filter((supplier) => supplier.isActive)}
+          ingredients={purchaseIngredients}
+        />
       ) : null}
 
       <AlertDialog

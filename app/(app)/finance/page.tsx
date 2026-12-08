@@ -23,6 +23,7 @@ import { requireAnyRole } from "@/lib/session"
 import { canManageCatalog } from "@/lib/catalog"
 import {
   canManagePurchases,
+  type PurchaseIngredient,
   type PurchaseListItem,
   type Supplier,
 } from "@/lib/purchases"
@@ -74,7 +75,7 @@ export default async function FinancePage({
   })
   const tab = param(params, "tab") ?? "resumen"
 
-  const [summaryResponse, entriesResponse, accountsResponse, categoriesResponse, receiptsResponse, suppliersResponse, purchasesResponse] =
+  const [summaryResponse, entriesResponse, accountsResponse, categoriesResponse, receiptsResponse, suppliersResponse, purchasesResponse, purchaseIngredientsResponse] =
     await Promise.all([
       apiFetch(`/finance/summary?from=${range.from}&to=${range.to}`),
       apiFetch(`/finance/entries?from=${range.from}&to=${range.to}&limit=200`),
@@ -84,6 +85,9 @@ export default async function FinancePage({
       apiFetch("/suppliers"),
       canManagePurchases(user.roles)
         ? apiFetch(`/purchases?from=${range.from}&to=${range.to}`)
+        : Promise.resolve(null),
+      canManagePurchases(user.roles)
+        ? apiFetch("/purchases/ingredients")
         : Promise.resolve(null),
     ])
 
@@ -114,6 +118,9 @@ export default async function FinancePage({
   const purchases = purchasesResponse
     ? await readJson<PurchaseListItem[]>(purchasesResponse, [])
     : []
+  const purchaseIngredients = purchaseIngredientsResponse
+    ? await readJson<PurchaseIngredient[]>(purchaseIngredientsResponse, [])
+    : []
 
   return (
     <FinanceView
@@ -124,6 +131,7 @@ export default async function FinancePage({
       receipts={receipts}
       suppliers={suppliers}
       purchases={purchases}
+      purchaseIngredients={purchaseIngredients}
       rangeLabel={range.label}
       from={range.from}
       to={range.to}

@@ -4,6 +4,7 @@ import { mutateApi, readApi, type ActionResult } from "@/lib/server-api"
 import type { UnitCode } from "@/lib/catalog"
 import type {
   PurchaseDetail,
+  PurchaseIngredient,
   PurchaseItem,
   PurchaseListItem,
 } from "@/lib/purchases"
@@ -60,6 +61,10 @@ export interface PurchaseItemInput {
   ingredientId?: string | null
   quantity: number
   unit: UnitCode
+  sourceQuantity?: number
+  sourceUnit?: UnitCode
+  aliasQuantity?: number
+  aliasUnit?: UnitCode
   unitCostGross: number
   lineTotalGross: number
   confidence?: number
@@ -73,6 +78,44 @@ export interface ReviewInput {
   total?: number
   notes?: string | null
   items?: PurchaseItemInput[]
+}
+
+export interface CreatePurchaseInput {
+  supplierId?: string | null
+  folio?: string | null
+  purchasedAt: string
+  subtotal?: number
+  tax?: number
+  total: number
+  notes?: string | null
+  items: PurchaseItemInput[]
+}
+
+/** Compra manual: se crea en revisión y se aprueba desde el detalle. */
+export async function createPurchase(
+  input: CreatePurchaseInput
+): Promise<ActionResult<PurchaseDetail>> {
+  return mutateApi("/purchases", "POST", input, ["/purchases", "/finance"])
+}
+
+/** Insumos activos para mapear una compra (purchases:read). */
+export async function getPurchaseIngredients(): Promise<
+  ActionResult<PurchaseIngredient[]>
+> {
+  return readApi("/purchases/ingredients")
+}
+
+/** Crea un insumo mínimo desde la revisión de compras (purchases:manage). */
+export async function createPurchaseIngredient(input: {
+  name: string
+  displayUnit: UnitCode
+  unitCost?: number
+  currentStock?: number
+}): Promise<ActionResult<PurchaseIngredient>> {
+  return mutateApi("/purchases/ingredients", "POST", input, [
+    "/purchases",
+    "/inventory",
+  ])
 }
 
 /** Guarda la revisión parcial (solo los campos que cambiaron). */

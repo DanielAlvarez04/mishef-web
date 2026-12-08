@@ -15,9 +15,9 @@ import { apiFetch } from "@/lib/api"
 import {
   canManagePurchases,
   type PurchaseDetail,
+  type PurchaseIngredient,
   type Supplier,
 } from "@/lib/purchases"
-import type { Ingredient } from "@/lib/catalog"
 import { requireAnyRole } from "@/lib/session"
 
 export default async function PurchaseDetailPage({
@@ -36,7 +36,7 @@ export default async function PurchaseDetailPage({
     await Promise.all([
       apiFetch(`/purchases/${id}`),
       apiFetch("/suppliers"),
-      apiFetch("/inventory/ingredients"),
+      apiFetch("/purchases/ingredients"),
     ])
 
   if (purchaseResponse.status === 404) notFound()
@@ -62,7 +62,7 @@ export default async function PurchaseDetailPage({
     ? ((await suppliersResponse.json()) as Supplier[])
     : []
   const ingredients = ingredientsResponse.ok
-    ? ((await ingredientsResponse.json()) as Ingredient[])
+    ? ((await ingredientsResponse.json()) as PurchaseIngredient[])
     : []
 
   return (
@@ -78,7 +78,7 @@ export default async function PurchaseDetailPage({
       <PurchaseReview
         purchase={purchase}
         suppliers={suppliers.filter((supplier) => supplier.isActive)}
-        ingredients={ingredients.filter((ingredient) => ingredient.isActive)}
+        ingredients={ingredients}
         canManage={canManagePurchases(user.roles)}
       />
     </div>

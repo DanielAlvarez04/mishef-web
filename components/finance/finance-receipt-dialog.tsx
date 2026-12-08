@@ -2,15 +2,23 @@
 
 import * as React from "react"
 import { useRouter } from "next/navigation"
-import { CameraIcon, FileTextIcon, Loader2Icon, UploadIcon } from "lucide-react"
+import {
+  CameraIcon,
+  FileTextIcon,
+  Loader2Icon,
+  ShoppingBasketIcon,
+  UploadIcon,
+} from "lucide-react"
 import { toast } from "sonner"
 
 import {
   approveFinanceReceipt,
+  classifyFinanceReceipt,
   createFinanceReceipt,
   extractFinanceReceipt,
   presignFinanceReceipt,
 } from "@/app/(app)/finance/actions"
+import { createTicket } from "@/app/(app)/purchases/actions"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
@@ -50,7 +58,14 @@ import type {
 } from "@/lib/finance"
 import type { Supplier } from "@/lib/purchases"
 
-type Phase = "pick" | "uploading" | "reading" | "review" | "saving"
+type Phase =
+  | "pick"
+  | "uploading"
+  | "classifying"
+  | "classify"
+  | "reading"
+  | "review"
+  | "saving"
 
 export function FinanceReceiptDialog({
   open,
@@ -58,12 +73,14 @@ export function FinanceReceiptDialog({
   categories,
   accounts,
   suppliers,
+  canManagePurchases,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   categories: FinanceCategory[]
   accounts: FinanceAccount[]
   suppliers: Supplier[]
+  canManagePurchases: boolean
 }) {
   const router = useRouter()
   const [phase, setPhase] = React.useState<Phase>("pick")
@@ -73,6 +90,15 @@ export function FinanceReceiptDialog({
     React.useState<FinanceReceiptExtraction | null>(null)
   const [mapping, setMapping] = React.useState<FinanceReceiptMapping | null>(null)
   const [supplierId, setSupplierId] = React.useState("")
+  const [documentKey, setDocumentKey] = React.useState<string | null>(null)
+  const [documentMime, setDocumentMime] = React.useState<string>("image/jpeg")
+  const [detectedKind, setDetectedKind] = React.useState<
+    "purchase" | "expense"
+  >("expense")
+  const [detectedConfidence, setDetectedConfidence] = React.useState(0)
+  const [detectedReason, setDetectedReason] = React.useState<string | null>(
+    null
+  )
   const cameraRef = React.useRef<HTMLInputElement>(null)
   const fileRef = React.useRef<HTMLInputElement>(null)
   const selectableCategories = categories.filter(
@@ -104,6 +130,11 @@ export function FinanceReceiptDialog({
       setExtraction(null)
       setMapping(null)
       setSupplierId("")
+      setDocumentKey(null)
+      setDocumentMime("image/jpeg")
+      setDetectedKind("expense")
+      setDetectedConfidence(0)
+      setDetectedReason(null)
       if (cameraRef.current) cameraRef.current.value = ""
       if (fileRef.current) fileRef.current.value = ""
     }
@@ -140,14 +171,45 @@ export function FinanceReceiptDialog({
       return
     }
 
+    setDocumentKey(presign.data.key)
+    setDocumentMime(file.type || "image/jpeg")
+    setPhase("classifying")
+
+    const classification = await classifyFinanceReceipt(
+      presign.data.key,
+      file.type || "image/jpeg"
+    )
+    const kind =
+      classification.ok && classification.data?.kind === "purchase"
+        ? "purchase"
+        : "expense"
+
+    setDetectedKind(kind)
+    setDetectedConfidence(
+      classification.ok ? (classification.data?.confidence ?? 0) : 0
+    )
+    setDetectedReason(
+      classification.ok
+        ? (classification.data?.reason ?? null)
+        : "No se pudo clasificar; se tratará como gasto"
+    )
+
+    if (!classification.ok) {
+      toast.info("No se pudo clasificar el ticket. Elige el tipo.")
+    }
+
+    setPhase("classify")
+  }
+
+  async function processExpense(key: string, mimeType: string) {
     const created = await createFinanceReceipt({
-      documentKey: presign.data.key,
-      mimeType: file.type,
+      documentKey: key,
+      mimeType,
     })
 
     if (!created.ok || !created.data) {
       toast.error(created.message ?? "No se pudo registrar el ticket")
-      setPhase("pick")
+      setPhase("classify")
       return
     }
 
@@ -175,6 +237,52 @@ export function FinanceReceiptDialog({
     setPhase("review")
   }
 
+  function continueAs(kind: "purchase" | "expense") {
+    if (!documentKey) return
+
+    if (kind === "purchase") {
+      if (!canManagePurchases) {
+        toast.error(
+          "No tienes permisos para registrar compras. Pide a un administrador o inventario."
+        )
+        return
+      }
+
+      if (documentMime === "application/pdf") {
+        toast.error(
+          "Las compras de inventario se capturan con foto. Los PDF se registran como gasto."
+        )
+        return
+      }
+
+      setPhase("saving")
+
+      void (async () => {
+        const ticket = await createTicket({
+          documentKey,
+          documentMime,
+        })
+
+        if (!ticket.ok || !ticket.data) {
+          toast.error(
+            ticket.message ?? "No se pudo registrar la compra desde el ticket"
+          )
+          setPhase("classify")
+          return
+        }
+
+        toast.info("Ticket enviado a Compras para revisar el inventario")
+        onOpenChange(false)
+        router.push(`/purchases/${ticket.data.id}`)
+      })()
+
+      return
+    }
+
+    setPhase("reading")
+    void processExpense(documentKey, documentMime)
+  }
+
   function approve(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (!receipt) return
@@ -197,7 +305,11 @@ export function FinanceReceiptDialog({
     })()
   }
 
-  const busy = phase === "uploading" || phase === "reading" || phase === "saving"
+  const busy =
+    phase === "uploading" ||
+    phase === "classifying" ||
+    phase === "reading" ||
+    phase === "saving"
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
@@ -215,7 +327,10 @@ export function FinanceReceiptDialog({
               </DialogDescription>
             </DialogHeader>
 
-            {phase === "pick" || phase === "uploading" || phase === "reading" ? (
+            {phase === "pick" ||
+            phase === "uploading" ||
+            phase === "classifying" ||
+            phase === "reading" ? (
               <div className="flex flex-col gap-4">
                 <input
                   ref={cameraRef}
@@ -265,6 +380,69 @@ export function FinanceReceiptDialog({
                       Subir archivo
                     </Button>
                   </div>
+                </div>
+              </div>
+            ) : phase === "classify" ? (
+              <div className="flex flex-col items-center gap-3 rounded-xl border bg-muted/10 p-6 text-center">
+                <Badge
+                  variant={detectedKind === "purchase" ? "default" : "secondary"}
+                >
+                  {detectedKind === "purchase"
+                    ? "Compra de inventario"
+                    : "Gasto"}
+                </Badge>
+                <p className="text-sm">
+                  La IA detectó{" "}
+                  <span className="font-medium">
+                    {detectedKind === "purchase"
+                      ? "una compra de inventario"
+                      : "un gasto"}
+                  </span>
+                  {detectedConfidence > 0
+                    ? ` (${Math.round(detectedConfidence * 100)}% de confianza)`
+                    : ""}
+                  .
+                </p>
+                {detectedReason ? (
+                  <p className="max-w-md text-xs text-muted-foreground">
+                    {detectedReason}
+                  </p>
+                ) : null}
+                {!canManagePurchases ? (
+                  <p className="text-xs text-muted-foreground">
+                    No tienes permisos para registrar compras; pide a un
+                    administrador o a inventario.
+                  </p>
+                ) : null}
+                {documentMime === "application/pdf" ? (
+                  <p className="text-xs text-muted-foreground">
+                    Los PDF se registran como gasto. Para una compra,
+                    captura una foto del ticket.
+                  </p>
+                ) : null}
+                <div className="flex flex-wrap justify-center gap-2">
+                  <Button
+                    type="button"
+                    variant={detectedKind === "expense" ? "default" : "outline"}
+                    onClick={() => continueAs("expense")}
+                    disabled={busy}
+                  >
+                    <FileTextIcon data-icon="inline-start" />
+                    Es un gasto
+                  </Button>
+                  {canManagePurchases && documentMime !== "application/pdf" ? (
+                    <Button
+                      type="button"
+                      variant={
+                        detectedKind === "purchase" ? "default" : "outline"
+                      }
+                      onClick={() => continueAs("purchase")}
+                      disabled={busy}
+                    >
+                      <ShoppingBasketIcon data-icon="inline-start" />
+                      Es una compra
+                    </Button>
+                  ) : null}
                 </div>
               </div>
             ) : (
@@ -581,16 +759,21 @@ export function FinanceReceiptDialog({
           >
             Cancelar
           </Button>
-          {phase === "pick" || phase === "uploading" || phase === "reading" ? (
+          {phase === "pick" ||
+          phase === "uploading" ||
+          phase === "classifying" ||
+          phase === "reading" ? (
             <Button type="button" onClick={read} disabled={busy || !file}>
               {busy ? <Loader2Icon className="animate-spin" /> : null}
               {phase === "uploading"
                 ? "Subiendo…"
-                : phase === "reading"
-                  ? "Leyendo ticket…"
-                  : "Leer ticket"}
+                : phase === "classifying"
+                  ? "Clasificando…"
+                  : phase === "reading"
+                    ? "Leyendo ticket…"
+                    : "Leer ticket"}
             </Button>
-          ) : (
+          ) : phase === "classify" ? null : (
             <Button type="submit" form="finance-receipt-form" disabled={busy}>
               {busy ? <Loader2Icon className="animate-spin" /> : null}
               Crear gasto

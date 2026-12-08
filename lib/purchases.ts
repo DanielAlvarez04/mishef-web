@@ -81,12 +81,23 @@ export interface PurchaseItem {
   ingredientId: string | null
   quantity: string
   unit: UnitCode
+  sourceQuantity: string | null
+  sourceUnit: UnitCode | null
+  aliasQuantity: string | null
+  aliasUnit: UnitCode | null
   unitCostGross: string
   lineTotalGross: string
   confidence: string | null
   mappingSource: string | null
   taxRate: string | null
   taxAmount: string | null
+}
+
+/** Datos mínimos del insumo que necesita la revisión de compras. */
+export interface PurchaseIngredient {
+  id: string
+  name: string
+  displayUnit: UnitCode
 }
 
 export interface PurchaseListItem {

@@ -22,6 +22,7 @@ import {
   type PurchaseItemInput,
   type ReviewInput,
 } from "@/app/(app)/purchases/actions"
+import { updateSupplier } from "@/app/(app)/suppliers/actions"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -42,13 +43,21 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card"
+import {
+  Combobox,
+  ComboboxContent,
+  ComboboxEmpty,
+  ComboboxInput,
+  ComboboxItem,
+  ComboboxList,
+} from "@/components/ui/combobox"
 import { Field, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import {
   UNIT_CODES,
+  convertUnitValue,
   unitLabel,
-  type Ingredient,
   type UnitCode,
 } from "@/lib/catalog"
 import { sameNumber, sameText } from "@/lib/diff"
@@ -57,16 +66,21 @@ import {
   purchaseStatusLabel,
   purchaseStatusVariant,
   type PurchaseDetail,
+  type PurchaseIngredient,
   type PurchaseItem,
   type Supplier,
 } from "@/lib/purchases"
+import { QuickIngredientDialog } from "./quick-ingredient-dialog"
+import { QuickSupplierDialog } from "./quick-supplier-dialog"
 
 interface DraftItem {
   key: string
   rawDescription: string
   ingredientId: string
-  quantity: string
-  unit: UnitCode
+  sourceQuantity: string
+  sourceUnit: UnitCode
+  aliasQuantity: string
+  aliasUnit: UnitCode
   lineTotalGross: string
   confidence?: number
   mappingSource?: string
@@ -86,8 +100,10 @@ function toDraft(items: PurchaseItem[]): DraftItem[] {
     key: item.id,
     rawDescription: item.rawDescription,
     ingredientId: item.ingredientId ?? "",
-    quantity: item.quantity,
-    unit: item.unit,
+    sourceQuantity: item.sourceQuantity ?? item.quantity,
+    sourceUnit: item.sourceUnit ?? item.unit,
+    aliasQuantity: item.aliasQuantity ?? "1",
+    aliasUnit: item.aliasUnit ?? item.unit,
     lineTotalGross: item.lineTotalGross,
     confidence:
       item.confidence === null ? undefined : Number(item.confidence),
@@ -95,8 +111,18 @@ function toDraft(items: PurchaseItem[]): DraftItem[] {
   }))
 }
 
+function inventoryQuantityOf(item: DraftItem): number {
+  const source = Number(item.sourceQuantity)
+  const factor = Number(item.aliasQuantity)
+
+  if (!Number.isFinite(source) || source <= 0) return 0
+  if (!Number.isFinite(factor) || factor <= 0) return 0
+
+  return source * factor
+}
+
 function unitCostOf(item: DraftItem): number {
-  const quantity = Number(item.quantity)
+  const quantity = inventoryQuantityOf(item)
   const total = Number(item.lineTotalGross)
 
   if (!Number.isFinite(quantity) || quantity <= 0) return 0
@@ -105,13 +131,29 @@ function unitCostOf(item: DraftItem): number {
   return total / quantity
 }
 
+/** Factor sugerido al cambiar de unidad del ticket a la del insumo. */
+function defaultAliasFactor(from: UnitCode, to: UnitCode): string {
+  const converted = convertUnitValue(1, from, to)
+  return converted === null ? "1" : String(converted)
+}
+
+function normalizeSupplierName(value: string): string {
+  return value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "")
+}
+
 function normalizeItems(items: DraftItem[]): string {
   return JSON.stringify(
     items.map((item) => ({
       rawDescription: item.rawDescription.trim(),
       ingredientId: item.ingredientId,
-      quantity: Number(item.quantity) || 0,
-      unit: item.unit,
+      sourceQuantity: Number(item.sourceQuantity) || 0,
+      sourceUnit: item.sourceUnit,
+      aliasQuantity: Number(item.aliasQuantity) || 0,
+      aliasUnit: item.aliasUnit,
       lineTotalGross: Number(item.lineTotalGross) || 0,
     }))
   )
@@ -125,11 +167,16 @@ export function PurchaseReview({
 }: {
   purchase: PurchaseDetail
   suppliers: Supplier[]
-  ingredients: Ingredient[]
+  ingredients: PurchaseIngredient[]
   canManage: boolean
 }) {
   const router = useRouter()
   const [pending, startTransition] = useTransition()
+
+  const [availableSuppliers, setAvailableSuppliers] = useState(suppliers)
+  const [availableIngredients, setAvailableIngredients] = useState(ingredients)
+  const [supplierDialogOpen, setSupplierDialogOpen] = useState(false)
+  const [ingredientTarget, setIngredientTarget] = useState<string | null>(null)
 
   const [supplierId, setSupplierId] = useState(purchase.supplierId ?? "")
   const [folio, setFolio] = useState(purchase.folio ?? "")
@@ -163,6 +210,41 @@ export function PurchaseReview({
     typeof extractedMeta?.purchasedAt === "string" &&
     extractedMeta.purchasedAt.trim().length > 0
 
+  const supplierOptions = availableSuppliers.map((supplier) => ({
+    value: supplier.id,
+    label: supplier.name,
+  }))
+  const selectedSupplier =
+    supplierOptions.find((option) => option.value === supplierId) ?? null
+  const selectedSupplierData =
+    availableSuppliers.find((supplier) => supplier.id === supplierId) ?? null
+  const normalizedDetected = detectedSupplier
+    ? normalizeSupplierName(detectedSupplier)
+    : ""
+  const selectedSupplierHasDetected =
+    selectedSupplierData && normalizedDetected
+      ? normalizeSupplierName(selectedSupplierData.name) ===
+          normalizedDetected ||
+        selectedSupplierData.aliases.some(
+          (alias) => normalizeSupplierName(alias) === normalizedDetected
+        )
+      : false
+  const ingredientOptions = availableIngredients.map((ingredient) => ({
+    value: ingredient.id,
+    label: ingredient.name,
+  }))
+  const ingredientTargetItem =
+    items.find((item) => item.key === ingredientTarget) ?? null
+  const detectedSupplierExists = normalizedDetected
+    ? availableSuppliers.some(
+        (supplier) =>
+          normalizeSupplierName(supplier.name) === normalizedDetected ||
+          supplier.aliases.some(
+            (alias) => normalizeSupplierName(alias) === normalizedDetected
+          )
+      )
+    : false
+
   const linesTotal = items.reduce(
     (sum, item) => sum + (Number(item.lineTotalGross) || 0),
     0
@@ -180,6 +262,72 @@ export function PurchaseReview({
     )
   }
 
+  function selectIngredient(key: string, ingredientId: string) {
+    const item = items.find((current) => current.key === key)
+    const ingredient = availableIngredients.find(
+      (current) => current.id === ingredientId
+    )
+
+    updateItem(key, {
+      ingredientId,
+      ...(item && ingredient
+        ? {
+            aliasUnit: ingredient.displayUnit,
+            aliasQuantity: defaultAliasFactor(
+              item.sourceUnit,
+              ingredient.displayUnit
+            ),
+          }
+        : {}),
+    })
+  }
+
+  function handleSupplierCreated(supplier: Supplier) {
+    setAvailableSuppliers((current) => [...current, supplier])
+    setSupplierId(supplier.id)
+  }
+
+  function addDetectedAlias() {
+    if (!selectedSupplierData || !detectedSupplier) return
+
+    startTransition(async () => {
+      const result = await updateSupplier(selectedSupplierData.id, {
+        aliases: [
+          ...new Set([...selectedSupplierData.aliases, detectedSupplier]),
+        ],
+      })
+
+      if (!result.ok || !result.data) {
+        toast.error(result.message ?? "No se pudo guardar el alias")
+        return
+      }
+
+      setAvailableSuppliers((current) =>
+        current.map((supplier) =>
+          supplier.id === selectedSupplierData.id ? result.data! : supplier
+        )
+      )
+      toast.success("Alias del proveedor guardado")
+    })
+  }
+
+  function handleIngredientCreated(ingredient: PurchaseIngredient) {
+    setAvailableIngredients((current) => [...current, ingredient])
+
+    if (!ingredientTarget) return
+
+    const item = items.find((current) => current.key === ingredientTarget)
+
+    updateItem(ingredientTarget, {
+      ingredientId: ingredient.id,
+      aliasUnit: ingredient.displayUnit,
+      aliasQuantity: item
+        ? defaultAliasFactor(item.sourceUnit, ingredient.displayUnit)
+        : "1",
+    })
+    setIngredientTarget(null)
+  }
+
   function addLine() {
     setItems((current) => [
       ...current,
@@ -187,8 +335,10 @@ export function PurchaseReview({
         key: `new-${Date.now()}-${current.length}`,
         rawDescription: "",
         ingredientId: "",
-        quantity: "1",
-        unit: "UNIT",
+        sourceQuantity: "1",
+        sourceUnit: "UNIT",
+        aliasQuantity: "1",
+        aliasUnit: "UNIT",
         lineTotalGross: "0",
         mappingSource: "MANUAL",
       },
@@ -223,18 +373,45 @@ export function PurchaseReview({
     }
 
     if (normalizeItems(items) !== normalizeItems(toDraft(purchase.items))) {
-      patch.items = items
-        .filter((item) => item.rawDescription.trim().length > 0)
-        .map<PurchaseItemInput>((item) => ({
-          rawDescription: item.rawDescription.trim(),
-          ingredientId: item.ingredientId || null,
-          quantity: Number(item.quantity) || 0,
-          unit: item.unit,
-          unitCostGross: Number(unitCostOf(item).toFixed(6)),
-          lineTotalGross: Number(item.lineTotalGross) || 0,
-          confidence: item.confidence,
-          mappingSource: item.mappingSource ?? "MANUAL",
-        }))
+      const draftItems = items.filter(
+        (item) => item.rawDescription.trim().length > 0
+      )
+
+      for (const item of draftItems) {
+        if (
+          Number(item.lineTotalGross) > 0 &&
+          !item.ingredientId
+        ) {
+          toast.error(`Asigna un insumo a "${item.rawDescription}".`)
+          return null
+        }
+
+        if (
+          Number(item.sourceQuantity) <= 0 ||
+          Number(item.aliasQuantity) <= 0 ||
+          inventoryQuantityOf(item) <= 0
+        ) {
+          toast.error(
+            `Revisa la cantidad de "${item.rawDescription}". Debe ser mayor a cero.`
+          )
+          return null
+        }
+      }
+
+      patch.items = draftItems.map<PurchaseItemInput>((item) => ({
+        rawDescription: item.rawDescription.trim(),
+        ingredientId: item.ingredientId || null,
+        quantity: Number(inventoryQuantityOf(item).toFixed(4)),
+        unit: item.aliasUnit,
+        sourceQuantity: Number(item.sourceQuantity),
+        sourceUnit: item.sourceUnit,
+        aliasQuantity: Number(item.aliasQuantity),
+        aliasUnit: item.aliasUnit,
+        unitCostGross: Number(unitCostOf(item).toFixed(6)),
+        lineTotalGross: Number(item.lineTotalGross) || 0,
+        confidence: item.confidence,
+        mappingSource: item.mappingSource ?? "MANUAL",
+      }))
     }
 
     return Object.keys(patch).length > 0 ? patch : null
@@ -425,34 +602,77 @@ export function PurchaseReview({
         <CardContent className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           <Field>
             <FieldLabel htmlFor="purchase-supplier">Proveedor</FieldLabel>
-            <select
-              id="purchase-supplier"
-              value={supplierId}
+            <Combobox
+              items={supplierOptions}
+              value={selectedSupplier}
+              onValueChange={(next) => setSupplierId(next?.value ?? "")}
+              isItemEqualToValue={(item, current) =>
+                item.value === current.value
+              }
               disabled={!editable}
-              onChange={(event) => setSupplierId(event.target.value)}
-              className="h-9 rounded-md border border-input bg-transparent px-3 text-sm shadow-xs outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-60"
             >
-              <option value="">Sin proveedor</option>
-              {suppliers.map((supplier) => (
-                <option key={supplier.id} value={supplier.id}>
-                  {supplier.name}
-                </option>
-              ))}
-            </select>
-            {detectedSupplier && !supplierId ? (
+              <ComboboxInput
+                id="purchase-supplier"
+                placeholder="Buscar proveedor…"
+                showClear={Boolean(supplierId)}
+                disabled={!editable}
+                className="w-full"
+              />
+              <ComboboxContent>
+                <ComboboxEmpty>Sin proveedores</ComboboxEmpty>
+                <ComboboxList>
+                  {(item: { value: string; label: string }) => (
+                    <ComboboxItem key={item.value} value={item}>
+                      {item.label}
+                    </ComboboxItem>
+                  )}
+                </ComboboxList>
+              </ComboboxContent>
+            </Combobox>
+            {editable ? (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="self-start px-0"
+                onClick={() => setSupplierDialogOpen(true)}
+              >
+                <PlusIcon data-icon="inline-start" />
+                Crear proveedor
+              </Button>
+            ) : null}
+            {!supplierId ? (
+              <p className="text-xs text-muted-foreground">
+                Sin proveedor no se guardará el alias del ticket.
+              </p>
+            ) : null}
+            {detectedSupplier && !detectedSupplierExists && !supplierId ? (
               <p className="text-xs text-muted-foreground">
                 La IA detectó{" "}
                 <span className="font-medium text-foreground">
                   {detectedSupplier}
                 </span>
                 .{" "}
-                <Link
-                  href="/suppliers"
+                <button
+                  type="button"
                   className="underline underline-offset-4"
+                  onClick={() => setSupplierDialogOpen(true)}
                 >
-                  Crear o mapear proveedor
-                </Link>
+                  Crear proveedor
+                </button>
               </p>
+            ) : null}
+            {detectedSupplier &&
+            selectedSupplierData &&
+            !selectedSupplierHasDetected ? (
+              <button
+                type="button"
+                className="self-start text-left text-xs text-muted-foreground underline underline-offset-4"
+                onClick={addDetectedAlias}
+              >
+                Agregar «{detectedSupplier}» como alias de{" "}
+                {selectedSupplierData.name}
+              </button>
             ) : null}
           </Field>
 
@@ -535,9 +755,12 @@ export function PurchaseReview({
               <thead className="bg-muted/40 text-left text-xs uppercase tracking-wide text-muted-foreground">
                 <tr>
                   <th className="px-3 py-2 font-medium">Descripción</th>
-                  <th className="px-3 py-2 font-medium">Ingrediente</th>
-                  <th className="px-3 py-2 text-right font-medium">Cantidad</th>
-                  <th className="px-3 py-2 font-medium">Unidad</th>
+                  <th className="px-3 py-2 font-medium">Insumo</th>
+                  <th className="px-3 py-2 font-medium">Ticket</th>
+                  <th className="px-3 py-2 font-medium">Conversión</th>
+                  <th className="px-3 py-2 text-right font-medium">
+                    Inventario
+                  </th>
                   <th className="px-3 py-2 text-right font-medium">
                     Costo unitario
                   </th>
@@ -546,137 +769,217 @@ export function PurchaseReview({
                 </tr>
               </thead>
               <tbody>
-                {items.map((item) => (
-                  <tr key={item.key} className="border-t align-top">
-                    <td className="px-3 py-2">
-                      {editable ? (
-                        <Input
-                          value={item.rawDescription}
-                          maxLength={300}
-                          onChange={(event) =>
-                            updateItem(item.key, {
-                              rawDescription: event.target.value,
-                            })
-                          }
-                          placeholder="Como aparece en el ticket"
-                          className="min-w-48"
-                        />
-                      ) : (
-                        <span className="font-medium">
-                          {item.rawDescription}
-                        </span>
-                      )}
-                    </td>
-                    <td className="px-3 py-2">
-                      {editable ? (
-                        <select
-                          value={item.ingredientId}
-                          onChange={(event) =>
-                            updateItem(item.key, {
-                              ingredientId: event.target.value,
-                            })
-                          }
-                          className="h-9 min-w-48 rounded-md border border-input bg-transparent px-2 text-sm shadow-xs outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
-                        >
-                          <option value="">Sin mapear</option>
-                          {ingredients.map((ingredient) => (
-                            <option key={ingredient.id} value={ingredient.id}>
-                              {ingredient.name}
-                            </option>
-                          ))}
-                        </select>
-                      ) : (
-                        <span>
-                          {ingredients.find(
-                            (ingredient) => ingredient.id === item.ingredientId
-                          )?.name ?? "Sin mapear"}
-                        </span>
-                      )}
-                    </td>
-                    <td className="px-3 py-2 text-right">
-                      {editable ? (
-                        <Input
-                          type="number"
-                          inputMode="decimal"
-                          min="0"
-                          step="0.0001"
-                          value={item.quantity}
-                          onChange={(event) =>
-                            updateItem(item.key, {
-                              quantity: event.target.value,
-                            })
-                          }
-                          className="w-24 text-right tabular-nums"
-                        />
-                      ) : (
-                        <span className="tabular-nums">
-                          {precise.format(Number(item.quantity))}
-                        </span>
-                      )}
-                    </td>
-                    <td className="px-3 py-2">
-                      {editable ? (
-                        <select
-                          value={item.unit}
-                          onChange={(event) =>
-                            updateItem(item.key, {
-                              unit: event.target.value as UnitCode,
-                            })
-                          }
-                          className="h-9 rounded-md border border-input bg-transparent px-2 text-sm shadow-xs outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
-                        >
-                          {UNIT_CODES.map((unit) => (
-                            <option key={unit} value={unit}>
-                              {unitLabel(unit)}
-                            </option>
-                          ))}
-                        </select>
-                      ) : (
-                        <span>{unitLabel(item.unit)}</span>
-                      )}
-                    </td>
-                    <td className="px-3 py-2 text-right tabular-nums text-muted-foreground">
-                      ${precise.format(unitCostOf(item))}
-                    </td>
-                    <td className="px-3 py-2 text-right">
-                      {editable ? (
-                        <Input
-                          type="number"
-                          inputMode="decimal"
-                          min="0"
-                          step="0.01"
-                          value={item.lineTotalGross}
-                          onChange={(event) =>
-                            updateItem(item.key, {
-                              lineTotalGross: event.target.value,
-                            })
-                          }
-                          className="w-28 text-right tabular-nums"
-                        />
-                      ) : (
-                        <span className="tabular-nums">
-                          ${money.format(Number(item.lineTotalGross))}
-                        </span>
-                      )}
-                    </td>
-                    {editable ? (
+                {items.map((item) => {
+                  const selectedIngredient =
+                    ingredientOptions.find(
+                      (option) => option.value === item.ingredientId
+                    ) ?? null
+
+                  return (
+                    <tr key={item.key} className="border-t align-top">
                       <td className="px-3 py-2">
-                        <Button
-                          variant="ghost"
-                          size="icon-sm"
-                          onClick={() => removeLine(item.key)}
-                          aria-label="Quitar línea"
-                        >
-                          <Trash2Icon />
-                        </Button>
+                        {editable ? (
+                          <Input
+                            value={item.rawDescription}
+                            maxLength={300}
+                            onChange={(event) =>
+                              updateItem(item.key, {
+                                rawDescription: event.target.value,
+                              })
+                            }
+                            placeholder="Como aparece en el ticket"
+                            className="min-w-48"
+                          />
+                        ) : (
+                          <span className="font-medium">
+                            {item.rawDescription}
+                          </span>
+                        )}
                       </td>
-                    ) : null}
-                  </tr>
-                ))}
+                      <td className="px-3 py-2">
+                        {editable ? (
+                          <div className="flex min-w-48 flex-col gap-1">
+                            <Combobox
+                              items={ingredientOptions}
+                              value={selectedIngredient}
+                              onValueChange={(next) =>
+                                selectIngredient(item.key, next?.value ?? "")
+                              }
+                              isItemEqualToValue={(option, current) =>
+                                option.value === current.value
+                              }
+                            >
+                              <ComboboxInput
+                                placeholder="Buscar insumo…"
+                                showClear={Boolean(item.ingredientId)}
+                                className="w-full"
+                              />
+                              <ComboboxContent>
+                                <ComboboxEmpty>Sin insumos</ComboboxEmpty>
+                                <ComboboxList>
+                                  {(option: {
+                                    value: string
+                                    label: string
+                                  }) => (
+                                    <ComboboxItem
+                                      key={option.value}
+                                      value={option}
+                                    >
+                                      {option.label}
+                                    </ComboboxItem>
+                                  )}
+                                </ComboboxList>
+                              </ComboboxContent>
+                            </Combobox>
+                            <button
+                              type="button"
+                              className="self-start text-[11px] underline underline-offset-4 text-muted-foreground"
+                              onClick={() => setIngredientTarget(item.key)}
+                            >
+                              Crear insumo
+                            </button>
+                          </div>
+                        ) : (
+                          <span>
+                            {ingredientOptions.find(
+                              (option) => option.value === item.ingredientId
+                            )?.label ?? "Sin mapear"}
+                          </span>
+                        )}
+                      </td>
+                      <td className="px-3 py-2">
+                        <div className="flex items-center gap-1">
+                          {editable ? (
+                            <>
+                              <Input
+                                type="number"
+                                inputMode="decimal"
+                                min="0"
+                                step="0.0001"
+                                value={item.sourceQuantity}
+                                onChange={(event) =>
+                                  updateItem(item.key, {
+                                    sourceQuantity: event.target.value,
+                                  })
+                                }
+                                className="w-20 text-right tabular-nums"
+                              />
+                              <select
+                                value={item.sourceUnit}
+                                onChange={(event) =>
+                                  updateItem(item.key, {
+                                    sourceUnit: event.target
+                                      .value as UnitCode,
+                                  })
+                                }
+                                className="h-8 rounded-md border border-input bg-background px-1.5 text-sm"
+                              >
+                                {UNIT_CODES.map((unit) => (
+                                  <option key={unit} value={unit}>
+                                    {unitLabel(unit)}
+                                  </option>
+                                ))}
+                              </select>
+                            </>
+                          ) : (
+                            <span className="tabular-nums">
+                              {precise.format(Number(item.sourceQuantity))}{" "}
+                              {unitLabel(item.sourceUnit)}
+                            </span>
+                          )}
+                        </div>
+                      </td>
+                      <td className="px-3 py-2">
+                        <div className="flex items-center gap-1 text-xs text-muted-foreground">
+                          <span>1 {unitLabel(item.sourceUnit)} =</span>
+                          {editable ? (
+                            <>
+                              <Input
+                                type="number"
+                                inputMode="decimal"
+                                min="0"
+                                step="0.0001"
+                                value={item.aliasQuantity}
+                                onChange={(event) =>
+                                  updateItem(item.key, {
+                                    aliasQuantity: event.target.value,
+                                  })
+                                }
+                                className="w-20 text-right tabular-nums"
+                              />
+                              <select
+                                value={item.aliasUnit}
+                                onChange={(event) =>
+                                  updateItem(item.key, {
+                                    aliasUnit: event.target
+                                      .value as UnitCode,
+                                  })
+                                }
+                                className="h-8 rounded-md border border-input bg-background px-1.5 text-sm"
+                              >
+                                {UNIT_CODES.map((unit) => (
+                                  <option key={unit} value={unit}>
+                                    {unitLabel(unit)}
+                                  </option>
+                                ))}
+                              </select>
+                            </>
+                          ) : (
+                            <span>
+                              {precise.format(Number(item.aliasQuantity))}{" "}
+                              {unitLabel(item.aliasUnit)}
+                            </span>
+                          )}
+                        </div>
+                      </td>
+                      <td className="px-3 py-2 text-right tabular-nums">
+                        {precise.format(inventoryQuantityOf(item))}{" "}
+                        {unitLabel(item.aliasUnit)}
+                      </td>
+                      <td className="px-3 py-2 text-right tabular-nums text-muted-foreground">
+                        ${precise.format(unitCostOf(item))} /{" "}
+                        {unitLabel(item.aliasUnit)}
+                      </td>
+                      <td className="px-3 py-2 text-right">
+                        {editable ? (
+                          <Input
+                            type="number"
+                            inputMode="decimal"
+                            min="0"
+                            step="0.01"
+                            value={item.lineTotalGross}
+                            onChange={(event) =>
+                              updateItem(item.key, {
+                                lineTotalGross: event.target.value,
+                              })
+                            }
+                            className="w-28 text-right tabular-nums"
+                          />
+                        ) : (
+                          <span className="tabular-nums">
+                            ${money.format(Number(item.lineTotalGross))}
+                          </span>
+                        )}
+                      </td>
+                      {editable ? (
+                        <td className="px-3 py-2">
+                          <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            onClick={() => removeLine(item.key)}
+                            aria-label="Quitar línea"
+                          >
+                            <Trash2Icon />
+                          </Button>
+                        </td>
+                      ) : null}
+                    </tr>
+                  )
+                })}
                 {items.length === 0 ? (
                   <tr>
                     <td
-                      colSpan={editable ? 7 : 6}
+                      colSpan={editable ? 8 : 7}
                       className="px-3 py-8 text-center text-sm text-muted-foreground"
                     >
                       {purchase.status === "PROCESSING"
@@ -796,6 +1099,36 @@ export function PurchaseReview({
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      {supplierDialogOpen ? (
+        <QuickSupplierDialog
+          key={detectedSupplier || "manual"}
+          open
+          onOpenChange={setSupplierDialogOpen}
+          defaultName={detectedSupplier}
+          detectedName={detectedSupplier || undefined}
+          onCreated={handleSupplierCreated}
+        />
+      ) : null}
+
+      {ingredientTargetItem ? (
+        <QuickIngredientDialog
+          key={ingredientTargetItem.key}
+          open
+          onOpenChange={(open) => {
+            if (!open) setIngredientTarget(null)
+          }}
+          defaultName={ingredientTargetItem.rawDescription}
+          defaultUnit={ingredientTargetItem.sourceUnit}
+          defaultCost={
+            Number(ingredientTargetItem.sourceQuantity) > 0
+              ? Number(ingredientTargetItem.lineTotalGross) /
+                Number(ingredientTargetItem.sourceQuantity)
+              : undefined
+          }
+          onCreated={handleIngredientCreated}
+        />
+      ) : null}
     </div>
   )
 }
