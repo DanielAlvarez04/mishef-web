@@ -115,7 +115,7 @@ export function PurchaseReviewDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
-        className="flex max-h-[92dvh] flex-col gap-0 overflow-hidden p-0! sm:max-w-5xl"
+        className="flex max-h-[92dvh] flex-col gap-0 overflow-hidden p-0! sm:max-w-7xl"
         mobile="full"
       >
         <DialogTitle className="sr-only">Revisar compra</DialogTitle>

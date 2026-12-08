@@ -102,7 +102,7 @@ const dateFormatter = new Intl.DateTimeFormat("es-MX", {
   day: "2-digit",
   month: "short",
   year: "numeric",
-  timeZone: "America/Mexico_City",
+  timeZone: "UTC",
 })
 
 function formatDate(value: string): string {
@@ -931,6 +931,7 @@ export function FinanceView({
                 {pendingPurchases.length > 0
                   ? ` ${pendingPurchases.length} compra(s) por revisar.`
                   : ""}
+                {" Incluye tickets por revisar y compras aprobadas en el periodo, aunque la fecha impresa sea anterior."}
               </p>
             </div>
             <div className="flex flex-wrap gap-2">

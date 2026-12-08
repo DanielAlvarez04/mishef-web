@@ -24,7 +24,7 @@ const dateFormatter = new Intl.DateTimeFormat("es-MX", {
   day: "2-digit",
   month: "short",
   year: "numeric",
-  timeZone: "America/Mexico_City",
+  timeZone: "UTC",
 })
 
 function formatDate(value: string): string {

@@ -85,7 +85,7 @@ export default async function FinancePage({
       apiFetch("/finance/receipts"),
       apiFetch("/suppliers"),
       canManagePurchases(user.roles)
-        ? apiFetch(`/purchases?from=${range.from}&to=${range.to}`)
+        ? apiFetch("/purchases")
         : Promise.resolve(null),
       canManagePurchases(user.roles)
         ? apiFetch("/purchases/ingredients")
@@ -117,7 +117,20 @@ export default async function FinancePage({
   const receipts = await readJson<FinanceReceipt[]>(receiptsResponse, [])
   const suppliers = await readJson<Supplier[]>(suppliersResponse, [])
   const purchases = purchasesResponse
-    ? await readJson<PurchaseListItem[]>(purchasesResponse, [])
+    ? (await readJson<PurchaseListItem[]>(purchasesResponse, [])).filter(
+        (purchase) => {
+          if (purchase.status === "REJECTED") return false
+          if (purchase.status !== "APPROVED") return true
+
+          const date = purchase.purchasedAt.slice(0, 10)
+          if (date >= range.from && date <= range.to) return true
+
+          const approved = purchase.approvedAt?.slice(0, 10)
+          return Boolean(
+            approved && approved >= range.from && approved <= range.to
+          )
+        }
+      )
     : []
   const purchaseIngredients = purchaseIngredientsResponse
     ? await readJson<PurchaseIngredient[]>(purchaseIngredientsResponse, [])
