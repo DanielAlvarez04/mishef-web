@@ -1,5 +1,13 @@
 "use client"
 
+import {
+  CheckCircle2Icon,
+  ClockIcon,
+  Loader2Icon,
+  TriangleAlertIcon,
+  XCircleIcon,
+} from "lucide-react"
+
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import type { FinanceEntry } from "@/lib/finance"
@@ -22,6 +30,22 @@ const dateFormatter = new Intl.DateTimeFormat("es-MX", {
 function formatDate(value: string): string {
   const date = new Date(value)
   return Number.isNaN(date.getTime()) ? "—" : dateFormatter.format(date)
+}
+
+function PurchaseStatusIcon({ status }: { status: PurchaseListItem["status"] }) {
+  if (status === "PROCESSING") {
+    return <Loader2Icon className="size-3.5 animate-spin" />
+  }
+  if (status === "APPROVED") {
+    return <CheckCircle2Icon className="size-3.5" />
+  }
+  if (status === "FAILED") {
+    return <TriangleAlertIcon className="size-3.5" />
+  }
+  if (status === "REJECTED") {
+    return <XCircleIcon className="size-3.5" />
+  }
+  return <ClockIcon className="size-3.5" />
 }
 
 type Row =
@@ -205,9 +229,16 @@ export function FinanceExpensesTable({
                   </Badge>
                 </td>
                 <td className="px-4 py-2">
-                  <span className="font-medium">
-                    {purchase.supplier?.name ?? "Sin proveedor"}
-                  </span>
+                  <button
+                    type="button"
+                    onClick={() => onReviewPurchase(purchase.id)}
+                    className="text-left font-medium hover:underline"
+                  >
+                    {purchase.supplier?.name ??
+                      (purchase.status === "PROCESSING"
+                        ? "Ticket en proceso"
+                        : "Compra de inventario")}
+                  </button>
                   <span className="block text-xs text-muted-foreground">
                     {purchase.folio ? `Folio ${purchase.folio} · ` : ""}
                     {purchase._count?.items ?? 0} línea(s)
@@ -216,8 +247,14 @@ export function FinanceExpensesTable({
                 <td className="px-4 py-2 text-muted-foreground">Inventario</td>
                 <td className="px-4 py-2 text-muted-foreground">—</td>
                 <td className="px-4 py-2">
-                  <Badge variant={purchaseStatusVariant(purchase.status)} size="sm">
-                    {purchaseStatusLabel(purchase.status)}
+                  <Badge
+                    variant={purchaseStatusVariant(purchase.status)}
+                    size="sm"
+                  >
+                    <span className="flex items-center gap-1">
+                      <PurchaseStatusIcon status={purchase.status} />
+                      {purchaseStatusLabel(purchase.status)}
+                    </span>
                   </Badge>
                 </td>
                 <td className="px-4 py-2 text-right tabular-nums text-destructive">

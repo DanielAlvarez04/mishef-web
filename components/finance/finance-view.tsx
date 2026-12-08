@@ -58,6 +58,7 @@ import { PurchaseDialog } from "@/components/purchases/purchase-dialog"
 import { PurchaseReviewDialog } from "@/components/purchases/purchase-review-dialog"
 import { useMoney } from "@/lib/currency"
 import { toISODate, toLocalDate, todayISO } from "@/lib/date"
+import { waitForPurchaseReady } from "@/lib/purchase-polling"
 import {
   FINANCE_ACCOUNT_LABELS,
   FINANCE_GROUP_LABELS,
@@ -421,6 +422,19 @@ export function FinanceView({
     (purchase) =>
       purchase.status !== "APPROVED" && purchase.status !== "REJECTED"
   )
+  const hasProcessingPurchases = visiblePurchases.some(
+    (purchase) => purchase.status === "PROCESSING"
+  )
+
+  React.useEffect(() => {
+    if (!hasProcessingPurchases) return
+
+    const timer = window.setInterval(() => {
+      router.refresh()
+    }, 2500)
+
+    return () => window.clearInterval(timer)
+  }, [hasProcessingPurchases, router])
 
   const expenses = entries.filter((entry) => entry.kind === "EXPENSE")
   const incomes = entries.filter((entry) => entry.kind === "OTHER_INCOME")
@@ -509,6 +523,37 @@ export function FinanceView({
       "",
       `/finance${query ? `?${query}` : ""}`
     )
+  }
+
+  function handlePurchaseCaptured(id: string) {
+    router.refresh()
+
+    const toastId = toast.loading("Leyendo el ticket con IA…")
+
+    waitForPurchaseReady(id)
+      .then(() => {
+        router.refresh()
+        toast.success("Ticket listo para revisar", {
+          id: toastId,
+          action: {
+            label: "Revisar",
+            onClick: () => openPurchaseReview(id),
+          },
+        })
+      })
+      .catch((error) => {
+        router.refresh()
+        toast.error(
+          error instanceof Error
+            ? error.message
+            : "No se pudo leer el ticket",
+          { id: toastId }
+        )
+      })
+  }
+
+  function handleManualPurchaseCreated() {
+    router.refresh()
   }
 
   function confirmVoid() {
@@ -933,7 +978,7 @@ export function FinanceView({
                 Capturar compra de inventario
               </summary>
               <div className="border-t p-4">
-                <TicketCapture onCreated={openPurchaseReview} />
+                <TicketCapture onCreated={handlePurchaseCaptured} />
               </div>
             </details>
           ) : null}
@@ -1276,7 +1321,7 @@ export function FinanceView({
             accounts={accounts}
             suppliers={suppliers}
             canManagePurchases={canManagePurchases}
-            onPurchaseCreated={openPurchaseReview}
+            onPurchaseCreated={handlePurchaseCaptured}
           />
           <FinanceTransferDialog
             open={transferOpen}
@@ -1294,7 +1339,7 @@ export function FinanceView({
           onOpenChange={setPurchaseOpen}
           suppliers={suppliers.filter((supplier) => supplier.isActive)}
           ingredients={purchaseIngredients}
-          onCreated={openPurchaseReview}
+          onCreated={handleManualPurchaseCreated}
         />
       ) : null}
 

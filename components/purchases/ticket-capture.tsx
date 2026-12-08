@@ -9,7 +9,6 @@ import {
   createTicket,
   presignTicket,
 } from "@/app/(app)/purchases/actions"
-import { waitForPurchaseReady } from "@/lib/purchase-polling"
 import { useOfflineSync } from "@/components/offline/offline-provider"
 import { Button } from "@/components/ui/button"
 import {
@@ -158,22 +157,6 @@ export function TicketCapture({
         }
 
         const purchaseId = created.data.id
-        setPhase("reading")
-
-        const ready = waitForPurchaseReady(purchaseId)
-
-        toast.promise(ready, {
-          loading: "Leyendo el ticket con IA…",
-          success: "Ticket listo para revisar",
-          error: (error) =>
-            error instanceof Error
-              ? error.message
-              : "No se pudo leer el ticket",
-        })
-
-        // Se espera a que termine de leer para abrir la revisión con datos.
-        await ready.catch(() => null)
-
         reset()
 
         if (onCreated) {
@@ -181,7 +164,7 @@ export function TicketCapture({
           return
         }
 
-        router.push(`/finance?tab=gastos&purchase=${purchaseId}`)
+        router.push("/finance?tab=gastos")
       } finally {
         setPhase("idle")
       }

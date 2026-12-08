@@ -19,7 +19,6 @@ import {
   presignFinanceReceipt,
 } from "@/app/(app)/finance/actions"
 import { createTicket } from "@/app/(app)/purchases/actions"
-import { waitForPurchaseReady } from "@/lib/purchase-polling"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
@@ -275,21 +274,6 @@ export function FinanceReceiptDialog({
         }
 
         const purchaseId = ticket.data.id
-        setPhase("reading")
-
-        const ready = waitForPurchaseReady(purchaseId)
-
-        toast.promise(ready, {
-          loading: "Leyendo el ticket con IA…",
-          success: "Ticket listo para revisar",
-          error: (error) =>
-            error instanceof Error
-              ? error.message
-              : "No se pudo leer el ticket",
-        })
-
-        await ready.catch(() => null)
-
         onOpenChange(false)
 
         if (onPurchaseCreated) {
@@ -297,7 +281,7 @@ export function FinanceReceiptDialog({
           return
         }
 
-        router.push(`/finance?tab=gastos&purchase=${purchaseId}`)
+        router.push("/finance?tab=gastos")
       })()
 
       return

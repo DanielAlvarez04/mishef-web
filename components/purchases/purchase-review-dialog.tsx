@@ -2,14 +2,18 @@
 
 import * as React from "react"
 import { useRouter } from "next/navigation"
+import { Loader2Icon } from "lucide-react"
+import { toast } from "sonner"
 
 import {
+  extractTicket,
   getPurchase,
   getPurchaseIngredients,
   getPurchaseSuppliers,
 } from "@/app/(app)/purchases/actions"
 import { PurchaseProcessingWatcher } from "@/components/purchases/purchase-processing-watcher"
 import { PurchaseReview } from "@/components/purchases/purchase-review"
+import { Button } from "@/components/ui/button"
 import {
   Dialog,
   DialogContent,
@@ -40,6 +44,7 @@ export function PurchaseReviewDialog({
   const [loading, setLoading] = React.useState(true)
   const [error, setError] = React.useState<string | null>(null)
   const [refreshKey, setRefreshKey] = React.useState(0)
+  const [retrying, startRetry] = React.useTransition()
 
   React.useEffect(() => {
     if (!purchaseId) return
@@ -91,6 +96,22 @@ export function PurchaseReviewDialog({
     setRefreshKey((current) => current + 1)
   }
 
+  function retryExtraction() {
+    if (!purchaseId) return
+
+    startRetry(async () => {
+      const result = await extractTicket(purchaseId)
+
+      if (!result.ok) {
+        toast.error(result.message ?? "No se pudo leer el ticket")
+        return
+      }
+
+      toast.success("Ticket leído")
+      refresh()
+    })
+  }
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
@@ -115,10 +136,26 @@ export function PurchaseReviewDialog({
             </div>
           ) : purchase ? (
             <div className="flex flex-col gap-4">
-              <PurchaseProcessingWatcher
-                status={purchase.status}
-                onRefresh={refresh}
-              />
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <PurchaseProcessingWatcher
+                  status={purchase.status}
+                  onRefresh={refresh}
+                />
+                {purchase.status === "PROCESSING" ? (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={retryExtraction}
+                    disabled={retrying}
+                  >
+                    {retrying ? (
+                      <Loader2Icon className="animate-spin" />
+                    ) : null}
+                    Reintentar lectura
+                  </Button>
+                ) : null}
+              </div>
               <PurchaseReview
                 purchase={purchase}
                 suppliers={suppliers}
