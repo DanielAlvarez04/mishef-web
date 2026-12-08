@@ -216,11 +216,6 @@ export default async function SettingsPage({
         storage: StorageUsage | null
       })
     : null
-  const practiceExpired =
-    user.organizationPracticeMode &&
-    user.organizationPracticeUntil !== null &&
-    !user.organizationPracticeActive
-
   const branchesResponse = admin ? await apiFetch("/branches") : null
   const branches: Branch[] = branchesResponse?.ok
     ? ((await branchesResponse.json()) as Branch[])
@@ -383,11 +378,7 @@ export default async function SettingsPage({
                 cnameTarget:
                   process.env.NEXT_PUBLIC_SAAS_ORIGIN ?? "saas.mishef.co",
               }}
-              practice={{
-                active: user.organizationPracticeActive,
-                expired: practiceExpired,
-                until: user.organizationPracticeUntil,
-              }}
+              practice={{ active: user.organizationPracticeActive }}
               logoUrl={organization?.logoUrl ?? null}
               currency={user.organizationCurrency}
             />

@@ -74,16 +74,6 @@ import { uploadOrganizationLogo } from "@/lib/uploads"
 
 const TENANT_DOMAIN = process.env.NEXT_PUBLIC_TENANT_DOMAIN ?? "mishef.co"
 
-function formatDate(value: string): string {
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) return value
-
-  return new Intl.DateTimeFormat("es-MX", {
-    dateStyle: "medium",
-    timeStyle: "short",
-  }).format(date)
-}
-
 export function BusinessCard({
   name,
   slug,
@@ -107,8 +97,6 @@ export function BusinessCard({
   }
   practice: {
     active: boolean
-    expired: boolean
-    until: string | null
   }
   logoUrl: string | null
   currency: string
@@ -528,12 +516,8 @@ export function BusinessCard({
               <p className="text-muted-foreground">Modo práctica</p>
               <p className="text-xs text-muted-foreground">
                 {practice.active
-                  ? practice.until
-                    ? `Se desactiva automáticamente el ${formatDate(practice.until)}.`
-                    : "Activo hasta que lo desactives."
-                  : practice.expired && practice.until
-                    ? `Terminó el ${formatDate(practice.until)}.`
-                    : "Capacita al equipo sin que las pruebas cuenten en los reportes."}
+                  ? "Activo hasta que lo desactives manualmente."
+                  : "Capacita al equipo sin que las pruebas cuenten en los reportes. Se activa y desactiva manualmente."}
               </p>
             </div>
           </div>

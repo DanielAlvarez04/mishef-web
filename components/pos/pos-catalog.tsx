@@ -542,6 +542,7 @@ export const PosCatalog = React.memo(function PosCatalog({
                 key={product.id}
                 data-pos-item=""
                 data-pos-id={product.id}
+                data-pos-item-name={product.name}
               >
                 <PosCatalogCard
                   product={product}

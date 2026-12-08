@@ -548,7 +548,10 @@ export function UsersTable({
             ) : null}
 
             <ButtonGroup>
-              <Button onClick={() => setCreating(true)}>
+              <Button
+                onClick={() => setCreating(true)}
+                data-tour="users-create"
+              >
                 <UserPlusIcon />
                 <span className="hidden lg:inline">Añadir usuario</span>
               </Button>

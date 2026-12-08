@@ -234,4 +234,32 @@ test.describe("POS móvil", () => {
     await expect(page.getByRole("menuitem", { name: /Ordenar/ })).toBeVisible()
     await expect(page.getByRole("menuitem", { name: /Vista/ })).toBeVisible()
   })
+
+  test("el submenú de Caja no rompe el menú de Base UI", async ({ page }) => {
+    test.skip(
+      viewportWidth(page) >= 640,
+      "El menú de herramientas aparece debajo de 640px"
+    )
+
+    const errors: string[] = []
+    page.on("pageerror", (error) => {
+      if (error.message.includes("MenuGroupContext")) {
+        errors.push(error.message)
+      }
+    })
+
+    await openRoute(page, "/pos")
+
+    await page
+      .getByRole("button", { name: "Herramientas del punto de venta" })
+      .click()
+    await page.getByRole("menuitem", { name: /Caja/ }).click()
+
+    await expect(
+      page
+        .getByRole("menuitem", { name: /Abrir caja|Cerrar caja/ })
+        .first()
+    ).toBeVisible()
+    expect(errors).toEqual([])
+  })
 })

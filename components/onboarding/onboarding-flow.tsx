@@ -42,6 +42,7 @@ import { ButtonGroup } from "@/components/ui/button-group"
 import { useActionForm } from "@/hooks/use-action-form"
 import { CURRENCY_OPTIONS } from "@/lib/currency-config"
 import { sameText } from "@/lib/diff"
+import { requestOnboardingReset } from "@/lib/onboarding-checklist"
 import { normalizeUsername } from "@/lib/username"
 import { cn } from "@/lib/utils"
 import {
@@ -390,6 +391,8 @@ export function OnboardingFlow({
   const serviceTypesForm = useActionForm(() => {})
   const goalsForm = useActionForm(() => {})
   const finishForm = useActionForm<{ redirectTo: string }>((result) => {
+    requestOnboardingReset()
+
     const target = result.data?.redirectTo
     if (target) {
       window.location.assign(target)
@@ -1122,11 +1125,10 @@ export function OnboardingFlow({
             <div className="flex items-start gap-3 rounded-xl border border-sky-500/40 bg-sky-500/10 px-5 py-4 text-left text-sm">
               <ClockIcon className="mt-0.5 size-5 shrink-0 text-sky-600 dark:text-sky-400" />
               <div className="flex flex-col gap-1">
-                <p className="font-medium">Modo práctica activo por 48 horas</p>
+                <p className="font-medium">Modo práctica activo</p>
                 <p className="text-muted-foreground">
-                  Durante las próximas 48 horas tus pruebas no contarán en los
-                  reportes de operación. Puedes desactivarlo antes en
-                  Configuración → Negocio.
+                  Tus pruebas no cuentan en los reportes de operación. Ahora se
+                  desactiva manualmente en Configuración → Negocio.
                 </p>
               </div>
             </div>

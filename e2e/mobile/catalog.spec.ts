@@ -33,7 +33,9 @@ test.describe("catálogo móvil", () => {
     expect(fieldBox!.y).toBeLessThan(imageBox!.y)
   })
 
-  test("las presentaciones son cards de 2 o 3 columnas", async ({ page }) => {
+  test("las presentaciones apilan cards en teléfono y filas en escritorio", async ({
+    page,
+  }) => {
     await openRoute(page, "/catalog")
     await page.getByRole("button", { name: /Nuevo producto/ }).first().click()
 
@@ -44,20 +46,29 @@ test.describe("catálogo móvil", () => {
       await page.locator('label[for="product-multiple"]').click()
     }
 
-    const group = page.getByRole("radiogroup", {
-      name: "Presentación principal",
-    })
-    await expect(group).toBeVisible()
+    const grid = page.locator("[data-presentation-grid]")
+    await expect(grid).toBeVisible()
 
-    const columns = await group.evaluate((element) => {
-      const value = getComputedStyle(element).gridTemplateColumns
-      return value.split(" ").filter(Boolean).length
+    const layout = await grid.evaluate((element) => {
+      const styles = getComputedStyle(element)
+      return {
+        display: styles.display,
+        columns: styles.gridTemplateColumns.split(" ").filter(Boolean).length,
+      }
     })
 
-    expect(columns).toBe(viewportWidth(page) < 640 ? 2 : 3)
-    await expect(group.getByLabel("Nombre de la presentación").first()).toBeVisible()
+    if (viewportWidth(page) < 640) {
+      expect(layout.display).toBe("grid")
+      expect(layout.columns).toBe(2)
+    } else {
+      expect(layout.display).toBe("flex")
+    }
+
     await expect(
-      group.getByRole("button", { name: /Agregar imagen|Reemplazar imagen/ }).first()
+      grid.getByLabel("Nombre de la presentación").first()
+    ).toBeVisible()
+    await expect(
+      grid.getByRole("button", { name: /Agregar imagen|Reemplazar imagen/ }).first()
     ).toBeVisible()
   })
 

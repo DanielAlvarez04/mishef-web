@@ -9,10 +9,12 @@ import { ImpersonationBanner } from "@/components/impersonation-banner"
 import { MobileTabBar } from "@/components/mobile-tab-bar"
 import { OfflineProvider } from "@/components/offline/offline-provider"
 import { InstallAppDialog } from "@/components/offline/install-app-dialog"
-import { PracticeModeWatcher } from "@/components/practice-mode-watcher"
 import { SiteHeader } from "@/components/site-header"
+import { ArticlePresentationsTour } from "@/components/tour/article-presentations-tour"
 import { FirstArticleTour } from "@/components/tour/first-article-tour"
+import { PosTour } from "@/components/tour/pos-tour"
 import { SetupChecklist } from "@/components/tour/setup-checklist"
+import { UserCreateTour } from "@/components/tour/user-create-tour"
 import { Button } from "@/components/ui/button"
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar"
 import { apiFetch } from "@/lib/api"
@@ -155,10 +157,6 @@ export default async function AppLayout({
   return (
     <CurrencyProvider currency={user.organizationCurrency}>
       <OfflineProvider userId={user.id}>
-        <PracticeModeWatcher
-          active={user.organizationPracticeMode}
-          until={user.organizationPracticeUntil}
-        />
         <FeaturesProvider features={features}>
           <SidebarProvider
           defaultOpen={sidebarOpen}
@@ -254,6 +252,34 @@ export default async function AppLayout({
             }
             pricesIncludeTax={user.organizationPricesIncludeTax}
           />
+          <ArticlePresentationsTour
+            enabled={
+              isAdmin(user) &&
+              !user.isPlatformAdmin &&
+              !user.impersonation &&
+              !user.mustChangePassword &&
+              features.catalog !== false
+            }
+          />
+          <PosTour
+            enabled={
+              isAdmin(user) &&
+              !user.isPlatformAdmin &&
+              !user.impersonation &&
+              !user.mustChangePassword &&
+              features.pos !== false
+            }
+            practiceActive={user.organizationPracticeActive}
+          />
+          <UserCreateTour
+            enabled={
+              isAdmin(user) &&
+              !user.isPlatformAdmin &&
+              !user.impersonation &&
+              !user.mustChangePassword &&
+              features.users !== false
+            }
+          />
           <SetupChecklist
             enabled={
               isAdmin(user) &&
@@ -264,7 +290,7 @@ export default async function AppLayout({
             }
             userId={user.id}
             posEnabled={features.pos !== false}
-            teamEnabled={features.users !== false}
+            userEnabled={features.users !== false}
           />
           <InstallAppDialog />
         </SidebarProvider>

@@ -76,6 +76,7 @@ import {
   type CashSummary,
   type PendingReviewPayment,
 } from "@/lib/cash"
+import { CASH_OPENED_EVENT } from "@/lib/tour-events"
 
 const MOVEMENT_TYPES: CashMovementType[] = [
   "WITHDRAWAL",
@@ -113,7 +114,7 @@ export function CashSessionActions({
   return (
     <>
       {session ? (
-        <ButtonGroup>
+        <ButtonGroup data-tour="pos-cash" data-open="true">
           <Button
             type="button"
             variant="outline"
@@ -153,7 +154,12 @@ export function CashSessionActions({
           </DropdownMenu>
         </ButtonGroup>
       ) : (
-        <Button type="button" onClick={() => setOpenOpen(true)}>
+        <Button
+          type="button"
+          data-tour="pos-cash"
+          data-open="false"
+          onClick={() => setOpenOpen(true)}
+        >
           <ReceiptTextIcon data-icon="inline-start" />
           Abrir caja
         </Button>
@@ -709,6 +715,7 @@ function OpenDialog({
       }
 
       toast.success("Caja abierta")
+      window.dispatchEvent(new Event(CASH_OPENED_EVENT))
       setOpeningFloat("0")
       onOpenChange(false)
       onDone()
@@ -731,6 +738,7 @@ function OpenDialog({
           <Label htmlFor="opening-float">Fondo inicial</Label>
           <Input
             id="opening-float"
+            data-tour="pos-cash-float"
             type="number"
             inputMode="decimal"
             min="0"
@@ -748,7 +756,12 @@ function OpenDialog({
           >
             Cancelar
           </Button>
-          <Button type="button" onClick={submit} disabled={pending}>
+          <Button
+            type="button"
+            data-tour="pos-cash-confirm"
+            onClick={submit}
+            disabled={pending}
+          >
             {pending ? <Loader2Icon className="animate-spin" /> : null}
             Abrir caja
           </Button>

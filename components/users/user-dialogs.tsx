@@ -45,6 +45,7 @@ import {
   type InternalUser,
   type RoleCode,
 } from "@/lib/users"
+import { USER_TOUR_READY_EVENT } from "@/lib/tour-events"
 import { AvailabilityLabel } from "@/components/availability-field"
 import {
   useUsernameStatus,
@@ -98,6 +99,7 @@ function RolePicker({
                 )
               }
               aria-label={option.label}
+              data-tour={`role-${option.value}`}
             />
             <span className="flex flex-col gap-0.5">
               <span className="font-medium">{option.label}</span>
@@ -296,6 +298,10 @@ export function CreateUserDialog({
     toast.success(
       invited ? "Invitación enviada por correo" : "Usuario creado"
     )
+
+    if (!invited) {
+      window.dispatchEvent(new Event(USER_TOUR_READY_EVENT))
+    }
   })
 
   /** Guarda el borrador antes de cerrar, para recuperarlo al reabrir. */
@@ -463,7 +469,7 @@ export function CreateUserDialog({
               />
             </div>
 
-            <div className="flex flex-col gap-2">
+            <div className="flex flex-col gap-2" data-tour="user-roles">
               <span className="text-sm font-medium">
                 Roles
                 <span aria-hidden="true" className="ml-0.5 text-destructive">
@@ -491,6 +497,7 @@ export function CreateUserDialog({
               </Button>
               <Button
                 type="submit"
+                data-tour="user-create-submit"
                 disabled={
                   pending ||
                   roles.length === 0 ||

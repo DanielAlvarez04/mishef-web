@@ -557,6 +557,7 @@ export function CatalogClient({
           businessPrepMinutes={businessPrepMinutes}
           onSaveSuccess={() => {
             dialogSavedRef.current = true
+            window.dispatchEvent(new Event("np:article-saved"))
           }}
           onSaved={(saveAs) => {
             setTab(

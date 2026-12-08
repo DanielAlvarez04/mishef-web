@@ -3882,6 +3882,7 @@ export function PosView({
                         size="sm"
                         className={jalapenoChipClass(active)}
                         aria-pressed={active}
+                        data-tour={`pos-channel-${value}`}
                         disabled={disabled}
                         title={
                           value === "DELIVERY"
@@ -4930,6 +4931,7 @@ export function PosView({
                         ) : null}
                         <Button
                           type="button"
+                          data-tour="pos-send"
                           className="min-w-0 flex-1 justify-center gap-3"
                           onClick={handlePayAndSend}
                           disabled={
@@ -5363,40 +5365,42 @@ export function PosView({
               </span>
             </DropdownMenuSubTrigger>
             <DropdownMenuSubContent className="w-56">
-              <DropdownMenuLabel>
-                {cash.session ? "Caja abierta" : "Caja cerrada"}
-              </DropdownMenuLabel>
-              <DropdownMenuItem
-                disabled={Boolean(cash.session)}
-                onClick={() => setCashAction("open")}
-              >
-                <ReceiptTextIcon />
-                Abrir caja
-              </DropdownMenuItem>
-              {cash.session ? (
+              <DropdownMenuGroup>
+                <DropdownMenuLabel>
+                  {cash.session ? "Caja abierta" : "Caja cerrada"}
+                </DropdownMenuLabel>
                 <DropdownMenuItem
-                  disabled={cashClosePending}
-                  onClick={() => setCashAction("close")}
+                  disabled={Boolean(cash.session)}
+                  onClick={() => setCashAction("open")}
                 >
-                  <LockIcon />
-                  {cashClosePending ? "Cierre pendiente" : "Cerrar caja"}
+                  <ReceiptTextIcon />
+                  Abrir caja
                 </DropdownMenuItem>
-              ) : null}
-              {cash.session ? (
-                <DropdownMenuItem
-                  disabled={cashClosePending}
-                  onClick={() => setCashAction("cut")}
-                >
-                  <ScissorsIcon />
-                  Corte de caja
-                </DropdownMenuItem>
-              ) : null}
-              {cash.session ? (
-                <DropdownMenuItem onClick={() => setCashAction("movement")}>
-                  <ArrowDownToLineIcon />
-                  Movimiento
-                </DropdownMenuItem>
-              ) : null}
+                {cash.session ? (
+                  <DropdownMenuItem
+                    disabled={cashClosePending}
+                    onClick={() => setCashAction("close")}
+                  >
+                    <LockIcon />
+                    {cashClosePending ? "Cierre pendiente" : "Cerrar caja"}
+                  </DropdownMenuItem>
+                ) : null}
+                {cash.session ? (
+                  <DropdownMenuItem
+                    disabled={cashClosePending}
+                    onClick={() => setCashAction("cut")}
+                  >
+                    <ScissorsIcon />
+                    Corte de caja
+                  </DropdownMenuItem>
+                ) : null}
+                {cash.session ? (
+                  <DropdownMenuItem onClick={() => setCashAction("movement")}>
+                    <ArrowDownToLineIcon />
+                    Movimiento
+                  </DropdownMenuItem>
+                ) : null}
+              </DropdownMenuGroup>
             </DropdownMenuSubContent>
           </DropdownMenuSub>
         ) : null}
@@ -7805,6 +7809,7 @@ function AddItemDialog({
                       type="button"
                       onClick={() => toggleVariant(candidate.id)}
                       aria-pressed={selected}
+                      data-tour={`pos-variant-${candidate.name.toLowerCase()}`}
                       aria-label={`Elegir ${candidate.name}`}
                       className="block w-full text-left focus-visible:outline-none"
                     >
@@ -8177,7 +8182,7 @@ function AddItemDialog({
           <Button type="button" variant="outline" onClick={onClose}>
             Cancelar
           </Button>
-          <Button type="button" onClick={save}>
+          <Button type="button" data-tour="pos-add-item" onClick={save}>
             {hasExistingLines ? "Guardar pedido" : "Añadir a la comanda"}
           </Button>
         </DialogFooter>

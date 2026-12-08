@@ -125,6 +125,49 @@
   background-color: var(--primary);
 }
 
+/* Tema Celebration: el widget se vuelve verde al completar los 4 escenarios. */
+.np-checklist.checklist-celebration.driver-checklist-complete {
+  --driver-checklist-color: #16a34a;
+}
+
+.np-checklist.checklist-celebration.driver-checklist-complete
+  .driver-checklist-launcher {
+  color: #fff;
+  background-color: #16a34a;
+  border-color: #16a34a;
+}
+
+.np-checklist.checklist-celebration.driver-checklist-complete
+  .driver-checklist-header {
+  background-color: #f0fdf4;
+}
+
+.np-checklist.checklist-celebration.driver-checklist-complete
+  .driver-checklist-title {
+  color: #15803d;
+  font-weight: 600;
+  animation: checklist-celebration-pop 400ms ease-out;
+}
+
+.dark
+  .np-checklist.checklist-celebration.driver-checklist-complete
+  .driver-checklist-header {
+  background-color: #052e16;
+}
+
+.dark
+  .np-checklist.checklist-celebration.driver-checklist-complete
+  .driver-checklist-title {
+  color: #86efac;
+}
+
+@keyframes checklist-celebration-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+}
+
 /* En móvil vertical, dejar el launcher por encima de la barra inferior. */
 @media (max-width: 1023px) and (orientation: portrait) {
   .np-checklist {
