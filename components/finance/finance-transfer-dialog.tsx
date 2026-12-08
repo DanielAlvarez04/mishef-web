@@ -7,6 +7,7 @@ import { toast } from "sonner"
 
 import { createFinanceTransfer } from "@/app/(app)/finance/actions"
 import { Button } from "@/components/ui/button"
+import { DatePicker } from "@/components/ui/date-picker"
 import {
   Dialog,
   DialogContent,
@@ -15,8 +16,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
+import { Field, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
 import {
   Select,
   SelectContent,
@@ -24,6 +25,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
+import { todayISO } from "@/lib/date"
 import type { FinanceAccount } from "@/lib/finance"
 
 export function FinanceTransferDialog({
@@ -37,6 +39,10 @@ export function FinanceTransferDialog({
 }) {
   const router = useRouter()
   const [pending, startTransition] = React.useTransition()
+  const accountItems = accounts.map((account) => ({
+    value: account.id,
+    label: account.name,
+  }))
 
   function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -69,14 +75,13 @@ export function FinanceTransferDialog({
 
         <form onSubmit={submit} className="flex flex-col gap-4">
           <div className="grid gap-3 sm:grid-cols-2">
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="transfer-from">Desde</Label>
+            <Field>
+              <FieldLabel htmlFor="transfer-from" required>
+                Desde
+              </FieldLabel>
               <Select
                 name="fromAccountId"
-                items={accounts.map((account) => ({
-                  value: account.id,
-                  label: account.name,
-                }))}
+                items={accountItems}
                 required
                 defaultValue={accounts[0]?.id ?? undefined}
               >
@@ -91,15 +96,14 @@ export function FinanceTransferDialog({
                   ))}
                 </SelectContent>
               </Select>
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="transfer-to">Hacia</Label>
+            </Field>
+            <Field>
+              <FieldLabel htmlFor="transfer-to" required>
+                Hacia
+              </FieldLabel>
               <Select
                 name="toAccountId"
-                items={accounts.map((account) => ({
-                  value: account.id,
-                  label: account.name,
-                }))}
+                items={accountItems}
                 required
                 defaultValue={accounts[1]?.id ?? accounts[0]?.id ?? undefined}
               >
@@ -114,12 +118,14 @@ export function FinanceTransferDialog({
                   ))}
                 </SelectContent>
               </Select>
-            </div>
+            </Field>
           </div>
 
           <div className="grid gap-3 sm:grid-cols-2">
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="transfer-amount">Monto</Label>
+            <Field>
+              <FieldLabel htmlFor="transfer-amount" required>
+                Monto
+              </FieldLabel>
               <Input
                 id="transfer-amount"
                 name="amount"
@@ -128,9 +134,9 @@ export function FinanceTransferDialog({
                 step="0.01"
                 required
               />
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="transfer-fee">Comisión</Label>
+            </Field>
+            <Field>
+              <FieldLabel htmlFor="transfer-fee">Comisión</FieldLabel>
               <Input
                 id="transfer-fee"
                 name="fee"
@@ -139,28 +145,27 @@ export function FinanceTransferDialog({
                 step="0.01"
                 placeholder="0.00"
               />
-            </div>
+            </Field>
           </div>
 
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="transfer-date">Fecha</Label>
-            <Input
+          <Field>
+            <FieldLabel htmlFor="transfer-date">Fecha</FieldLabel>
+            <DatePicker
               id="transfer-date"
               name="occurredAt"
-              type="date"
-              defaultValue={new Date().toISOString().slice(0, 10)}
+              defaultValue={todayISO()}
             />
-          </div>
+          </Field>
 
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="transfer-reference">Referencia</Label>
+          <Field>
+            <FieldLabel htmlFor="transfer-reference">Referencia</FieldLabel>
             <Input
               id="transfer-reference"
               name="reference"
               placeholder="Opcional"
               maxLength={160}
             />
-          </div>
+          </Field>
 
           <DialogFooter>
             <Button

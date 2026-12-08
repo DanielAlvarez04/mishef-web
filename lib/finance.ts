@@ -1,3 +1,10 @@
+import {
+  formatDateRangeLabel,
+  isISODate,
+  toISODate,
+  toLocalDate,
+} from "@/lib/date"
+
 export type FinanceAccountType = "CASH" | "BANK" | "CARD" | "WALLET"
 
 export interface FinanceAccount {
@@ -251,12 +258,39 @@ export function canReadFinance(roles: readonly string[]): boolean {
   )
 }
 
-/** Periodo por días o mes actual, en fechas YYYY-MM-DD. */
+/** Periodo por rango explícito, días o mes actual, en fechas YYYY-MM-DD. */
 export function financeRange(params: {
   days?: string
   month?: string
+  from?: string
+  to?: string
 }): { from: string; to: string; label: string } {
   const now = new Date()
+
+  if (
+    isISODate(params.from) &&
+    isISODate(params.to) &&
+    params.from &&
+    params.to
+  ) {
+    const fromDate = toLocalDate(params.from)
+    const toDate = toLocalDate(params.to)
+
+    if (
+      fromDate &&
+      toDate &&
+      fromDate <= toDate &&
+      toISODate(fromDate) === params.from &&
+      toISODate(toDate) === params.to
+    ) {
+      return {
+        from: params.from,
+        to: params.to,
+        label: formatDateRangeLabel(fromDate, toDate),
+      }
+    }
+  }
+
   const month = params.month === "1" || !params.days
   const days = Number(params.days ?? 30)
 

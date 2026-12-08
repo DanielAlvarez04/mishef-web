@@ -64,6 +64,8 @@ export default async function FinancePage({
   const range = financeRange({
     days: param(params, "days"),
     month: param(params, "month"),
+    from: param(params, "from"),
+    to: param(params, "to"),
   })
   const tab = param(params, "tab") ?? "resumen"
 
@@ -111,7 +113,8 @@ export default async function FinancePage({
       receipts={receipts}
       suppliers={suppliers}
       rangeLabel={range.label}
-      days={param(params, "days")}
+      from={range.from}
+      to={range.to}
       initialTab={tab}
       canManage={canManageFinance(user.roles)}
       canApprove={canApproveFinance(user.roles)}

@@ -16,6 +16,15 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import {
+  Combobox,
+  ComboboxContent,
+  ComboboxEmpty,
+  ComboboxInput,
+  ComboboxItem,
+  ComboboxList,
+} from "@/components/ui/combobox"
+import { DatePicker } from "@/components/ui/date-picker"
+import {
   Dialog,
   DialogContent,
   DialogDescription,
@@ -23,8 +32,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
+import { Field, FieldDescription, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
 import {
   Select,
   SelectContent,
@@ -33,6 +42,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
+import { todayISO } from "@/lib/date"
 import type {
   FinanceAccount,
   FinanceCategory,
@@ -43,10 +53,6 @@ import type {
 import type { Supplier } from "@/lib/purchases"
 
 type Phase = "pick" | "uploading" | "reading" | "review" | "saving"
-
-function today(): string {
-  return new Date().toISOString().slice(0, 10)
-}
 
 export function FinanceReceiptDialog({
   open,
@@ -69,6 +75,7 @@ export function FinanceReceiptDialog({
   const [extraction, setExtraction] =
     React.useState<FinanceReceiptExtraction | null>(null)
   const [mapping, setMapping] = React.useState<FinanceReceiptMapping | null>(null)
+  const [supplierId, setSupplierId] = React.useState("")
   const cameraRef = React.useRef<HTMLInputElement>(null)
   const fileRef = React.useRef<HTMLInputElement>(null)
   const categoryItems = [
@@ -81,13 +88,12 @@ export function FinanceReceiptDialog({
     { value: "none", label: "Sin cuenta" },
     ...accounts.map((account) => ({ value: account.id, label: account.name })),
   ]
-  const supplierItems = [
-    { value: "none", label: "Sin proveedor" },
-    ...suppliers.map((supplier) => ({
-      value: supplier.id,
-      label: supplier.name,
-    })),
-  ]
+  const supplierItems = suppliers.map((supplier) => ({
+    value: supplier.id,
+    label: supplier.name,
+  }))
+  const selectedSupplier =
+    supplierItems.find((supplier) => supplier.value === supplierId) ?? null
 
   function handleOpenChange(next: boolean) {
     if (!next) {
@@ -97,6 +103,7 @@ export function FinanceReceiptDialog({
       setReceipt(null)
       setExtraction(null)
       setMapping(null)
+      setSupplierId("")
       if (cameraRef.current) cameraRef.current.value = ""
       if (fileRef.current) fileRef.current.value = ""
     }
@@ -111,6 +118,7 @@ export function FinanceReceiptDialog({
     }
 
     setPhase("uploading")
+    setSupplierId("")
 
     const presign = await presignFinanceReceipt(file.type, file.size)
 
@@ -170,10 +178,12 @@ export function FinanceReceiptDialog({
       setReceipt(extracted.data)
       setExtraction(extracted.data.extraction ?? null)
       setMapping(extracted.data.mapping ?? null)
+      setSupplierId(extracted.data.mapping?.supplierId ?? "")
       toast.success("Ticket leído. Revisa los datos antes de guardar.")
     } else {
       setExtraction({})
       setMapping(null)
+      setSupplierId("")
       toast.error(
         extracted.message ??
           "La IA no pudo leer el ticket. Completa los datos a mano."
@@ -215,344 +225,379 @@ export function FinanceReceiptDialog({
       >
         <div className="scroll-fade-y no-scrollbar min-h-0 flex-1 overflow-y-auto p-6">
           <div className="grid gap-6">
-        <DialogHeader>
-          <DialogTitle>Capturar ticket de gasto</DialogTitle>
-          <DialogDescription>
-            La IA lee la foto o el PDF; tú revisas los datos antes de crear el
-            gasto.
-          </DialogDescription>
-        </DialogHeader>
+            <DialogHeader>
+              <DialogTitle>Capturar ticket de gasto</DialogTitle>
+              <DialogDescription>
+                La IA lee la foto o el PDF; tú revisas los datos antes de crear
+                el gasto.
+              </DialogDescription>
+            </DialogHeader>
 
-        {phase === "pick" || phase === "uploading" || phase === "reading" ? (
-          <div className="flex flex-col gap-4">
-            <input
-              ref={cameraRef}
-              type="file"
-              accept="image/jpeg,image/png,image/webp"
-              capture="environment"
-              className="hidden"
-              onChange={(event) => setFile(event.target.files?.[0] ?? null)}
-            />
-            <input
-              ref={fileRef}
-              type="file"
-              accept="image/jpeg,image/png,image/webp,application/pdf"
-              className="hidden"
-              onChange={(event) => setFile(event.target.files?.[0] ?? null)}
-            />
-
-            <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed p-6 text-center">
-              <div className="flex size-12 items-center justify-center rounded-full bg-muted">
-                <FileTextIcon className="size-6 text-muted-foreground" />
-              </div>
-              <div>
-                <p className="font-medium">
-                  {file ? file.name : "Toma una foto o sube un PDF"}
-                </p>
-                <p className="text-sm text-muted-foreground">
-                  JPG, PNG, WebP o PDF · máximo 10 MB
-                </p>
-              </div>
-              <label className="flex items-center gap-2 text-sm">
-                <Checkbox
-                  checked={inventoryPurchase}
-                  onCheckedChange={(checked) =>
-                    setInventoryPurchase(Boolean(checked))
-                  }
+            {phase === "pick" || phase === "uploading" || phase === "reading" ? (
+              <div className="flex flex-col gap-4">
+                <input
+                  ref={cameraRef}
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  capture="environment"
+                  className="hidden"
+                  onChange={(event) => setFile(event.target.files?.[0] ?? null)}
                 />
-                Es compra de inventario (se revisa en Compras)
-              </label>
-              <div className="flex flex-wrap justify-center gap-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  disabled={busy}
-                  onClick={() => cameraRef.current?.click()}
-                >
-                  <CameraIcon data-icon="inline-start" />
-                  Tomar foto
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  disabled={busy}
-                  onClick={() => fileRef.current?.click()}
-                >
-                  <UploadIcon data-icon="inline-start" />
-                  Subir archivo
-                </Button>
-              </div>
-            </div>
-          </div>
-        ) : (
-          <form
-            id="finance-receipt-form"
-            onSubmit={approve}
-            className="flex flex-col gap-4"
-          >
-            <div className="flex flex-wrap items-center gap-2">
-              <Badge variant={extraction?.total ? "success" : "secondary"}>
-                {extraction?.total ? "Lectura lista" : "Captura manual"}
-              </Badge>
-              <span className="text-xs text-muted-foreground">
-                {receipt?.mimeType === "application/pdf"
-                  ? "PDF · IA"
-                  : "Imagen · IA"}
-              </span>
-              {receipt?.documentUrl ? (
-                <a
-                  href={receipt.documentUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="ml-auto text-xs underline underline-offset-4"
-                >
-                  Ver ticket
-                </a>
-              ) : null}
-            </div>
-
-            {receipt?.documentUrl ? (
-              <div className="overflow-hidden rounded-xl border bg-muted/20 p-2">
-                {receipt.mimeType.startsWith("image/") ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    src={receipt.documentUrl}
-                    alt="Ticket capturado"
-                    className="mx-auto max-h-72 w-auto rounded-lg object-contain"
-                  />
-                ) : (
-                  <a
-                    href={receipt.documentUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="block px-3 py-4 text-center text-sm underline underline-offset-4"
-                  >
-                    Abrir PDF del ticket
-                  </a>
-                )}
-              </div>
-            ) : null}
-
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="receipt-date">Fecha</Label>
-                <Input
-                  id="receipt-date"
-                  name="issueDate"
-                  type="date"
-                  defaultValue={extraction?.issuedAt ?? today()}
-                  required
+                <input
+                  ref={fileRef}
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp,application/pdf"
+                  className="hidden"
+                  onChange={(event) => setFile(event.target.files?.[0] ?? null)}
                 />
-              </div>
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="receipt-total">Total</Label>
-                <Input
-                  id="receipt-total"
-                  name="total"
-                  type="number"
-                  min="0.01"
-                  step="0.01"
-                  defaultValue={extraction?.total ?? ""}
-                  required
-                />
-              </div>
-            </div>
 
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="receipt-description">Descripción</Label>
-              <Input
-                id="receipt-description"
-                name="description"
-                defaultValue={
-                  extraction?.merchantName ??
-                  (extraction?.folio ? `Ticket ${extraction.folio}` : "Gasto con ticket")
-                }
-                maxLength={300}
-                required
-              />
-            </div>
-
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="receipt-category">Categoría</Label>
-                <Select
-                  name="categoryId"
-                  items={categoryItems}
-                  defaultValue={mapping?.categoryId ?? "none"}
-                >
-                  <SelectTrigger id="receipt-category">
-                    <SelectValue placeholder="Sin categoría" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="none">Sin categoría</SelectItem>
-                    {categories
-                      .filter((category) => category.isActive)
-                      .map((category) => (
-                        <SelectItem key={category.id} value={category.id}>
-                          {category.name}
-                        </SelectItem>
-                      ))}
-                  </SelectContent>
-                </Select>
-                {mapping?.categoryName ? (
-                  <p className="text-[11px] text-muted-foreground">
-                    Sugerido: {mapping.categoryName}
-                  </p>
-                ) : null}
+                <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed p-6 text-center">
+                  <div className="flex size-12 items-center justify-center rounded-full bg-muted">
+                    <FileTextIcon className="size-6 text-muted-foreground" />
+                  </div>
+                  <div>
+                    <p className="font-medium">
+                      {file ? file.name : "Toma una foto o sube un PDF"}
+                    </p>
+                    <p className="text-sm text-muted-foreground">
+                      JPG, PNG, WebP o PDF · máximo 10 MB
+                    </p>
+                  </div>
+                  <Field orientation="horizontal" className="justify-center">
+                    <Checkbox
+                      id="receipt-inventory"
+                      checked={inventoryPurchase}
+                      onCheckedChange={(checked) =>
+                        setInventoryPurchase(Boolean(checked))
+                      }
+                    />
+                    <FieldLabel
+                      htmlFor="receipt-inventory"
+                      className="font-normal"
+                    >
+                      Es compra de inventario (se revisa en Compras)
+                    </FieldLabel>
+                  </Field>
+                  <div className="flex flex-wrap justify-center gap-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled={busy}
+                      onClick={() => cameraRef.current?.click()}
+                    >
+                      <CameraIcon data-icon="inline-start" />
+                      Tomar foto
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled={busy}
+                      onClick={() => fileRef.current?.click()}
+                    >
+                      <UploadIcon data-icon="inline-start" />
+                      Subir archivo
+                    </Button>
+                  </div>
+                </div>
               </div>
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="receipt-account">Cuenta</Label>
-                <Select
-                  name="accountId"
-                  items={accountItems}
-                  defaultValue={accounts[0]?.id ?? "none"}
-                >
-                  <SelectTrigger id="receipt-account">
-                    <SelectValue placeholder="Sin cuenta" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="none">Sin cuenta</SelectItem>
-                    {accounts.map((account) => (
-                      <SelectItem key={account.id} value={account.id}>
-                        {account.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-            </div>
-
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="receipt-supplier">Proveedor</Label>
-              <Select
-                name="supplierId"
-                items={supplierItems}
-                defaultValue={mapping?.supplierId ?? "none"}
+            ) : (
+              <form
+                id="finance-receipt-form"
+                onSubmit={approve}
+                className="flex flex-col gap-4"
               >
-                <SelectTrigger id="receipt-supplier">
-                  <SelectValue placeholder="Sin proveedor" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="none">Sin proveedor</SelectItem>
-                  {suppliers.map((supplier) => (
-                    <SelectItem key={supplier.id} value={supplier.id}>
-                      {supplier.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              {mapping?.supplierName ? (
-                <p className="text-[11px] text-muted-foreground">
-                  Coincide con {mapping.supplierName}
-                </p>
-              ) : null}
-            </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Badge variant={extraction?.total ? "success" : "secondary"}>
+                    {extraction?.total ? "Lectura lista" : "Captura manual"}
+                  </Badge>
+                  <span className="text-xs text-muted-foreground">
+                    {receipt?.mimeType === "application/pdf"
+                      ? "PDF · IA"
+                      : "Imagen · IA"}
+                  </span>
+                  {receipt?.documentUrl ? (
+                    <a
+                      href={receipt.documentUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="ml-auto text-xs underline underline-offset-4"
+                    >
+                      Ver ticket
+                    </a>
+                  ) : null}
+                </div>
 
-            <div className="grid gap-3 sm:grid-cols-4">
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="receipt-subtotal">Subtotal</Label>
-                <Input
-                  id="receipt-subtotal"
-                  name="subtotal"
-                  type="number"
-                  step="0.01"
-                  defaultValue={extraction?.subtotal ?? ""}
-                />
-              </div>
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="receipt-tax">IVA</Label>
-                <Input
-                  id="receipt-tax"
-                  name="tax"
-                  type="number"
-                  step="0.01"
-                  defaultValue={extraction?.tax ?? ""}
-                />
-              </div>
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="receipt-ieps">IEPS</Label>
-                <Input
-                  id="receipt-ieps"
-                  name="ieps"
-                  type="number"
-                  step="0.01"
-                  defaultValue={extraction?.iepsPrinted ?? ""}
-                />
-              </div>
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="receipt-reference">Folio</Label>
-                <Input
-                  id="receipt-reference"
-                  name="reference"
-                  defaultValue={extraction?.folio ?? ""}
-                  maxLength={120}
-                />
-              </div>
-            </div>
+                {receipt?.documentUrl ? (
+                  <div className="overflow-hidden rounded-xl border bg-muted/20 p-2">
+                    {receipt.mimeType.startsWith("image/") ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={receipt.documentUrl}
+                        alt="Ticket capturado"
+                        className="mx-auto max-h-72 w-auto rounded-lg object-contain"
+                      />
+                    ) : (
+                      <a
+                        href={receipt.documentUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="block px-3 py-4 text-center text-sm underline underline-offset-4"
+                      >
+                        Abrir PDF del ticket
+                      </a>
+                    )}
+                  </div>
+                ) : null}
 
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="receipt-rfc">RFC</Label>
-                <Input
-                  id="receipt-rfc"
-                  name="rfc"
-                  defaultValue={extraction?.rfc ?? ""}
-                  maxLength={20}
-                />
-              </div>
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="receipt-cfdi">UUID CFDI</Label>
-                <Input
-                  id="receipt-cfdi"
-                  name="cfdiUuid"
-                  placeholder="Opcional"
-                  maxLength={80}
-                />
-              </div>
-            </div>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <Field>
+                    <FieldLabel htmlFor="receipt-date" required>
+                      Fecha
+                    </FieldLabel>
+                    <DatePicker
+                      id="receipt-date"
+                      name="issueDate"
+                      defaultValue={extraction?.issuedAt ?? todayISO()}
+                      required
+                    />
+                  </Field>
+                  <Field>
+                    <FieldLabel htmlFor="receipt-total" required>
+                      Total
+                    </FieldLabel>
+                    <Input
+                      id="receipt-total"
+                      name="total"
+                      type="number"
+                      min="0.01"
+                      step="0.01"
+                      defaultValue={extraction?.total ?? ""}
+                      required
+                    />
+                    <FieldDescription>
+                      El total ya incluye IVA e IEPS.
+                    </FieldDescription>
+                  </Field>
+                </div>
 
-            {extraction?.lines?.length ? (
-              <div className="overflow-x-auto rounded-lg border">
-                <table className="w-full text-xs">
-                  <thead className="bg-muted/40 text-left uppercase tracking-wide text-muted-foreground">
-                    <tr>
-                      <th className="px-3 py-2">Línea</th>
-                      <th className="px-3 py-2 text-right">Cant.</th>
-                      <th className="px-3 py-2 text-right">Total</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {extraction.lines.map((line, index) => (
-                      <tr key={`${line.description}-${index}`} className="border-t">
-                        <td className="px-3 py-2">{line.description}</td>
-                        <td className="px-3 py-2 text-right tabular-nums">
-                          {line.quantity ?? 1}
-                        </td>
-                        <td className="px-3 py-2 text-right tabular-nums">
-                          ${Number(line.lineTotal).toFixed(2)}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            ) : null}
+                <Field>
+                  <FieldLabel htmlFor="receipt-description" required>
+                    Descripción
+                  </FieldLabel>
+                  <Input
+                    id="receipt-description"
+                    name="description"
+                    defaultValue={
+                      extraction?.merchantName ??
+                      (extraction?.folio
+                        ? `Ticket ${extraction.folio}`
+                        : "Gasto con ticket")
+                    }
+                    maxLength={300}
+                    required
+                  />
+                </Field>
 
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="receipt-notes">Notas</Label>
-              <Textarea
-                id="receipt-notes"
-                name="notes"
-                rows={2}
-                defaultValue={
-                  extraction?.documentType
-                    ? `Documento: ${extraction.documentType}`
-                    : ""
-                }
-              />
-            </div>
-          </form>
-        )}
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <Field>
+                    <FieldLabel htmlFor="receipt-category">
+                      Categoría
+                    </FieldLabel>
+                    <Select
+                      name="categoryId"
+                      items={categoryItems}
+                      defaultValue={mapping?.categoryId ?? "none"}
+                    >
+                      <SelectTrigger id="receipt-category">
+                        <SelectValue placeholder="Sin categoría" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="none">Sin categoría</SelectItem>
+                        {categories
+                          .filter((category) => category.isActive)
+                          .map((category) => (
+                            <SelectItem key={category.id} value={category.id}>
+                              {category.name}
+                            </SelectItem>
+                          ))}
+                      </SelectContent>
+                    </Select>
+                    {mapping?.categoryName ? (
+                      <FieldDescription>
+                        Sugerido: {mapping.categoryName}
+                      </FieldDescription>
+                    ) : null}
+                  </Field>
+                  <Field>
+                    <FieldLabel htmlFor="receipt-account">Cuenta</FieldLabel>
+                    <Select
+                      name="accountId"
+                      items={accountItems}
+                      defaultValue={accounts[0]?.id ?? "none"}
+                    >
+                      <SelectTrigger id="receipt-account">
+                        <SelectValue placeholder="Sin cuenta" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="none">Sin cuenta</SelectItem>
+                        {accounts.map((account) => (
+                          <SelectItem key={account.id} value={account.id}>
+                            {account.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </Field>
+                </div>
+
+                <Field>
+                  <FieldLabel htmlFor="receipt-supplier">Proveedor</FieldLabel>
+                  <input
+                    type="hidden"
+                    name="supplierId"
+                    value={supplierId || "none"}
+                  />
+                  <Combobox
+                    items={supplierItems}
+                    value={selectedSupplier}
+                    onValueChange={(next) => setSupplierId(next?.value ?? "")}
+                    isItemEqualToValue={(item, current) =>
+                      item.value === current.value
+                    }
+                  >
+                    <ComboboxInput
+                      id="receipt-supplier"
+                      aria-label="Proveedor"
+                      placeholder="Buscar proveedor…"
+                      showClear={Boolean(supplierId)}
+                      className="w-full"
+                    />
+                    <ComboboxContent>
+                      <ComboboxEmpty>Sin proveedores</ComboboxEmpty>
+                      <ComboboxList>
+                        {(item: { value: string; label: string }) => (
+                          <ComboboxItem key={item.value} value={item}>
+                            {item.label}
+                          </ComboboxItem>
+                        )}
+                      </ComboboxList>
+                    </ComboboxContent>
+                  </Combobox>
+                  {mapping?.supplierName ? (
+                    <FieldDescription>
+                      Coincide con {mapping.supplierName}
+                    </FieldDescription>
+                  ) : null}
+                </Field>
+
+                <div className="grid gap-3 sm:grid-cols-4">
+                  <Field>
+                    <FieldLabel htmlFor="receipt-subtotal">Subtotal</FieldLabel>
+                    <Input
+                      id="receipt-subtotal"
+                      name="subtotal"
+                      type="number"
+                      step="0.01"
+                      defaultValue={extraction?.subtotal ?? ""}
+                    />
+                  </Field>
+                  <Field>
+                    <FieldLabel htmlFor="receipt-tax">IVA</FieldLabel>
+                    <Input
+                      id="receipt-tax"
+                      name="tax"
+                      type="number"
+                      step="0.01"
+                      defaultValue={extraction?.tax ?? ""}
+                    />
+                  </Field>
+                  <Field>
+                    <FieldLabel htmlFor="receipt-ieps">IEPS</FieldLabel>
+                    <Input
+                      id="receipt-ieps"
+                      name="ieps"
+                      type="number"
+                      step="0.01"
+                      defaultValue={extraction?.iepsPrinted ?? ""}
+                    />
+                  </Field>
+                  <Field>
+                    <FieldLabel htmlFor="receipt-reference">Folio</FieldLabel>
+                    <Input
+                      id="receipt-reference"
+                      name="reference"
+                      defaultValue={extraction?.folio ?? ""}
+                      maxLength={120}
+                    />
+                  </Field>
+                </div>
+
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <Field>
+                    <FieldLabel htmlFor="receipt-rfc">RFC</FieldLabel>
+                    <Input
+                      id="receipt-rfc"
+                      name="rfc"
+                      defaultValue={extraction?.rfc ?? ""}
+                      maxLength={20}
+                    />
+                  </Field>
+                  <Field>
+                    <FieldLabel htmlFor="receipt-cfdi">UUID CFDI</FieldLabel>
+                    <Input
+                      id="receipt-cfdi"
+                      name="cfdiUuid"
+                      placeholder="Opcional"
+                      maxLength={80}
+                    />
+                  </Field>
+                </div>
+
+                {extraction?.lines?.length ? (
+                  <div className="overflow-x-auto rounded-lg border">
+                    <table className="w-full text-xs">
+                      <thead className="bg-muted/40 text-left uppercase tracking-wide text-muted-foreground">
+                        <tr>
+                          <th className="px-3 py-2">Línea</th>
+                          <th className="px-3 py-2 text-right">Cant.</th>
+                          <th className="px-3 py-2 text-right">Total</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {extraction.lines.map((line, index) => (
+                          <tr
+                            key={`${line.description}-${index}`}
+                            className="border-t"
+                          >
+                            <td className="px-3 py-2">{line.description}</td>
+                            <td className="px-3 py-2 text-right tabular-nums">
+                              {line.quantity ?? 1}
+                            </td>
+                            <td className="px-3 py-2 text-right tabular-nums">
+                              ${Number(line.lineTotal).toFixed(2)}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                ) : null}
+
+                <Field>
+                  <FieldLabel htmlFor="receipt-notes">Notas</FieldLabel>
+                  <Textarea
+                    id="receipt-notes"
+                    name="notes"
+                    rows={2}
+                    defaultValue={
+                      extraction?.documentType
+                        ? `Documento: ${extraction.documentType}`
+                        : ""
+                    }
+                  />
+                </Field>
+              </form>
+            )}
           </div>
         </div>
 
@@ -575,11 +620,7 @@ export function FinanceReceiptDialog({
                   : "Leer ticket"}
             </Button>
           ) : (
-            <Button
-              type="submit"
-              form="finance-receipt-form"
-              disabled={busy}
-            >
+            <Button type="submit" form="finance-receipt-form" disabled={busy}>
               {busy ? <Loader2Icon className="animate-spin" /> : null}
               Crear gasto
             </Button>

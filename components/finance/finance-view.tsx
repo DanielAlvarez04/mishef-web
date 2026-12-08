@@ -13,6 +13,7 @@ import {
   TriangleAlertIcon,
 } from "lucide-react"
 import { toast } from "sonner"
+import type { DateRange } from "react-day-picker"
 
 import {
   AlertDialog,
@@ -34,6 +35,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card"
+import { DateRangePicker, type DateRangePreset } from "@/components/ui/date-picker"
 import {
   Tabs,
   TabsContent,
@@ -42,6 +44,7 @@ import {
 } from "@/components/ui/tabs"
 import { usePersistentTab } from "@/hooks/use-persistent-tab"
 import { useMoney } from "@/lib/currency"
+import { toISODate, toLocalDate, todayISO } from "@/lib/date"
 import {
   FINANCE_ACCOUNT_LABELS,
   FINANCE_GROUP_LABELS,
@@ -87,6 +90,26 @@ function formatDate(value: string): string {
 
 function percent(value: number): string {
   return `${(value * 100).toFixed(1)}%`
+}
+
+function todayStart(): Date {
+  const date = new Date()
+  date.setHours(0, 0, 0, 0)
+  return date
+}
+
+function startOfMonth(date: Date): Date {
+  return new Date(date.getFullYear(), date.getMonth(), 1)
+}
+
+function endOfMonth(date: Date): Date {
+  return new Date(date.getFullYear(), date.getMonth() + 1, 0)
+}
+
+function daysAgo(days: number): Date {
+  const date = todayStart()
+  date.setDate(date.getDate() - (days - 1))
+  return date
 }
 
 function MetricCard({
@@ -313,7 +336,8 @@ export function FinanceView({
   receipts,
   suppliers,
   rangeLabel,
-  days,
+  from,
+  to,
   initialTab,
   canManage,
   canApprove,
@@ -326,7 +350,8 @@ export function FinanceView({
   receipts: FinanceReceipt[]
   suppliers: Supplier[]
   rangeLabel: string
-  days?: string
+  from: string
+  to: string
   initialTab?: string
   canManage: boolean
   canApprove: boolean
@@ -360,12 +385,49 @@ export function FinanceView({
     (receipt) => receipt.status === "EXTRACTED" || receipt.status === "FAILED"
   )
 
-  const periodLinks = [
-    { label: "Mes actual", href: `/finance?month=1&tab=${tab}` },
-    { label: "7 días", href: `/finance?days=7&tab=${tab}` },
-    { label: "30 días", href: `/finance?days=30&tab=${tab}` },
-    { label: "90 días", href: `/finance?days=90&tab=${tab}` },
+  const rangeValue = React.useMemo<DateRange | undefined>(() => {
+    const fromDate = toLocalDate(from)
+    const toDate = toLocalDate(to)
+    return fromDate && toDate ? { from: fromDate, to: toDate } : undefined
+  }, [from, to])
+
+  const periodPresets: DateRangePreset[] = [
+    {
+      label: "Mes actual",
+      range: () => ({ from: startOfMonth(new Date()), to: todayStart() }),
+    },
+    {
+      label: "Mes anterior",
+      range: () => {
+        const previous = new Date(
+          new Date().getFullYear(),
+          new Date().getMonth() - 1,
+          1
+        )
+        return { from: previous, to: endOfMonth(previous) }
+      },
+    },
+    { label: "7 días", range: () => ({ from: daysAgo(7), to: todayStart() }) },
+    { label: "30 días", range: () => ({ from: daysAgo(30), to: todayStart() }) },
+    { label: "90 días", range: () => ({ from: daysAgo(90), to: todayStart() }) },
   ]
+
+  function changeRange(next: DateRange | undefined) {
+    if (!next?.from || !next.to) {
+      if (!next) {
+        const params = new URLSearchParams({ tab })
+        router.push(`/finance?${params.toString()}`)
+      }
+      return
+    }
+
+    const params = new URLSearchParams({
+      from: toISODate(next.from),
+      to: toISODate(next.to),
+      tab,
+    })
+    router.push(`/finance?${params.toString()}`)
+  }
 
   function confirmVoid() {
     if (!voidTarget) return
@@ -427,7 +489,7 @@ export function FinanceView({
     const url = URL.createObjectURL(blob)
     const link = document.createElement("a")
     link.href = url
-    link.download = `finanzas-${new Date().toISOString().slice(0, 10)}.csv`
+    link.download = `finanzas-${todayISO()}.csv`
     document.body.appendChild(link)
     link.click()
     link.remove()
@@ -443,23 +505,15 @@ export function FinanceView({
             Utilidad, gastos, caja y tickets del negocio. Periodo: {rangeLabel}.
           </p>
         </div>
-        <div className="flex flex-wrap gap-1">
-          {periodLinks.map((period) => (
-            <Button
-              key={period.label}
-              size="sm"
-              nativeButton={false}
-              variant={
-                (period.label === "Mes actual" && !days) ||
-                (days && period.label.startsWith(days))
-                  ? "secondary"
-                  : "ghost"
-              }
-              render={<Link href={period.href} />}
-            >
-              {period.label}
-            </Button>
-          ))}
+        <div className="flex flex-wrap items-center gap-2">
+          <DateRangePicker
+            id="finance-period"
+            value={rangeValue}
+            onChange={changeRange}
+            presets={periodPresets}
+            ariaLabel="Periodo de finanzas"
+            className="w-full sm:w-auto"
+          />
         </div>
       </div>
 

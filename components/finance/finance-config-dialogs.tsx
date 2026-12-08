@@ -19,8 +19,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
+import { Field, FieldDescription, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
 import {
   Select,
   SelectContent,
@@ -73,12 +73,19 @@ export function FinanceAccountDialog({
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={submit} className="flex flex-col gap-4">
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="account-name">Nombre</Label>
-            <Input id="account-name" name="name" placeholder="Ej. Banco principal" required />
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="account-type">Tipo</Label>
+          <Field>
+            <FieldLabel htmlFor="account-name" required>
+              Nombre
+            </FieldLabel>
+            <Input
+              id="account-name"
+              name="name"
+              placeholder="Ej. Banco principal"
+              required
+            />
+          </Field>
+          <Field>
+            <FieldLabel htmlFor="account-type">Tipo</FieldLabel>
             <Select
               name="type"
               items={(Object.keys(FINANCE_ACCOUNT_LABELS) as FinanceAccountType[]).map(
@@ -99,9 +106,9 @@ export function FinanceAccountDialog({
                 )}
               </SelectContent>
             </Select>
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="account-opening">Saldo inicial</Label>
+          </Field>
+          <Field>
+            <FieldLabel htmlFor="account-opening">Saldo inicial</FieldLabel>
             <Input
               id="account-opening"
               name="openingBalance"
@@ -109,9 +116,17 @@ export function FinanceAccountDialog({
               step="0.01"
               placeholder="0.00"
             />
-          </div>
+            <FieldDescription>
+              Saldo con el que abre la cuenta. No genera un movimiento.
+            </FieldDescription>
+          </Field>
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={pending}>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => onOpenChange(false)}
+              disabled={pending}
+            >
               Cancelar
             </Button>
             <Button type="submit" disabled={pending}>
@@ -164,12 +179,19 @@ export function FinanceCategoryDialog({
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={submit} className="flex flex-col gap-4">
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="category-name">Nombre</Label>
-            <Input id="category-name" name="name" placeholder="Ej. Publicidad" required />
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="category-group">Grupo</Label>
+          <Field>
+            <FieldLabel htmlFor="category-name" required>
+              Nombre
+            </FieldLabel>
+            <Input
+              id="category-name"
+              name="name"
+              placeholder="Ej. Publicidad"
+              required
+            />
+          </Field>
+          <Field>
+            <FieldLabel htmlFor="category-group">Grupo</FieldLabel>
             <Select
               name="group"
               items={(Object.keys(FINANCE_GROUP_LABELS) as FinanceCategoryGroup[]).map(
@@ -190,9 +212,9 @@ export function FinanceCategoryDialog({
                 )}
               </SelectContent>
             </Select>
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="category-behavior">Comportamiento</Label>
+          </Field>
+          <Field>
+            <FieldLabel htmlFor="category-behavior">Comportamiento</FieldLabel>
             <Select
               name="costBehavior"
               items={[
@@ -211,13 +233,23 @@ export function FinanceCategoryDialog({
                 <SelectItem value="MIXED">Mixto</SelectItem>
               </SelectContent>
             </Select>
-          </div>
-          <label className="flex items-center gap-2 text-sm">
-            <Checkbox name="isDeductible" defaultChecked />
-            Deducible para IVA
-          </label>
+            <FieldDescription>
+              Variable sube con las ventas; fijo se mantiene cada periodo.
+            </FieldDescription>
+          </Field>
+          <Field orientation="horizontal">
+            <Checkbox id="category-deductible" name="isDeductible" defaultChecked />
+            <FieldLabel htmlFor="category-deductible" className="font-normal">
+              Deducible para IVA
+            </FieldLabel>
+          </Field>
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={pending}>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => onOpenChange(false)}
+              disabled={pending}
+            >
               Cancelar
             </Button>
             <Button type="submit" disabled={pending}>
