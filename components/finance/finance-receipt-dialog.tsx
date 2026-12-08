@@ -14,6 +14,7 @@ import {
 import { createTicket } from "@/app/(app)/purchases/actions"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { Checkbox } from "@/components/ui/checkbox"
 import {
   Dialog,
   DialogContent,
@@ -24,6 +25,13 @@ import {
 } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
 import type {
   FinanceAccount,
@@ -63,6 +71,23 @@ export function FinanceReceiptDialog({
   const [mapping, setMapping] = React.useState<FinanceReceiptMapping | null>(null)
   const cameraRef = React.useRef<HTMLInputElement>(null)
   const fileRef = React.useRef<HTMLInputElement>(null)
+  const categoryItems = [
+    { value: "none", label: "Sin categoría" },
+    ...categories
+      .filter((category) => category.isActive)
+      .map((category) => ({ value: category.id, label: category.name })),
+  ]
+  const accountItems = [
+    { value: "none", label: "Sin cuenta" },
+    ...accounts.map((account) => ({ value: account.id, label: account.name })),
+  ]
+  const supplierItems = [
+    { value: "none", label: "Sin proveedor" },
+    ...suppliers.map((supplier) => ({
+      value: supplier.id,
+      label: supplier.name,
+    })),
+  ]
 
   function handleOpenChange(next: boolean) {
     if (!next) {
@@ -229,10 +254,11 @@ export function FinanceReceiptDialog({
                 </p>
               </div>
               <label className="flex items-center gap-2 text-sm">
-                <input
-                  type="checkbox"
+                <Checkbox
                   checked={inventoryPurchase}
-                  onChange={(event) => setInventoryPurchase(event.target.checked)}
+                  onCheckedChange={(checked) =>
+                    setInventoryPurchase(Boolean(checked))
+                  }
                 />
                 Es compra de inventario (se revisa en Compras)
               </label>
@@ -349,21 +375,25 @@ export function FinanceReceiptDialog({
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="receipt-category">Categoría</Label>
-                <select
-                  id="receipt-category"
+                <Select
                   name="categoryId"
-                  className="h-9 rounded-md border border-input bg-background px-2.5 text-sm"
-                  defaultValue={mapping?.categoryId ?? ""}
+                  items={categoryItems}
+                  defaultValue={mapping?.categoryId ?? "none"}
                 >
-                  <option value="">Sin categoría</option>
-                  {categories
-                    .filter((category) => category.isActive)
-                    .map((category) => (
-                      <option key={category.id} value={category.id}>
-                        {category.name}
-                      </option>
-                    ))}
-                </select>
+                  <SelectTrigger id="receipt-category">
+                    <SelectValue placeholder="Sin categoría" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="none">Sin categoría</SelectItem>
+                    {categories
+                      .filter((category) => category.isActive)
+                      .map((category) => (
+                        <SelectItem key={category.id} value={category.id}>
+                          {category.name}
+                        </SelectItem>
+                      ))}
+                  </SelectContent>
+                </Select>
                 {mapping?.categoryName ? (
                   <p className="text-[11px] text-muted-foreground">
                     Sugerido: {mapping.categoryName}
@@ -372,37 +402,45 @@ export function FinanceReceiptDialog({
               </div>
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="receipt-account">Cuenta</Label>
-                <select
-                  id="receipt-account"
+                <Select
                   name="accountId"
-                  className="h-9 rounded-md border border-input bg-background px-2.5 text-sm"
-                  defaultValue={accounts[0]?.id ?? ""}
+                  items={accountItems}
+                  defaultValue={accounts[0]?.id ?? "none"}
                 >
-                  <option value="">Sin cuenta</option>
-                  {accounts.map((account) => (
-                    <option key={account.id} value={account.id}>
-                      {account.name}
-                    </option>
-                  ))}
-                </select>
+                  <SelectTrigger id="receipt-account">
+                    <SelectValue placeholder="Sin cuenta" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="none">Sin cuenta</SelectItem>
+                    {accounts.map((account) => (
+                      <SelectItem key={account.id} value={account.id}>
+                        {account.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
             </div>
 
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="receipt-supplier">Proveedor</Label>
-              <select
-                id="receipt-supplier"
+              <Select
                 name="supplierId"
-                className="h-9 rounded-md border border-input bg-background px-2.5 text-sm"
-                defaultValue={mapping?.supplierId ?? ""}
+                items={supplierItems}
+                defaultValue={mapping?.supplierId ?? "none"}
               >
-                <option value="">Sin proveedor</option>
-                {suppliers.map((supplier) => (
-                  <option key={supplier.id} value={supplier.id}>
-                    {supplier.name}
-                  </option>
-                ))}
-              </select>
+                <SelectTrigger id="receipt-supplier">
+                  <SelectValue placeholder="Sin proveedor" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="none">Sin proveedor</SelectItem>
+                  {suppliers.map((supplier) => (
+                    <SelectItem key={supplier.id} value={supplier.id}>
+                      {supplier.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
               {mapping?.supplierName ? (
                 <p className="text-[11px] text-muted-foreground">
                   Coincide con {mapping.supplierName}

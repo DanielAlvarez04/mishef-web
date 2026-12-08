@@ -20,6 +20,13 @@ function number(form: FormData, name: string): number | undefined {
   return Number.isFinite(parsed) ? parsed : undefined
 }
 
+// Base UI Select no acepta string vacío fiablemente; usamos "none" como
+// centinela para "sin categoría / cuenta / proveedor".
+function optionalId(form: FormData, name: string): string | null {
+  const value = text(form, name)
+  return value === "none" ? null : value
+}
+
 export interface PresignedFinanceReceipt {
   key: string
   contentType: string
@@ -78,9 +85,9 @@ export async function approveFinanceReceipt(
       tax: number(form, "tax") ?? 0,
       ieps: number(form, "ieps") ?? 0,
       subtotal: number(form, "subtotal"),
-      categoryId: text(form, "categoryId"),
-      accountId: text(form, "accountId"),
-      supplierId: text(form, "supplierId"),
+      categoryId: optionalId(form, "categoryId"),
+      accountId: optionalId(form, "accountId"),
+      supplierId: optionalId(form, "supplierId"),
       customerName: text(form, "customerName"),
       reference: text(form, "reference"),
       notes: text(form, "notes"),
@@ -117,9 +124,9 @@ export async function createFinanceEntry(
       tax: number(form, "tax") ?? 0,
       ieps: number(form, "ieps") ?? 0,
       subtotal: number(form, "subtotal"),
-      categoryId: text(form, "categoryId"),
-      accountId: text(form, "accountId"),
-      supplierId: text(form, "supplierId"),
+      categoryId: optionalId(form, "categoryId"),
+      accountId: optionalId(form, "accountId"),
+      supplierId: optionalId(form, "supplierId"),
       customerName: text(form, "customerName"),
       reference: text(form, "reference"),
       notes: text(form, "notes"),
@@ -144,9 +151,9 @@ export async function updateFinanceEntry(
       total: number(form, "total"),
       tax: number(form, "tax"),
       ieps: number(form, "ieps"),
-      categoryId: text(form, "categoryId"),
-      accountId: text(form, "accountId"),
-      supplierId: text(form, "supplierId"),
+      categoryId: optionalId(form, "categoryId"),
+      accountId: optionalId(form, "accountId"),
+      supplierId: optionalId(form, "supplierId"),
       customerName: text(form, "customerName"),
       reference: text(form, "reference"),
       notes: text(form, "notes"),

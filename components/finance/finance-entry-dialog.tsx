@@ -20,6 +20,13 @@ import {
 } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
 import type {
   FinanceAccount,
@@ -55,6 +62,18 @@ export function FinanceEntryDialog({
   const entryKind = entry?.kind ?? kind
   const isExpense = entryKind === "EXPENSE"
   const editing = Boolean(entry)
+  const categoryItems = [
+    { value: "none", label: "Sin categoría" },
+    ...categories
+      .filter((category) => category.isActive)
+      .map((category) => ({ value: category.id, label: category.name })),
+  ]
+  const accountItems = [
+    { value: "none", label: "Sin cuenta" },
+    ...accounts
+      .filter((account) => account.isActive)
+      .map((account) => ({ value: account.id, label: account.name })),
+  ]
 
   function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -69,6 +88,8 @@ export function FinanceEntryDialog({
       const ieps = Number(form.get("ieps") ?? 0)
       const categoryId = String(form.get("categoryId") ?? "")
       const accountId = String(form.get("accountId") ?? "")
+      const normalizedCategoryId = categoryId === "none" ? "" : categoryId
+      const normalizedAccountId = accountId === "none" ? "" : accountId
       const customerName = String(form.get("customerName") ?? "").trim()
       const reference = String(form.get("reference") ?? "").trim()
       const notes = String(form.get("notes") ?? "").trim()
@@ -78,11 +99,11 @@ export function FinanceEntryDialog({
       if (total !== Number(entry.total)) changes.total = total
       if (tax !== Number(entry.tax)) changes.tax = tax
       if (ieps !== Number(entry.ieps)) changes.ieps = ieps
-      if (categoryId !== (entry.category?.id ?? "")) {
-        changes.categoryId = categoryId || null
+      if (normalizedCategoryId !== (entry.category?.id ?? "")) {
+        changes.categoryId = normalizedCategoryId || null
       }
-      if (accountId !== (entry.account?.id ?? "")) {
-        changes.accountId = accountId || null
+      if (normalizedAccountId !== (entry.account?.id ?? "")) {
+        changes.accountId = normalizedAccountId || null
       }
       if (customerName !== (entry.customerName ?? "")) {
         changes.customerName = customerName || null
@@ -201,39 +222,49 @@ export function FinanceEntryDialog({
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="finance-category">Categoría</Label>
-              <select
-                id="finance-category"
+              <Select
                 name="categoryId"
-                className="h-9 rounded-md border border-input bg-background px-2.5 text-sm"
-                defaultValue={entry?.category?.id ?? ""}
+                items={categoryItems}
+                defaultValue={entry?.category?.id ?? "none"}
               >
-                <option value="">Sin categoría</option>
-                {categories
-                  .filter((category) => category.isActive)
-                  .map((category) => (
-                    <option key={category.id} value={category.id}>
-                      {category.name}
-                    </option>
-                  ))}
-              </select>
+                <SelectTrigger id="finance-category">
+                  <SelectValue placeholder="Sin categoría" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="none">Sin categoría</SelectItem>
+                  {categories
+                    .filter((category) => category.isActive)
+                    .map((category) => (
+                      <SelectItem key={category.id} value={category.id}>
+                        {category.name}
+                      </SelectItem>
+                    ))}
+                </SelectContent>
+              </Select>
             </div>
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="finance-account">Cuenta</Label>
-              <select
-                id="finance-account"
+              <Select
                 name="accountId"
-                className="h-9 rounded-md border border-input bg-background px-2.5 text-sm"
-                defaultValue={entry?.account?.id ?? accounts[0]?.id ?? ""}
+                items={accountItems}
+                defaultValue={
+                  entry?.account?.id ?? accounts[0]?.id ?? "none"
+                }
               >
-                <option value="">Sin cuenta</option>
-                {accounts
-                  .filter((account) => account.isActive)
-                  .map((account) => (
-                    <option key={account.id} value={account.id}>
-                      {account.name}
-                    </option>
-                  ))}
-              </select>
+                <SelectTrigger id="finance-account">
+                  <SelectValue placeholder="Sin cuenta" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="none">Sin cuenta</SelectItem>
+                  {accounts
+                    .filter((account) => account.isActive)
+                    .map((account) => (
+                      <SelectItem key={account.id} value={account.id}>
+                        {account.name}
+                      </SelectItem>
+                    ))}
+                </SelectContent>
+              </Select>
             </div>
           </div>
 

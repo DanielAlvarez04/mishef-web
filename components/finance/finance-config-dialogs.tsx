@@ -10,6 +10,7 @@ import {
   createFinanceCategory,
 } from "@/app/(app)/finance/actions"
 import { Button } from "@/components/ui/button"
+import { Checkbox } from "@/components/ui/checkbox"
 import {
   Dialog,
   DialogContent,
@@ -20,6 +21,13 @@ import {
 } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
 import {
   FINANCE_ACCOUNT_LABELS,
   FINANCE_GROUP_LABELS,
@@ -71,20 +79,26 @@ export function FinanceAccountDialog({
           </div>
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="account-type">Tipo</Label>
-            <select
-              id="account-type"
+            <Select
               name="type"
-              className="h-9 rounded-md border border-input bg-background px-2.5 text-sm"
+              items={(Object.keys(FINANCE_ACCOUNT_LABELS) as FinanceAccountType[]).map(
+                (type) => ({ value: type, label: FINANCE_ACCOUNT_LABELS[type] })
+              )}
               defaultValue="BANK"
             >
-              {(Object.keys(FINANCE_ACCOUNT_LABELS) as FinanceAccountType[]).map(
-                (type) => (
-                  <option key={type} value={type}>
-                    {FINANCE_ACCOUNT_LABELS[type]}
-                  </option>
-                )
-              )}
-            </select>
+              <SelectTrigger id="account-type">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {(Object.keys(FINANCE_ACCOUNT_LABELS) as FinanceAccountType[]).map(
+                  (type) => (
+                    <SelectItem key={type} value={type}>
+                      {FINANCE_ACCOUNT_LABELS[type]}
+                    </SelectItem>
+                  )
+                )}
+              </SelectContent>
+            </Select>
           </div>
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="account-opening">Saldo inicial</Label>
@@ -156,36 +170,50 @@ export function FinanceCategoryDialog({
           </div>
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="category-group">Grupo</Label>
-            <select
-              id="category-group"
+            <Select
               name="group"
-              className="h-9 rounded-md border border-input bg-background px-2.5 text-sm"
+              items={(Object.keys(FINANCE_GROUP_LABELS) as FinanceCategoryGroup[]).map(
+                (group) => ({ value: group, label: FINANCE_GROUP_LABELS[group] })
+              )}
               defaultValue="OPEX"
             >
-              {(Object.keys(FINANCE_GROUP_LABELS) as FinanceCategoryGroup[]).map(
-                (group) => (
-                  <option key={group} value={group}>
-                    {FINANCE_GROUP_LABELS[group]}
-                  </option>
-                )
-              )}
-            </select>
+              <SelectTrigger id="category-group">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {(Object.keys(FINANCE_GROUP_LABELS) as FinanceCategoryGroup[]).map(
+                  (group) => (
+                    <SelectItem key={group} value={group}>
+                      {FINANCE_GROUP_LABELS[group]}
+                    </SelectItem>
+                  )
+                )}
+              </SelectContent>
+            </Select>
           </div>
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="category-behavior">Comportamiento</Label>
-            <select
-              id="category-behavior"
+            <Select
               name="costBehavior"
-              className="h-9 rounded-md border border-input bg-background px-2.5 text-sm"
+              items={[
+                { value: "VARIABLE", label: "Variable" },
+                { value: "FIXED", label: "Fijo" },
+                { value: "MIXED", label: "Mixto" },
+              ]}
               defaultValue="VARIABLE"
             >
-              <option value="VARIABLE">Variable</option>
-              <option value="FIXED">Fijo</option>
-              <option value="MIXED">Mixto</option>
-            </select>
+              <SelectTrigger id="category-behavior">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="VARIABLE">Variable</SelectItem>
+                <SelectItem value="FIXED">Fijo</SelectItem>
+                <SelectItem value="MIXED">Mixto</SelectItem>
+              </SelectContent>
+            </Select>
           </div>
           <label className="flex items-center gap-2 text-sm">
-            <input type="checkbox" name="isDeductible" defaultChecked />
+            <Checkbox name="isDeductible" defaultChecked />
             Deducible para IVA
           </label>
           <DialogFooter>

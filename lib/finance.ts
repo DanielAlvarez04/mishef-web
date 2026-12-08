@@ -91,7 +91,18 @@ export interface FinanceSummary {
     bank: number
     byCategory: Array<{ id: string; name: string; total: number }>
   }
-  cogs: { total: number; incompleteLines: number }
+  cogs: {
+    total: number
+    incompleteLines: number
+    gaps: Array<{
+      itemId: string
+      itemName: string
+      variantId: string | null
+      variantName: string | null
+      quantity: number
+      reason: string
+    }>
+  }
   opex: number
   payroll: number
   taxes: number
@@ -167,12 +178,15 @@ export interface FinanceReceiptExtraction {
   currency?: string
   lines?: FinanceReceiptLine[]
   subtotal?: number
+  subtotalPrinted?: number
   discounts?: number
   tax?: number
   ivaPrinted?: number
   iepsPrinted?: number
   taxLabel?: string
+  taxLines?: Array<{ label: string; amount: number }>
   total?: number
+  totalPrinted?: number
   paymentMethod?: string
   confidence?: number
 }

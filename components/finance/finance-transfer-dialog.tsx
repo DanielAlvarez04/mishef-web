@@ -17,6 +17,13 @@ import {
 } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
 import type { FinanceAccount } from "@/lib/finance"
 
 export function FinanceTransferDialog({
@@ -64,35 +71,49 @@ export function FinanceTransferDialog({
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="transfer-from">Desde</Label>
-              <select
-                id="transfer-from"
+              <Select
                 name="fromAccountId"
-                className="h-9 rounded-md border border-input bg-background px-2.5 text-sm"
+                items={accounts.map((account) => ({
+                  value: account.id,
+                  label: account.name,
+                }))}
                 required
-                defaultValue={accounts[0]?.id ?? ""}
+                defaultValue={accounts[0]?.id ?? undefined}
               >
-                {accounts.map((account) => (
-                  <option key={account.id} value={account.id}>
-                    {account.name}
-                  </option>
-                ))}
-              </select>
+                <SelectTrigger id="transfer-from">
+                  <SelectValue placeholder="Selecciona una cuenta" />
+                </SelectTrigger>
+                <SelectContent>
+                  {accounts.map((account) => (
+                    <SelectItem key={account.id} value={account.id}>
+                      {account.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="transfer-to">Hacia</Label>
-              <select
-                id="transfer-to"
+              <Select
                 name="toAccountId"
-                className="h-9 rounded-md border border-input bg-background px-2.5 text-sm"
+                items={accounts.map((account) => ({
+                  value: account.id,
+                  label: account.name,
+                }))}
                 required
-                defaultValue={accounts[1]?.id ?? accounts[0]?.id ?? ""}
+                defaultValue={accounts[1]?.id ?? accounts[0]?.id ?? undefined}
               >
-                {accounts.map((account) => (
-                  <option key={account.id} value={account.id}>
-                    {account.name}
-                  </option>
-                ))}
-              </select>
+                <SelectTrigger id="transfer-to">
+                  <SelectValue placeholder="Selecciona una cuenta" />
+                </SelectTrigger>
+                <SelectContent>
+                  {accounts.map((account) => (
+                    <SelectItem key={account.id} value={account.id}>
+                      {account.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
           </div>
 

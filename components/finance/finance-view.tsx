@@ -492,10 +492,36 @@ export function FinanceView({
       {summary.cogs.incompleteLines > 0 ? (
         <div className="flex items-start gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm">
           <TriangleAlertIcon className="mt-0.5 size-4 shrink-0 text-amber-600" />
-          <p>
-            Hay {summary.cogs.incompleteLines} artículo(s) vendidos sin receta o
-            sin costo completo. La utilidad puede estar inflada.
-          </p>
+          <div className="flex min-w-0 flex-col gap-2">
+            <p>
+              Hay {summary.cogs.incompleteLines} artículo(s) vendidos sin receta
+              o sin costo completo. La utilidad puede estar inflada.
+            </p>
+            {summary.cogs.gaps.length ? (
+              <details className="text-xs">
+                <summary className="cursor-pointer font-medium">
+                  Ver artículos
+                </summary>
+                <ul className="mt-2 max-h-40 space-y-1 overflow-y-auto pr-2">
+                  {summary.cogs.gaps.map((gap) => (
+                    <li
+                      key={`${gap.itemId}-${gap.variantId ?? "base"}`}
+                      className="text-muted-foreground"
+                    >
+                      <Link
+                        href={`/catalog/${gap.itemId}`}
+                        className="font-medium text-foreground underline underline-offset-2"
+                      >
+                        {gap.itemName}
+                      </Link>
+                      {gap.variantName ? ` · ${gap.variantName}` : ""} ×{" "}
+                      {gap.quantity} — {gap.reason}
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            ) : null}
+          </div>
         </div>
       ) : null}
 
