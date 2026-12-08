@@ -11,10 +11,8 @@ import {
   extractFinanceReceipt,
   presignFinanceReceipt,
 } from "@/app/(app)/finance/actions"
-import { createTicket } from "@/app/(app)/purchases/actions"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { Checkbox } from "@/components/ui/checkbox"
 import {
   Combobox,
   ComboboxContent,
@@ -70,7 +68,6 @@ export function FinanceReceiptDialog({
   const router = useRouter()
   const [phase, setPhase] = React.useState<Phase>("pick")
   const [file, setFile] = React.useState<File | null>(null)
-  const [inventoryPurchase, setInventoryPurchase] = React.useState(false)
   const [receipt, setReceipt] = React.useState<FinanceReceipt | null>(null)
   const [extraction, setExtraction] =
     React.useState<FinanceReceiptExtraction | null>(null)
@@ -78,11 +75,15 @@ export function FinanceReceiptDialog({
   const [supplierId, setSupplierId] = React.useState("")
   const cameraRef = React.useRef<HTMLInputElement>(null)
   const fileRef = React.useRef<HTMLInputElement>(null)
+  const selectableCategories = categories.filter(
+    (category) => category.isActive && category.group !== "REVENUE"
+  )
   const categoryItems = [
     { value: "none", label: "Sin categoría" },
-    ...categories
-      .filter((category) => category.isActive)
-      .map((category) => ({ value: category.id, label: category.name })),
+    ...selectableCategories.map((category) => ({
+      value: category.id,
+      label: category.name,
+    })),
   ]
   const accountItems = [
     { value: "none", label: "Sin cuenta" },
@@ -99,7 +100,6 @@ export function FinanceReceiptDialog({
     if (!next) {
       setPhase("pick")
       setFile(null)
-      setInventoryPurchase(false)
       setReceipt(null)
       setExtraction(null)
       setMapping(null)
@@ -137,24 +137,6 @@ export function FinanceReceiptDialog({
     if (!upload?.ok) {
       toast.error("No se pudo subir el archivo a R2")
       setPhase("pick")
-      return
-    }
-
-    if (inventoryPurchase) {
-      const ticket = await createTicket({
-        documentKey: presign.data.key,
-        documentMime: file.type,
-      })
-
-      if (!ticket.ok || !ticket.data) {
-        toast.error(ticket.message ?? "No se pudo registrar la compra")
-        setPhase("pick")
-        return
-      }
-
-      toast.info("Ticket enviado a Compras para revisar el inventario")
-      onOpenChange(false)
-      router.push(`/purchases/${ticket.data.id}`)
       return
     }
 
@@ -263,21 +245,6 @@ export function FinanceReceiptDialog({
                       JPG, PNG, WebP o PDF · máximo 10 MB
                     </p>
                   </div>
-                  <Field orientation="horizontal" className="justify-center">
-                    <Checkbox
-                      id="receipt-inventory"
-                      checked={inventoryPurchase}
-                      onCheckedChange={(checked) =>
-                        setInventoryPurchase(Boolean(checked))
-                      }
-                    />
-                    <FieldLabel
-                      htmlFor="receipt-inventory"
-                      className="font-normal"
-                    >
-                      Es compra de inventario (se revisa en Compras)
-                    </FieldLabel>
-                  </Field>
                   <div className="flex flex-wrap justify-center gap-2">
                     <Button
                       type="button"
@@ -406,20 +373,24 @@ export function FinanceReceiptDialog({
                     <Select
                       name="categoryId"
                       items={categoryItems}
-                      defaultValue={mapping?.categoryId ?? "none"}
+                      defaultValue={
+                        selectableCategories.some(
+                          (category) => category.id === mapping?.categoryId
+                        )
+                          ? mapping?.categoryId
+                          : "none"
+                      }
                     >
                       <SelectTrigger id="receipt-category">
                         <SelectValue placeholder="Sin categoría" />
                       </SelectTrigger>
                       <SelectContent>
                         <SelectItem value="none">Sin categoría</SelectItem>
-                        {categories
-                          .filter((category) => category.isActive)
-                          .map((category) => (
-                            <SelectItem key={category.id} value={category.id}>
-                              {category.name}
-                            </SelectItem>
-                          ))}
+                        {selectableCategories.map((category) => (
+                          <SelectItem key={category.id} value={category.id}>
+                            {category.name}
+                          </SelectItem>
+                        ))}
                       </SelectContent>
                     </Select>
                     {mapping?.categoryName ? (

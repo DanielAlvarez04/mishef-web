@@ -57,11 +57,20 @@ export function FinanceEntryDialog({
   const entryKind = entry?.kind ?? kind
   const isExpense = entryKind === "EXPENSE"
   const editing = Boolean(entry)
+  const selectableCategories = categories.filter(
+    (category) =>
+      category.isActive &&
+      ((isExpense
+        ? category.group !== "REVENUE"
+        : category.group === "REVENUE") ||
+        category.id === entry?.category?.id)
+  )
   const categoryItems = [
     { value: "none", label: "Sin categoría" },
-    ...categories
-      .filter((category) => category.isActive)
-      .map((category) => ({ value: category.id, label: category.name })),
+    ...selectableCategories.map((category) => ({
+      value: category.id,
+      label: category.name,
+    })),
   ]
   const accountItems = [
     { value: "none", label: "Sin cuenta" },
@@ -235,13 +244,11 @@ export function FinanceEntryDialog({
                     </SelectTrigger>
                     <SelectContent>
                       <SelectItem value="none">Sin categoría</SelectItem>
-                      {categories
-                        .filter((category) => category.isActive)
-                        .map((category) => (
-                          <SelectItem key={category.id} value={category.id}>
-                            {category.name}
-                          </SelectItem>
-                        ))}
+                      {selectableCategories.map((category) => (
+                        <SelectItem key={category.id} value={category.id}>
+                          {category.name}
+                        </SelectItem>
+                      ))}
                     </SelectContent>
                   </Select>
                 </Field>

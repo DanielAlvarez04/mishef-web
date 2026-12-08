@@ -68,8 +68,8 @@ export default async function PurchaseDetailPage({
   return (
     <div className="@container/main flex flex-1 flex-col gap-4 px-4 py-6 lg:px-6">
       <div className="flex flex-wrap items-center gap-2">
-        <Button variant="ghost" size="sm" render={<Link href="/purchases" />}>
-          ← Compras
+        <Button variant="ghost" size="sm" render={<Link href="/finance?tab=gastos" />}>
+          ← Finanzas
         </Button>
       </div>
 

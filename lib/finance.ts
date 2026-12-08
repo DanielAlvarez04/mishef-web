@@ -88,7 +88,9 @@ export interface FinanceSummary {
     tips: number
     orders: number
     cash: number
-    bank: number
+    terminal: number
+    transfer: number
+    mercadoPagoLink: number
   }
   purchases: { total: number; tax: number; count: number }
   expenses: {
@@ -128,11 +130,15 @@ export interface FinanceSummary {
     in: number
     out: number
     net: number
-    cashSales: number
-    bankSales: number
-    cashExpenses: number
-    bankExpenses: number
-    purchasesUnlinked: number
+    sales: {
+      cash: number
+      terminal: number
+      transfer: number
+      mercadoPagoLink: number
+    }
+    otherIncome: number
+    expenses: number
+    purchases: number
   }
   iva: {
     transferred: number

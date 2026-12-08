@@ -21,7 +21,11 @@ import {
 } from "@/lib/finance"
 import { requireAnyRole } from "@/lib/session"
 import { canManageCatalog } from "@/lib/catalog"
-import type { Supplier } from "@/lib/purchases"
+import {
+  canManagePurchases,
+  type PurchaseListItem,
+  type Supplier,
+} from "@/lib/purchases"
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>
 
@@ -70,7 +74,7 @@ export default async function FinancePage({
   })
   const tab = param(params, "tab") ?? "resumen"
 
-  const [summaryResponse, entriesResponse, accountsResponse, categoriesResponse, receiptsResponse, suppliersResponse] =
+  const [summaryResponse, entriesResponse, accountsResponse, categoriesResponse, receiptsResponse, suppliersResponse, purchasesResponse] =
     await Promise.all([
       apiFetch(`/finance/summary?from=${range.from}&to=${range.to}`),
       apiFetch(`/finance/entries?from=${range.from}&to=${range.to}&limit=200`),
@@ -78,6 +82,9 @@ export default async function FinancePage({
       apiFetch("/finance/categories"),
       apiFetch("/finance/receipts"),
       apiFetch("/suppliers"),
+      canManagePurchases(user.roles)
+        ? apiFetch(`/purchases?from=${range.from}&to=${range.to}`)
+        : Promise.resolve(null),
     ])
 
   const summary = await readJson<FinanceSummary | null>(summaryResponse, null)
@@ -104,6 +111,9 @@ export default async function FinancePage({
   const categories = await readJson<FinanceCategory[]>(categoriesResponse, [])
   const receipts = await readJson<FinanceReceipt[]>(receiptsResponse, [])
   const suppliers = await readJson<Supplier[]>(suppliersResponse, [])
+  const purchases = purchasesResponse
+    ? await readJson<PurchaseListItem[]>(purchasesResponse, [])
+    : []
 
   return (
     <FinanceView
@@ -113,6 +123,7 @@ export default async function FinancePage({
       categories={categories}
       receipts={receipts}
       suppliers={suppliers}
+      purchases={purchases}
       rangeLabel={range.label}
       from={range.from}
       to={range.to}
@@ -121,6 +132,7 @@ export default async function FinancePage({
       canApprove={canApproveFinance(user.roles)}
       canViewReports={canViewFinanceReports(user.roles)}
       canEditCatalog={canManageCatalog(user.roles)}
+      canManagePurchases={canManagePurchases(user.roles)}
     />
   )
 }

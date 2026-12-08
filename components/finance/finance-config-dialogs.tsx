@@ -212,6 +212,9 @@ export function FinanceCategoryDialog({
                 )}
               </SelectContent>
             </Select>
+            <FieldDescription>
+              «Ingresos» se usa solo para ingresos; el resto, para gastos.
+            </FieldDescription>
           </Field>
           <Field>
             <FieldLabel htmlFor="category-behavior">Comportamiento</FieldLabel>

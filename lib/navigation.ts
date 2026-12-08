@@ -11,7 +11,6 @@ import {
   NotebookTextIcon,
   PackageIcon,
   PercentIcon,
-  ReceiptTextIcon,
   ScanEyeIcon,
   Settings2Icon,
   ShieldAlertIcon,
@@ -142,12 +141,6 @@ export const APPLICATION_NAV: NavItem[] = [
     icon: PackageIcon,
     roles: CATALOG,
     feature: "inventory",
-  },
-  {
-    title: "Compras",
-    url: "/purchases",
-    icon: ReceiptTextIcon,
-    roles: PURCHASES,
   },
   {
     title: "Sugerencias",

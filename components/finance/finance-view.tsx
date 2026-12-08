@@ -43,6 +43,8 @@ import {
   TabsTrigger,
 } from "@/components/ui/tabs"
 import { usePersistentTab } from "@/hooks/use-persistent-tab"
+import { useFeature } from "@/components/features-provider"
+import { TicketCapture } from "@/components/purchases/ticket-capture"
 import { useMoney } from "@/lib/currency"
 import { toISODate, toLocalDate, todayISO } from "@/lib/date"
 import {
@@ -56,9 +58,13 @@ import {
   type FinanceReceipt,
   type FinanceSummary,
 } from "@/lib/finance"
-import type { Supplier } from "@/lib/purchases"
+import type { PurchaseListItem, Supplier } from "@/lib/purchases"
 
 import { voidFinanceEntry } from "@/app/(app)/finance/actions"
+import {
+  FinanceExpensesTable,
+  type ExpenseSource,
+} from "./finance-expenses-table"
 import { FinanceAccountDialog, FinanceCategoryDialog } from "./finance-config-dialogs"
 import { FinanceEntryDialog } from "./finance-entry-dialog"
 import { FinanceReceiptDialog } from "./finance-receipt-dialog"
@@ -335,6 +341,7 @@ export function FinanceView({
   categories,
   receipts,
   suppliers,
+  purchases,
   rangeLabel,
   from,
   to,
@@ -343,6 +350,7 @@ export function FinanceView({
   canApprove,
   canViewReports,
   canEditCatalog,
+  canManagePurchases,
 }: {
   summary: FinanceSummary
   entries: FinanceEntry[]
@@ -350,6 +358,7 @@ export function FinanceView({
   categories: FinanceCategory[]
   receipts: FinanceReceipt[]
   suppliers: Supplier[]
+  purchases: PurchaseListItem[]
   rangeLabel: string
   from: string
   to: string
@@ -358,6 +367,7 @@ export function FinanceView({
   canApprove: boolean
   canViewReports: boolean
   canEditCatalog: boolean
+  canManagePurchases: boolean
 }) {
   const money = useMoney()
   const router = useRouter()
@@ -379,7 +389,15 @@ export function FinanceView({
   const [categoryOpen, setCategoryOpen] = React.useState(false)
   const [voidTarget, setVoidTarget] = React.useState<FinanceEntry | null>(null)
   const [editTarget, setEditTarget] = React.useState<FinanceEntry | null>(null)
+  const [expenseSource, setExpenseSource] = React.useState<ExpenseSource>("ALL")
   const [voidPending, startVoid] = React.useTransition()
+  const purchasesEnabled = useFeature("purchases")
+  const showPurchases = purchasesEnabled && canManagePurchases
+  const visiblePurchases = showPurchases ? purchases : []
+  const pendingPurchases = visiblePurchases.filter(
+    (purchase) =>
+      purchase.status !== "APPROVED" && purchase.status !== "REJECTED"
+  )
 
   const expenses = entries.filter((entry) => entry.kind === "EXPENSE")
   const incomes = entries.filter((entry) => entry.kind === "OTHER_INCOME")
@@ -430,6 +448,23 @@ export function FinanceView({
     })
     router.push(`/finance?${params.toString()}`)
   }
+
+  const cashFlowRows = [
+    { label: "Ventas en efectivo", value: summary.cash.sales.cash },
+    { label: "Ventas con terminal", value: summary.cash.sales.terminal },
+    { label: "Transferencias", value: summary.cash.sales.transfer },
+    { label: "Mercado Pago (links)", value: summary.cash.sales.mercadoPagoLink },
+    { label: "Otros ingresos", value: summary.cash.otherIncome },
+    { label: "Gastos pagados", value: -summary.cash.expenses },
+    { label: "Compras de inventario", value: -summary.cash.purchases },
+  ].filter((row) => row.value !== 0)
+
+  const cashFlowCards = [
+    { label: "Ventas en efectivo", value: summary.cash.sales.cash },
+    { label: "Ventas con terminal", value: summary.cash.sales.terminal },
+    { label: "Transferencias", value: summary.cash.sales.transfer },
+    { label: "Mercado Pago (links)", value: summary.cash.sales.mercadoPagoLink },
+  ].filter((row) => row.value !== 0)
 
   function confirmVoid() {
     if (!voidTarget) return
@@ -618,12 +653,12 @@ export function FinanceView({
       ) : null}
 
       <Tabs value={tab} onValueChange={(value) => setTab(value as FinanceTab)}>
-        <TabsList className="w-full justify-start overflow-x-auto">
+        <TabsList className="justify-start">
           {canViewReports ? (
             <TabsTrigger value="resumen">Resumen</TabsTrigger>
           ) : null}
           <TabsTrigger value="movimientos">Movimientos</TabsTrigger>
-          <TabsTrigger value="gastos">Gastos</TabsTrigger>
+          <TabsTrigger value="gastos">Gastos y compras</TabsTrigger>
           <TabsTrigger value="ingresos">Ingresos</TabsTrigger>
           <TabsTrigger value="caja">Caja</TabsTrigger>
           {canViewReports ? (
@@ -655,20 +690,26 @@ export function FinanceView({
                 </CardDescription>
               </CardHeader>
               <CardContent className="flex flex-col gap-3 text-sm">
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">Ventas en efectivo</span>
-                  <span className="tabular-nums">{money(summary.cash.cashSales)}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">Ventas en banco</span>
-                  <span className="tabular-nums">{money(summary.cash.bankSales)}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">Gastos pagados</span>
-                  <span className="tabular-nums text-destructive">
-                    - {money(summary.cash.out)}
-                  </span>
-                </div>
+                {cashFlowRows.length ? (
+                  cashFlowRows.map((row) => (
+                    <div key={row.label} className="flex justify-between gap-3">
+                      <span className="text-muted-foreground">{row.label}</span>
+                      <span
+                        className={
+                          row.value < 0
+                            ? "tabular-nums text-destructive"
+                            : "tabular-nums"
+                        }
+                      >
+                        {money(row.value)}
+                      </span>
+                    </div>
+                  ))
+                ) : (
+                  <p className="text-muted-foreground">
+                    Sin movimientos de caja en el periodo.
+                  </p>
+                )}
                 <div className="flex justify-between border-t pt-3 font-semibold">
                   <span>Neto</span>
                   <span
@@ -681,10 +722,6 @@ export function FinanceView({
                     {money(summary.cash.net)}
                   </span>
                 </div>
-                <p className="text-xs text-muted-foreground">
-                  Incluye compras aprobadas sin gasto financiero vinculado
-                  ({money(summary.cash.purchasesUnlinked)}).
-                </p>
               </CardContent>
             </Card>
           </div>
@@ -796,11 +833,14 @@ export function FinanceView({
         <TabsContent value="gastos" className="flex flex-col gap-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h2 className="text-lg font-semibold">Gastos</h2>
+              <h2 className="text-lg font-semibold">Gastos y compras</h2>
               <p className="text-sm text-muted-foreground">
                 {pendingReceipts.length > 0
                   ? `${pendingReceipts.length} ticket(s) leídos esperan revisión.`
-                  : "Captura manual o con foto/PDF del ticket."}
+                  : "Gastos operativos y compras de inventario del periodo."}
+                {pendingPurchases.length > 0
+                  ? ` ${pendingPurchases.length} compra(s) por revisar.`
+                  : ""}
               </p>
             </div>
             <div className="flex flex-wrap gap-2">
@@ -818,8 +858,48 @@ export function FinanceView({
               ) : null}
             </div>
           </div>
-          <EntriesTable
+
+          {showPurchases ? (
+            <details className="rounded-xl border bg-muted/10">
+              <summary className="cursor-pointer px-4 py-3 text-sm font-medium">
+                Capturar compra de inventario
+              </summary>
+              <div className="border-t p-4">
+                <TicketCapture />
+              </div>
+            </details>
+          ) : null}
+
+          <div className="flex flex-wrap gap-1">
+            {[
+              { value: "ALL", label: "Todos" },
+              { value: "EXPENSE", label: "Gastos" },
+              ...(showPurchases
+                ? [
+                    { value: "PURCHASE", label: "Compras" },
+                    { value: "PENDING", label: "Por revisar" },
+                  ]
+                : []),
+            ].map((option) => (
+              <Button
+                key={option.value}
+                size="sm"
+                variant={
+                  expenseSource === option.value ? "secondary" : "ghost"
+                }
+                onClick={() =>
+                  setExpenseSource(option.value as ExpenseSource)
+                }
+              >
+                {option.label}
+              </Button>
+            ))}
+          </div>
+
+          <FinanceExpensesTable
             entries={expenses}
+            purchases={visiblePurchases}
+            source={expenseSource}
             money={money}
             canApprove={canApprove}
             canEdit={canManage}
@@ -856,9 +936,16 @@ export function FinanceView({
 
         <TabsContent value="caja" className="flex flex-col gap-4">
           <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-            <MetricCard label="Ventas en efectivo" value={money(summary.cash.cashSales)} />
-            <MetricCard label="Ventas en banco" value={money(summary.cash.bankSales)} />
-            <MetricCard label="Gastos pagados" value={money(summary.cash.out)} tone="negative" />
+            {cashFlowCards.map((row) => (
+              <MetricCard key={row.label} label={row.label} value={money(row.value)} />
+            ))}
+            {summary.cash.out !== 0 ? (
+              <MetricCard
+                label="Salidas"
+                value={money(summary.cash.out)}
+                tone="negative"
+              />
+            ) : null}
             <MetricCard
               label="Neto del periodo"
               value={money(summary.cash.net)}
@@ -1047,6 +1134,7 @@ export function FinanceView({
                     <tr>
                       <th className="px-4 py-2 font-medium">Nombre</th>
                       <th className="px-4 py-2 font-medium">Grupo</th>
+                      <th className="px-4 py-2 font-medium">Uso</th>
                       <th className="px-4 py-2 font-medium">Comportamiento</th>
                       <th className="px-4 py-2 font-medium">IVA</th>
                     </tr>
@@ -1057,6 +1145,9 @@ export function FinanceView({
                         <td className="px-4 py-2 font-medium">{category.name}</td>
                         <td className="px-4 py-2 text-muted-foreground">
                           {FINANCE_GROUP_LABELS[category.group]}
+                        </td>
+                        <td className="px-4 py-2 text-muted-foreground">
+                          {category.group === "REVENUE" ? "Ingreso" : "Gasto"}
                         </td>
                         <td className="px-4 py-2 text-muted-foreground">
                           {category.costBehavior === "FIXED"
