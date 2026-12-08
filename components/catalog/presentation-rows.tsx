@@ -295,7 +295,10 @@ export function PresentationRows({
           items={rows.map((row) => row.key)}
           strategy={rectSortingStrategy}
         >
-          <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-col sm:gap-2">
+          <div
+            data-presentation-grid
+            className="grid grid-cols-2 gap-2 sm:flex sm:flex-col sm:gap-2"
+          >
             {rows.map((row, index) => (
               <SortablePresentationRow
                 key={row.key}

@@ -88,7 +88,10 @@ import {
 import type { MercadoPagoPointConfig } from "@/lib/mercadopago"
 import { isPdvTerminal, supportsTerminalTips } from "@/lib/mercadopago"
 import { DialogShell } from "@/components/ui/dialog-shell"
-import { POS_CHECKOUT_VIEWED_EVENT } from "@/lib/tour-events"
+import {
+  POS_CHECKOUT_VIEWED_EVENT,
+  POS_ORDER_PAID_EVENT,
+} from "@/lib/tour-events"
 import { cn } from "@/lib/utils"
 
 const PROVIDER_DETAIL_LABELS: Record<string, string> = {
@@ -398,6 +401,10 @@ export function ChargeDialog({
 
     fullyPaidNotified.current = true
     onFullyPaid?.()
+
+    if (document.body.dataset.posTour === "true") {
+      window.dispatchEvent(new Event(POS_ORDER_PAID_EVENT))
+    }
   }, [balance, detail, detailLoading, onFullyPaid])
   const pendingPayments = payments.filter(
     (payment) => payment.status === "PENDING"
@@ -2343,6 +2350,7 @@ export function ChargeDialog({
               <Separator />
               <div
                 ref={paymentMethodsRef}
+                data-tour="pos-payment-methods"
                 className="grid grid-cols-2 gap-2"
               >
                 {methodCards.map(({ id, label }) => {
@@ -2357,6 +2365,7 @@ export function ChargeDialog({
                       key={id}
                       type="button"
                       aria-pressed={active}
+                      data-tour={`pos-method-${id}`}
                       onClick={() => chooseMethod(id)}
                       className={cn(
                         "flex items-center gap-2 rounded-lg border p-3 text-left text-sm transition-colors",
@@ -2722,6 +2731,7 @@ export function ChargeDialog({
             {step === "review" ? (
               <Button
                 type="button"
+                data-tour="pos-charge-continue"
                 onClick={() => setStep(canClose ? "close" : "payment")}
                 disabled={
                   (viewMode !== "COMBINED" && !activeSplit && !canClose) ||
@@ -2780,6 +2790,7 @@ export function ChargeDialog({
                 <>
                   <Button
                     type="button"
+                    data-tour="pos-pay-confirm"
                     onClick={() => void handleRegister(true)}
                     disabled={pending !== null || saleAmount <= 0}
                   >

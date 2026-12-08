@@ -70,9 +70,9 @@ test.describe("Salón", () => {
 
     await openSalonTab(page)
 
-    // Vista inicial del selector.
+    // Vista inicial del editor.
     await expect(
-      page.getByText("Vista del selector de mesas", { exact: true }).first()
+      page.getByRole("switch", { name: "Vista de salón" })
     ).toBeVisible()
 
     // Crear una zona nueva.

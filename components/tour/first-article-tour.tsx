@@ -11,6 +11,7 @@ import { useSidebar } from "@/components/ui/sidebar"
 import {
   announceTourEnd,
   announceTourStart,
+  ARTICLE_TOUR_READY_EVENT,
   FIRST_ARTICLE_TOUR_PARAM,
   START_FIRST_ARTICLE_TOUR_EVENT,
 } from "@/lib/tour-events"
@@ -265,8 +266,7 @@ export function FirstArticleTour({
                 popover: {
                   title: "Abre el menú",
                   description:
-                    "En el celular, el catálogo está dentro de Más.",
-                  instruction: "Toca <b>Más</b>.",
+                    "En el celular, el catálogo está dentro de Más. Puedes tocar <b>Más</b> o usar Siguiente.",
                   showButtons: ["previous", "next", "close"],
                 },
               },
@@ -288,8 +288,8 @@ export function FirstArticleTour({
                 },
                 popover: {
                   title: "Entra al catálogo",
-                  description: "",
-                  instruction: "Toca <b>Catálogo</b>.",
+                  description:
+                    "Toca <b>Catálogo</b> o usa Siguiente para continuar.",
                   showButtons: ["previous", "next", "close"],
                 },
               }
@@ -313,8 +313,8 @@ export function FirstArticleTour({
               },
               popover: {
                 title: "Entra al catálogo",
-                description: "Aquí vas a crear y organizar lo que vendes.",
-                instruction: "Toca <b>Catálogo</b> en el menú.",
+                description:
+                  "Aquí vas a crear y organizar lo que vendes. Toca <b>Catálogo</b> o usa Siguiente.",
                 showButtons: ["previous", "next", "close"],
               },
             })
@@ -368,8 +368,8 @@ export function FirstArticleTour({
               },
               popover: {
                 title: "Crea una categoría propia",
-                description: "",
-                instruction: "Entra a la pestaña <b>Categorías</b>.",
+                description:
+                  "Entra a la pestaña <b>Categorías</b> o usa Siguiente.",
                 showButtons: ["previous", "next", "close"],
               },
             },
@@ -392,8 +392,8 @@ export function FirstArticleTour({
               },
               popover: {
                 title: "Nueva categoría",
-                description: "",
-                instruction: "Toca <b>Nueva categoría</b>.",
+                description:
+                  "Toca <b>Nueva categoría</b> o usa Siguiente.",
                 showButtons: ["previous", "next", "close"],
               },
             },
@@ -472,8 +472,8 @@ export function FirstArticleTour({
               },
               popover: {
                 title: "Vamos al artículo",
-                description: "",
-                instruction: "Entra a la pestaña <b>Artículos</b>.",
+                description:
+                  "Entra a la pestaña <b>Artículos</b> o usa Siguiente.",
                 showButtons: ["previous", "next", "close"],
               },
             },
@@ -496,8 +496,8 @@ export function FirstArticleTour({
               },
               popover: {
                 title: "Crea tu artículo",
-                description: "",
-                instruction: "Toca <b>Nuevo producto</b>.",
+                description:
+                  "Toca <b>Nuevo producto</b> o usa Siguiente.",
                 showButtons: ["previous", "next", "close"],
               },
             },
@@ -522,6 +522,27 @@ export function FirstArticleTour({
               element: "#product-name",
               waitForElement: 4000,
               focus: "element",
+              advanceOn: {
+                event: "keydown",
+                when: (element, _step, { event, driver }) => {
+                  if (
+                    !(event instanceof KeyboardEvent) ||
+                    event.key !== "Enter"
+                  ) {
+                    return false
+                  }
+
+                  const value =
+                    element instanceof HTMLInputElement
+                      ? element.value.trim()
+                      : ""
+
+                  if (value === "Enchiladas verdes") return true
+
+                  driver.nudge("Escribe exactamente “Enchiladas verdes”.")
+                  return false
+                },
+              },
               data: {
                 id: "product-name",
                 page: "/catalog",
@@ -531,6 +552,8 @@ export function FirstArticleTour({
               popover: {
                 title: "Ponle nombre",
                 description: "Escribe el nombre como lo verá el cliente.",
+                instruction:
+                  "Escribe <b>Enchiladas verdes</b> y pulsa Enter.",
                 side: "top",
               },
             },
@@ -637,7 +660,10 @@ export function FirstArticleTour({
               onHighlighted: (_element, _step, { signal, driver }) => {
                 window.addEventListener(
                   "np:article-created",
-                  () => advanceFromEvent(driver),
+                  () => {
+                    window.dispatchEvent(new Event(ARTICLE_TOUR_READY_EVENT))
+                    advanceFromEvent(driver)
+                  },
                   { signal }
                 )
               },

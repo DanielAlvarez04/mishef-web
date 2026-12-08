@@ -1,34 +1,34 @@
 "use client"
 
-import { useCallback, useEffect, useRef } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import { usePathname, useRouter } from "next/navigation"
-import { toast } from "sonner"
 import type { Checklist, ChecklistItem } from "driver.js/checklist"
 
 import "driver.js/dist/driver.css"
 import "driver.js/dist/checklist.css"
 import "./setup-checklist.css"
 
-import { getChecklistStatus } from "@/app/(app)/checklist-actions"
+import { Confetti } from "@/components/onboarding/confetti"
 import {
+  consumeOnboardingReset,
   markChecklistDone,
   ONBOARDING_CHECKLIST_ITEMS,
   readChecklistDone,
+  resetChecklistDone,
   writeChecklistDone,
-  type OnboardingChecklistStatus,
 } from "@/lib/onboarding-checklist"
-import { readIos, readStandalone } from "@/lib/pwa"
 import {
-  INSTALL_REQUEST_EVENT,
-  POS_CHECKOUT_VIEWED_EVENT,
+  ARTICLE_TOUR_READY_EVENT,
+  POS_ORDER_PAID_EVENT,
+  PRESENTATIONS_TOUR_READY_EVENT,
   START_FIRST_ARTICLE_TOUR_EVENT,
+  START_POS_TOUR_EVENT,
+  START_PRESENTATIONS_TOUR_EVENT,
+  START_USER_TOUR_EVENT,
   TOUR_END_EVENT,
   TOUR_START_EVENT,
+  USER_TOUR_READY_EVENT,
 } from "@/lib/tour-events"
-
-/** Cuentas más nuevas que esto muestran siempre el checklist. */
-const NEW_ACCOUNT_WINDOW_MS = 60 * 24 * 60 * 60 * 1000
-const REFRESH_THROTTLE_MS = 1500
 
 function isOperationalRoute(pathname: string): boolean {
   return (
@@ -42,29 +42,26 @@ function isOperationalRoute(pathname: string): boolean {
 /**
  * Checklist «Primeros pasos».
  *
- * Usa `driver.js/checklist` y vive en el layout de la app. Los pasos de
- * artículo/equipo se sincronizan con la API; ver el cobro sin confirmar y
- * instalar la PWA se detectan en el navegador y se guardan por usuario.
+ * Cuatro escenarios guiados: artículo, presentaciones, pedido completo y
+ * usuario. Cada item se completa con el evento del tour, no con datos que ya
+ * existan, para que el escenario se pueda repetir.
  */
 export function SetupChecklist({
   enabled,
   userId,
   posEnabled = true,
-  teamEnabled = true,
+  userEnabled = true,
 }: {
   enabled: boolean
   userId: string
   posEnabled?: boolean
-  teamEnabled?: boolean
+  userEnabled?: boolean
 }) {
   const pathname = usePathname()
   const router = useRouter()
   const checklistRef = useRef<Checklist | null>(null)
-  const statusRef = useRef<OnboardingChecklistStatus | null>(null)
-  const installedRef = useRef(false)
-  const completedRef = useRef(false)
   const startedFromChecklistRef = useRef(false)
-  const lastRefreshRef = useRef(0)
+  const [celebrate, setCelebrate] = useState(false)
 
   const applyBrandColor = useCallback(() => {
     const provider = document.querySelector<HTMLElement>(
@@ -90,67 +87,39 @@ export function SetupChecklist({
     }
   }, [])
 
-  const refreshStatus = useCallback(
-    async (force = false) => {
-      if (!enabled) return
-
-      const now = Date.now()
-
-      if (!force && now - lastRefreshRef.current < REFRESH_THROTTLE_MS) {
-        return
-      }
-
-      lastRefreshRef.current = now
-
-      try {
-        const result = await getChecklistStatus()
-
-        if (!result.ok || !result.data) return
-
-        statusRef.current = result.data
-        checklistRef.current?.refresh()
-      } catch {
-        // Sin API se conserva el último estado conocido.
-      }
-    },
-    [enabled]
-  )
-
-  // Si el layout se reutiliza para otra sesión, no arrastrar el progreso previo.
-  useEffect(() => {
-    completedRef.current = false
-    statusRef.current = null
-    installedRef.current = false
-    startedFromChecklistRef.current = false
-    lastRefreshRef.current = 0
-  }, [userId])
-
-  // Ver los métodos de pago del POS completa el paso sin crear ningún cobro.
+  // Los tours publican su resultado; el checklist solo persiste el id.
   useEffect(() => {
     if (!enabled) return
 
-    const handleCheckoutViewed = () => {
-      markChecklistDone(userId, ONBOARDING_CHECKLIST_ITEMS.posCheckout)
-      checklistRef.current?.complete(ONBOARDING_CHECKLIST_ITEMS.posCheckout)
+    const complete = (id: string) => {
+      markChecklistDone(userId, id)
+      checklistRef.current?.complete(id)
     }
 
-    const handleInstalled = () => {
-      installedRef.current = true
-      markChecklistDone(userId, ONBOARDING_CHECKLIST_ITEMS.installApp)
-      checklistRef.current?.complete(ONBOARDING_CHECKLIST_ITEMS.installApp)
-    }
+    const handlers: Array<[string, () => void]> = [
+      [
+        ARTICLE_TOUR_READY_EVENT,
+        () => complete(ONBOARDING_CHECKLIST_ITEMS.article),
+      ],
+      [
+        PRESENTATIONS_TOUR_READY_EVENT,
+        () => complete(ONBOARDING_CHECKLIST_ITEMS.presentations),
+      ],
+      [POS_ORDER_PAID_EVENT, () => complete(ONBOARDING_CHECKLIST_ITEMS.posOrder)],
+      [USER_TOUR_READY_EVENT, () => complete(ONBOARDING_CHECKLIST_ITEMS.user)],
+    ]
 
-    window.addEventListener(POS_CHECKOUT_VIEWED_EVENT, handleCheckoutViewed)
-    window.addEventListener("appinstalled", handleInstalled)
+    for (const [event, handler] of handlers) {
+      window.addEventListener(event, handler)
+    }
 
     return () => {
-      window.removeEventListener(POS_CHECKOUT_VIEWED_EVENT, handleCheckoutViewed)
-      window.removeEventListener("appinstalled", handleInstalled)
+      for (const [event, handler] of handlers) {
+        window.removeEventListener(event, handler)
+      }
     }
   }, [enabled, userId])
 
-  // El tour manda: mientras corre, el panel se cierra. Al terminar se refresca
-  // el estado y, si se lanzó desde el checklist, se vuelve a abrir.
   useEffect(() => {
     if (!enabled) return
 
@@ -162,19 +131,17 @@ export function SetupChecklist({
       const openAfter = startedFromChecklistRef.current
       startedFromChecklistRef.current = false
 
-      void refreshStatus(true).then(() => {
-        const current = checklistRef.current
+      const current = checklistRef.current
 
-        if (!current || completedRef.current) return
-        if (isOperationalRoute(window.location.pathname)) return
+      if (!current) return
+      if (isOperationalRoute(window.location.pathname)) return
 
-        if (!current.isVisible()) {
-          current.show()
-          applyBrandColor()
-        }
+      if (!current.isVisible()) {
+        current.show()
+        applyBrandColor()
+      }
 
-        if (openAfter) current.open()
-      })
+      if (openAfter) current.open()
     }
 
     window.addEventListener(TOUR_START_EVENT, handleTourStart)
@@ -184,7 +151,7 @@ export function SetupChecklist({
       window.removeEventListener(TOUR_START_EVENT, handleTourStart)
       window.removeEventListener(TOUR_END_EVENT, handleTourEnd)
     }
-  }, [applyBrandColor, enabled, refreshStatus])
+  }, [applyBrandColor, enabled])
 
   useEffect(() => {
     if (!enabled) return
@@ -193,60 +160,22 @@ export function SetupChecklist({
     let instance: Checklist | null = null
 
     async function setup() {
+      // Se lee antes de cualquier await: el tour puede limpiar la URL al
+      // arrancar y no queremos perder el reinicio.
+      const reset = consumeOnboardingReset()
+
+      if (reset) resetChecklistDone(userId)
+
       const { checklist } = await import("driver.js/checklist")
 
       if (cancelled) return
 
       const saved = readChecklistDone(userId)
-      let status: OnboardingChecklistStatus | null = null
-
-      try {
-        const result = await getChecklistStatus()
-
-        if (result.ok && result.data) status = result.data
-      } catch {
-        // Sin API se usa el estado local y se permite completar a mano.
-      }
-
-      if (cancelled) return
-
-      lastRefreshRef.current = Date.now()
-      statusRef.current = status
-
-      const created = status?.organizationCreatedAt
-        ? new Date(status.organizationCreatedAt).getTime()
-        : Number.NaN
-      const isRecent =
-        Number.isNaN(created) ||
-        Date.now() - created < NEW_ACCOUNT_WINDOW_MS
-      const needsOnboarding =
-        !status || !status.hasCategories || !status.hasArticles
-
-      if (!isRecent && !needsOnboarding) return
-
-      const installable =
-        (window.matchMedia("(max-width: 1023px)").matches ||
-          Boolean(window.__pwaInstallPrompt) ||
-          readIos()) &&
-        !readStandalone()
-
-      const completed = new Set(saved)
-
-      if (status?.hasCategories && status.hasArticles) {
-        completed.add(ONBOARDING_CHECKLIST_ITEMS.categoryArticle)
-      }
-      if (status?.hasTeam) {
-        completed.add(ONBOARDING_CHECKLIST_ITEMS.team)
-      }
-      if (readStandalone()) {
-        completed.add(ONBOARDING_CHECKLIST_ITEMS.installApp)
-      }
-
       const items: ChecklistItem[] = [
         {
-          id: ONBOARDING_CHECKLIST_ITEMS.categoryArticle,
-          title: "Crea tu categoría y primer artículo",
-          description: "Crea una categoría y el artículo que venderás en el POS.",
+          id: ONBOARDING_CHECKLIST_ITEMS.article,
+          title: "Crea el artículo Enchiladas verdes",
+          description: "Crea la categoría y el artículo.",
           action: (_item, { checklist: current }) => {
             startedFromChecklistRef.current = true
             current.close()
@@ -255,94 +184,97 @@ export function SetupChecklist({
             )
           },
           completeWhen: () =>
-            Boolean(
-              statusRef.current?.hasCategories &&
-                statusRef.current?.hasArticles
+            readChecklistDone(userId).includes(
+              ONBOARDING_CHECKLIST_ITEMS.article
+            ),
+        },
+        {
+          id: ONBOARDING_CHECKLIST_ITEMS.presentations,
+          title: "Agrega las presentaciones",
+          description: "Renómbralo a Enchiladas y agrega verdes y suizas.",
+          action: (_item, { checklist: current }) => {
+            startedFromChecklistRef.current = true
+            current.close()
+            router.push("/catalog")
+            window.setTimeout(() => {
+              window.dispatchEvent(
+                new Event(START_PRESENTATIONS_TOUR_EVENT)
+              )
+            }, 500)
+          },
+          completeWhen: () =>
+            readChecklistDone(userId).includes(
+              ONBOARDING_CHECKLIST_ITEMS.presentations
             ),
         },
       ]
 
       if (posEnabled) {
         items.push({
-          id: ONBOARDING_CHECKLIST_ITEMS.posCheckout,
-          title: "Revisa los métodos de pago en el POS",
-          description:
-            "Abre una cuenta de prueba y revisa los métodos de pago sin cobrar.",
+          id: ONBOARDING_CHECKLIST_ITEMS.posOrder,
+          title: "Cobra un pedido completo",
+          description: "Abre caja y cobra ambas presentaciones.",
           action: (_item, { checklist: current }) => {
+            startedFromChecklistRef.current = true
             current.close()
             router.push("/pos")
+            window.setTimeout(() => {
+              window.dispatchEvent(new Event(START_POS_TOUR_EVENT))
+            }, 500)
           },
           completeWhen: () =>
             readChecklistDone(userId).includes(
-              ONBOARDING_CHECKLIST_ITEMS.posCheckout
+              ONBOARDING_CHECKLIST_ITEMS.posOrder
             ),
         })
       }
 
-      if (installable) {
+      if (userEnabled) {
         items.push({
-          id: ONBOARDING_CHECKLIST_ITEMS.installApp,
-          title: "Instala Mishef",
-          description: "Ábrela como app y conserva comandas sin conexión.",
+          id: ONBOARDING_CHECKLIST_ITEMS.user,
+          title: "Crea un usuario cajero/mesero",
+          description: "Con contraseña y ambos roles.",
           action: (_item, { checklist: current }) => {
-            current.close()
-            window.dispatchEvent(new Event(INSTALL_REQUEST_EVENT))
-          },
-          completeWhen: () => installedRef.current || readStandalone(),
-        })
-      }
-
-      if (teamEnabled) {
-        items.push({
-          id: ONBOARDING_CHECKLIST_ITEMS.team,
-          title: "Invita a tu equipo",
-          description: "Agrega meseros, cajeros o cocina.",
-          action: (_item, { checklist: current }) => {
+            startedFromChecklistRef.current = true
             current.close()
             router.push("/users")
+            window.setTimeout(() => {
+              window.dispatchEvent(new Event(START_USER_TOUR_EVENT))
+            }, 500)
           },
-          completeWhen: () => Boolean(statusRef.current?.hasTeam),
+          completeWhen: () =>
+            readChecklistDone(userId).includes(
+              ONBOARDING_CHECKLIST_ITEMS.user
+            ),
         })
       }
 
       if (items.length === 0) return
 
-      if (items.every((item) => completed.has(item.id))) {
-        completedRef.current = true
-        return
-      }
-
       instance = checklist({
         id: "primeros-pasos",
         title: "Primeros pasos",
-        description: "Termina esto para dejar tu negocio listo.",
+        description: "Completa los cuatro escenarios.",
         launcherText: "Primeros pasos",
         progressText: "{{done}} de {{total}} completados",
         launcherProgressText: "{{done}}/{{total}}",
-        completeTitle: "¡Todo listo!",
-        completeDescription: "Ya puedes operar tu negocio en Mishef.",
+        completeTitle: "¡Todo listo! 🎉",
+        completeDescription: "Tu negocio está listo para operar.",
         completeLauncherText: "Todo listo",
         position: "bottom-right",
-        className: "np-checklist",
+        className: "np-checklist checklist-celebration",
         allowManualComplete: true,
-        completed: [...completed],
+        completed: saved,
         items,
         onProgress: (progress) => {
           writeChecklistDone(userId, progress.completed)
         },
-        onComplete: ({ checklist: current }) => {
-          completedRef.current = true
-          toast.success("¡Primeros pasos completados!")
-          window.setTimeout(() => current.hide(), 3000)
+        onComplete: () => {
+          setCelebrate(true)
         },
         onEvent: (event) => {
-          if (event.type === "shown") {
+          if (event.type === "shown" || event.type === "opened") {
             applyBrandColor()
-            void refreshStatus()
-          }
-
-          if (event.type === "opened") {
-            void refreshStatus()
           }
         },
       })
@@ -366,21 +298,11 @@ export function SetupChecklist({
     applyBrandColor,
     enabled,
     posEnabled,
-    refreshStatus,
     router,
-    teamEnabled,
+    userEnabled,
     userId,
   ])
 
-  // Al cambiar de pantalla puede haber cambiado el estado real (por ejemplo,
-  // una invitación enviada desde /users). Refrescar mantiene el contador al día.
-  useEffect(() => {
-    if (!enabled || completedRef.current || !checklistRef.current) return
-    void refreshStatus()
-  }, [enabled, pathname, refreshStatus])
-
-  // En POS y Cocina no se muestra el launcher, pero el componente sigue
-  // montado para escuchar `np:pos-checkout-viewed`.
   useEffect(() => {
     const current = checklistRef.current
 
@@ -391,20 +313,11 @@ export function SetupChecklist({
       return
     }
 
-    if (completedRef.current) return
-
-    const progress = current.getProgress()
-
-    if (progress.done >= progress.total) {
-      completedRef.current = true
-      return
-    }
-
     if (!current.isVisible()) {
       current.show()
       applyBrandColor()
     }
   }, [applyBrandColor, pathname])
 
-  return null
+  return celebrate ? <Confetti /> : null
 }
