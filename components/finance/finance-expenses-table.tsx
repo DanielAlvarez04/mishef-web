@@ -1,7 +1,5 @@
 "use client"
 
-import Link from "next/link"
-
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import type { FinanceEntry } from "@/lib/finance"
@@ -39,6 +37,7 @@ export function FinanceExpensesTable({
   canEdit,
   onVoid,
   onEdit,
+  onReviewPurchase,
 }: {
   entries: FinanceEntry[]
   purchases: PurchaseListItem[]
@@ -48,6 +47,7 @@ export function FinanceExpensesTable({
   canEdit: boolean
   onVoid: (entry: FinanceEntry) => void
   onEdit: (entry: FinanceEntry) => void
+  onReviewPurchase: (purchaseId: string) => void
 }) {
   const rows: Row[] = []
 
@@ -227,8 +227,7 @@ export function FinanceExpensesTable({
                   <Button
                     size="sm"
                     variant="ghost"
-                    nativeButton={false}
-                    render={<Link href={`/purchases/${purchase.id}`} />}
+                    onClick={() => onReviewPurchase(purchase.id)}
                   >
                     {pending ? "Revisar" : "Ver"}
                   </Button>

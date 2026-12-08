@@ -164,11 +164,15 @@ export function PurchaseReview({
   suppliers,
   ingredients,
   canManage,
+  onDone,
+  onRefresh,
 }: {
   purchase: PurchaseDetail
   suppliers: Supplier[]
   ingredients: PurchaseIngredient[]
   canManage: boolean
+  onDone?: () => void
+  onRefresh?: () => void
 }) {
   const router = useRouter()
   const [pending, startTransition] = useTransition()
@@ -434,7 +438,8 @@ export function PurchaseReview({
       }
 
       toast.success("Revisión guardada")
-      router.refresh()
+      if (onDone) onDone()
+      else router.refresh()
     })
   }
 
@@ -448,7 +453,8 @@ export function PurchaseReview({
       }
 
       toast.success("Ticket leído de nuevo")
-      router.refresh()
+      if (onRefresh) onRefresh()
+      else router.refresh()
     })
   }
 
@@ -479,7 +485,8 @@ export function PurchaseReview({
 
       toast.success("Compra aprobada: el inventario ya tiene las entradas")
       setConfirmApprove(false)
-      router.refresh()
+      if (onDone) onDone()
+      else router.refresh()
     })
   }
 
@@ -497,7 +504,8 @@ export function PurchaseReview({
 
       toast.success("Ticket rechazado")
       setConfirmReject(false)
-      router.refresh()
+      if (onDone) onDone()
+      else router.refresh()
     })
   }
 
@@ -531,6 +539,7 @@ export function PurchaseReview({
             <Button
               variant="outline"
               size="sm"
+              nativeButton={false}
               render={
                 <a
                   href={purchase.documentUrl}
@@ -566,7 +575,7 @@ export function PurchaseReview({
             <p className="text-muted-foreground">
               Ya existe otra compra con el mismo proveedor y folio.{" "}
               <Link
-                href={`/purchases/${duplicateId}`}
+                href={`/finance?tab=gastos&purchase=${duplicateId}`}
                 className="underline underline-offset-4"
               >
                 Ver la otra compra

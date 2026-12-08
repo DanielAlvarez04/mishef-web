@@ -19,6 +19,7 @@ import {
   presignFinanceReceipt,
 } from "@/app/(app)/finance/actions"
 import { createTicket } from "@/app/(app)/purchases/actions"
+import { waitForPurchaseReady } from "@/lib/purchase-polling"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
@@ -74,6 +75,7 @@ export function FinanceReceiptDialog({
   accounts,
   suppliers,
   canManagePurchases,
+  onPurchaseCreated,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -81,6 +83,7 @@ export function FinanceReceiptDialog({
   accounts: FinanceAccount[]
   suppliers: Supplier[]
   canManagePurchases: boolean
+  onPurchaseCreated?: (purchaseId: string) => void
 }) {
   const router = useRouter()
   const [phase, setPhase] = React.useState<Phase>("pick")
@@ -271,9 +274,30 @@ export function FinanceReceiptDialog({
           return
         }
 
-        toast.info("Ticket enviado a Compras para revisar el inventario")
+        const purchaseId = ticket.data.id
+        setPhase("reading")
+
+        const ready = waitForPurchaseReady(purchaseId)
+
+        toast.promise(ready, {
+          loading: "Leyendo el ticket con IA…",
+          success: "Ticket listo para revisar",
+          error: (error) =>
+            error instanceof Error
+              ? error.message
+              : "No se pudo leer el ticket",
+        })
+
+        await ready.catch(() => null)
+
         onOpenChange(false)
-        router.push(`/purchases/${ticket.data.id}`)
+
+        if (onPurchaseCreated) {
+          onPurchaseCreated(purchaseId)
+          return
+        }
+
+        router.push(`/finance?tab=gastos&purchase=${purchaseId}`)
       })()
 
       return

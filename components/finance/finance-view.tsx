@@ -55,6 +55,7 @@ import { usePersistentTab } from "@/hooks/use-persistent-tab"
 import { useFeature } from "@/components/features-provider"
 import { TicketCapture } from "@/components/purchases/ticket-capture"
 import { PurchaseDialog } from "@/components/purchases/purchase-dialog"
+import { PurchaseReviewDialog } from "@/components/purchases/purchase-review-dialog"
 import { useMoney } from "@/lib/currency"
 import { toISODate, toLocalDate, todayISO } from "@/lib/date"
 import {
@@ -366,6 +367,7 @@ export function FinanceView({
   canViewReports,
   canEditCatalog,
   canManagePurchases,
+  initialPurchaseId,
 }: {
   summary: FinanceSummary
   entries: FinanceEntry[]
@@ -384,6 +386,7 @@ export function FinanceView({
   canViewReports: boolean
   canEditCatalog: boolean
   canManagePurchases: boolean
+  initialPurchaseId?: string
 }) {
   const money = useMoney()
   const router = useRouter()
@@ -402,6 +405,9 @@ export function FinanceView({
   const [transferOpen, setTransferOpen] = React.useState(false)
   const [receiptOpen, setReceiptOpen] = React.useState(false)
   const [purchaseOpen, setPurchaseOpen] = React.useState(false)
+  const [purchaseReviewId, setPurchaseReviewId] = React.useState<string | null>(
+    initialPurchaseId ?? null
+  )
   const [accountOpen, setAccountOpen] = React.useState(false)
   const [categoryOpen, setCategoryOpen] = React.useState(false)
   const [voidTarget, setVoidTarget] = React.useState<FinanceEntry | null>(null)
@@ -482,6 +488,28 @@ export function FinanceView({
     { label: "Transferencias", value: summary.cash.sales.transfer },
     { label: "Mercado Pago (links)", value: summary.cash.sales.mercadoPagoLink },
   ].filter((row) => row.value !== 0)
+
+  function openPurchaseReview(id: string) {
+    setPurchaseReviewId(id)
+    router.refresh()
+  }
+
+  function closePurchaseReview() {
+    setPurchaseReviewId(null)
+
+    if (typeof window === "undefined") return
+
+    const params = new URLSearchParams(window.location.search)
+    if (!params.has("purchase")) return
+
+    params.delete("purchase")
+    const query = params.toString()
+    window.history.replaceState(
+      window.history.state,
+      "",
+      `/finance${query ? `?${query}` : ""}`
+    )
+  }
 
   function confirmVoid() {
     if (!voidTarget) return
@@ -905,7 +933,7 @@ export function FinanceView({
                 Capturar compra de inventario
               </summary>
               <div className="border-t p-4">
-                <TicketCapture />
+                <TicketCapture onCreated={openPurchaseReview} />
               </div>
             </details>
           ) : null}
@@ -945,6 +973,7 @@ export function FinanceView({
             canEdit={canManage}
             onVoid={setVoidTarget}
             onEdit={setEditTarget}
+            onReviewPurchase={openPurchaseReview}
           />
         </TabsContent>
 
@@ -1247,6 +1276,7 @@ export function FinanceView({
             accounts={accounts}
             suppliers={suppliers}
             canManagePurchases={canManagePurchases}
+            onPurchaseCreated={openPurchaseReview}
           />
           <FinanceTransferDialog
             open={transferOpen}
@@ -1264,6 +1294,19 @@ export function FinanceView({
           onOpenChange={setPurchaseOpen}
           suppliers={suppliers.filter((supplier) => supplier.isActive)}
           ingredients={purchaseIngredients}
+          onCreated={openPurchaseReview}
+        />
+      ) : null}
+
+      {purchaseReviewId ? (
+        <PurchaseReviewDialog
+          key={purchaseReviewId}
+          open
+          purchaseId={purchaseReviewId}
+          canManage={canManagePurchases}
+          onOpenChange={(open) => {
+            if (!open) closePurchaseReview()
+          }}
         />
       ) : null}
 

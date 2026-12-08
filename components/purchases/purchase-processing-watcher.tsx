@@ -3,7 +3,6 @@
 import { useEffect, useRef } from "react"
 import { useRouter } from "next/navigation"
 import { Loader2Icon } from "lucide-react"
-
 const REFRESH_INTERVAL = 2500
 const MAX_REFRESHES = 40
 
@@ -14,9 +13,20 @@ const MAX_REFRESHES = 40
  * componente hace que la revisión aparezca sola cuando el worker termina, sin
  * que la persona tenga que recargar.
  */
-export function PurchaseProcessingWatcher({ status }: { status: string }) {
+export function PurchaseProcessingWatcher({
+  status,
+  onRefresh,
+}: {
+  status: string
+  onRefresh?: () => void
+}) {
   const router = useRouter()
   const refreshes = useRef(0)
+  const onRefreshRef = useRef(onRefresh)
+
+  useEffect(() => {
+    onRefreshRef.current = onRefresh
+  }, [onRefresh])
 
   useEffect(() => {
     if (status !== "PROCESSING") return
@@ -31,7 +41,8 @@ export function PurchaseProcessingWatcher({ status }: { status: string }) {
         return
       }
 
-      router.refresh()
+      if (onRefreshRef.current) onRefreshRef.current()
+      else router.refresh()
     }, REFRESH_INTERVAL)
 
     return () => window.clearInterval(timer)
@@ -44,7 +55,7 @@ export function PurchaseProcessingWatcher({ status }: { status: string }) {
       <Loader2Icon className="size-4 animate-spin" />
       <span>La IA está leyendo el ticket en segundo plano…</span>
       <span className="text-xs text-muted-foreground">
-        La página se actualiza sola.
+        Se actualizará solo.
       </span>
     </div>
   )

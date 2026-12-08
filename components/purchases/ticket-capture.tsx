@@ -9,6 +9,7 @@ import {
   createTicket,
   presignTicket,
 } from "@/app/(app)/purchases/actions"
+import { waitForPurchaseReady } from "@/lib/purchase-polling"
 import { useOfflineSync } from "@/components/offline/offline-provider"
 import { Button } from "@/components/ui/button"
 import {
@@ -51,7 +52,11 @@ function validate(file: File): string | null {
  * La foto se sube directo a R2 con una URL firmada; la API solo guarda la
  * clave. Después se dispara la extracción con visión y se abre la revisión.
  */
-export function TicketCapture() {
+export function TicketCapture({
+  onCreated,
+}: {
+  onCreated?: (purchaseId: string) => void
+} = {}) {
   const router = useRouter()
   const { isOnline, enqueueTicket } = useOfflineSync()
   const [pending, startTransition] = useTransition()
@@ -152,11 +157,31 @@ export function TicketCapture() {
           return
         }
 
-        toast.info(
-          "Ticket recibido. La IA lo está leyendo en segundo plano…"
-        )
-        router.push(`/purchases/${created.data.id}`)
-        router.refresh()
+        const purchaseId = created.data.id
+        setPhase("reading")
+
+        const ready = waitForPurchaseReady(purchaseId)
+
+        toast.promise(ready, {
+          loading: "Leyendo el ticket con IA…",
+          success: "Ticket listo para revisar",
+          error: (error) =>
+            error instanceof Error
+              ? error.message
+              : "No se pudo leer el ticket",
+        })
+
+        // Se espera a que termine de leer para abrir la revisión con datos.
+        await ready.catch(() => null)
+
+        reset()
+
+        if (onCreated) {
+          onCreated(purchaseId)
+          return
+        }
+
+        router.push(`/finance?tab=gastos&purchase=${purchaseId}`)
       } finally {
         setPhase("idle")
       }

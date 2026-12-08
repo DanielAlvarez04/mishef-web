@@ -74,6 +74,7 @@ export default async function FinancePage({
     to: param(params, "to"),
   })
   const tab = param(params, "tab") ?? "resumen"
+  const initialPurchaseId = param(params, "purchase")
 
   const [summaryResponse, entriesResponse, accountsResponse, categoriesResponse, receiptsResponse, suppliersResponse, purchasesResponse, purchaseIngredientsResponse] =
     await Promise.all([
@@ -141,6 +142,7 @@ export default async function FinancePage({
       canViewReports={canViewFinanceReports(user.roles)}
       canEditCatalog={canManageCatalog(user.roles)}
       canManagePurchases={canManagePurchases(user.roles)}
+      initialPurchaseId={initialPurchaseId}
     />
   )
 }

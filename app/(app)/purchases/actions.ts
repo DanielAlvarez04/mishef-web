@@ -7,6 +7,7 @@ import type {
   PurchaseIngredient,
   PurchaseItem,
   PurchaseListItem,
+  Supplier,
 } from "@/lib/purchases"
 
 export interface TicketInput {
@@ -43,6 +44,18 @@ export async function getRecentTickets(): Promise<
   ActionResult<PurchaseListItem[]>
 > {
   return readApi("/purchases")
+}
+
+export async function getPurchase(
+  id: string
+): Promise<ActionResult<PurchaseDetail>> {
+  return readApi(`/purchases/${id}`)
+}
+
+export async function getPurchaseSuppliers(): Promise<
+  ActionResult<Supplier[]>
+> {
+  return readApi("/suppliers")
 }
 
 /** Extrae las líneas del ticket con el modelo de visión. */

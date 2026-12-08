@@ -92,11 +92,13 @@ export function PurchaseDialog({
   onOpenChange,
   suppliers,
   ingredients,
+  onCreated,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   suppliers: Supplier[]
   ingredients: PurchaseIngredient[]
+  onCreated?: (purchaseId: string) => void
 }) {
   const router = useRouter()
   const [pending, startTransition] = React.useTransition()
@@ -260,7 +262,13 @@ export function PurchaseDialog({
 
       toast.success("Compra creada. Revísala y apruébala.")
       onOpenChange(false)
-      router.push(`/purchases/${result.data.id}`)
+
+      if (onCreated) {
+        onCreated(result.data.id)
+        return
+      }
+
+      router.push(`/finance?tab=gastos&purchase=${result.data.id}`)
     })
   }
 

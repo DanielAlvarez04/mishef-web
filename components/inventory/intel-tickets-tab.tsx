@@ -142,7 +142,7 @@ function mergeTicketsIntoRows(
  *
  * Sube varias fotos, crea compras reales y muestra el resultado del worker.
  * Sirve para cargar lotes de tickets sin pasar por el flujo individual de
- * Compras; la revisión y aprobación siguen viviendo en `/purchases/[id]`.
+ * compras; la revisión y aprobación viven en Finanzas → Gastos y compras.
  */
 export function IntelTicketsTab() {
   const inputRef = useRef<HTMLInputElement>(null)
@@ -355,11 +355,16 @@ export function IntelTicketsTab() {
             </CardTitle>
             <CardDescription>
               Sube fotos de tickets para probar la extracción del worker. Se
-              crean compras reales; revísalas o recházalas en Compras.
+              crean compras reales; revísalas o recházalas en Finanzas.
             </CardDescription>
           </div>
-          <Button variant="outline" size="sm" render={<Link href="/purchases" />}>
-            Ir a Compras
+          <Button
+            variant="outline"
+            size="sm"
+            nativeButton={false}
+            render={<Link href="/finance?tab=gastos" />}
+          >
+            Ir a Finanzas
           </Button>
         </div>
       </CardHeader>
@@ -482,8 +487,11 @@ export function IntelTicketsTab() {
                             <Button
                               variant="ghost"
                               size="xs"
+                              nativeButton={false}
                               render={
-                                <Link href={`/purchases/${row.purchaseId}`} />
+                                <Link
+                                  href={`/finance?tab=gastos&purchase=${row.purchaseId}`}
+                                />
                               }
                             >
                               Revisar
@@ -573,7 +581,7 @@ export function IntelTicketsTab() {
                   </td>
                   <td className="px-3 py-2 text-right">
                     <Link
-                      href={`/purchases/${ticket.id}`}
+                      href={`/finance?tab=gastos&purchase=${ticket.id}`}
                       className="text-sm underline underline-offset-4"
                     >
                       Revisar
