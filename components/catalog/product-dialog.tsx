@@ -589,6 +589,16 @@ export function ProductDialog({
   const manualCostDisabled =
     manualCostApplicable && effectiveRecipeEnabled
   const [dialogTab, setDialogTab] = useState("presentaciones")
+  /**
+   * Tabs que ya se visitaron. Se montan al primer uso y se conservan para no
+   * perder borradores locales (por ejemplo, una imagen de presentación elegida
+   * pero todavía no subida). Las tabs no visitadas no se montan.
+   */
+  const [mountedTabs, setMountedTabs] = useState<Set<string>>(() => {
+    if (saveAs === "combo") return new Set(["articulos"])
+    if (saveAs === "ingredient") return new Set(["receta"])
+    return new Set(["presentaciones"])
+  })
 
   const storedYield = initialYield(recipe)
   const [yieldQuantity, setYieldQuantity] = useState(storedYield.quantity)
@@ -962,8 +972,10 @@ export function ProductDialog({
 
     if (next === "ingredient") {
       setDialogTab("receta")
+      mountTab("receta")
     } else if (next === "combo") {
       setDialogTab("articulos")
+      mountTab("articulos")
     }
 
     if (next !== "article") {
@@ -1025,6 +1037,13 @@ export function ProductDialog({
     setComboFreeKey("")
     setComboSecondKey("")
     setDialogTab(
+      saveAs === "ingredient"
+        ? "receta"
+        : saveAs === "combo"
+          ? "articulos"
+          : "presentaciones"
+    )
+    mountTab(
       saveAs === "ingredient"
         ? "receta"
         : saveAs === "combo"
@@ -2326,6 +2345,21 @@ export function ProductDialog({
     ? dialogTab
     : visibleTabs[0]
 
+  function mountTab(tab: string) {
+    setMountedTabs((current) => {
+      if (current.has(tab)) return current
+      const next = new Set(current)
+      next.add(tab)
+      return next
+    })
+  }
+
+  function handleTabChange(value: string) {
+    mountTab(activeTab)
+    mountTab(value)
+    setDialogTab(value)
+  }
+
   // Los chips de alcance viven dentro del switch de Receta: sin captura activa
   // no tiene sentido elegir a qué presentación pertenece cada insumo.
   const recipeScopesFieldset = showRecipeScopes ? (
@@ -2800,7 +2834,7 @@ export function ProductDialog({
 
           <Separator />
 
-          <Tabs value={activeTab} onValueChange={setDialogTab} className="gap-4">
+          <Tabs value={activeTab} onValueChange={handleTabChange} className="gap-4">
             <TabsList>
               {saveAs === "combo" ? (
                 <>
@@ -2839,7 +2873,10 @@ export function ProductDialog({
 
             {saveAs === "combo" ? (
               <>
-                <TabsContent value="articulos" keepMounted>
+                <TabsContent
+                  value="articulos"
+                  keepMounted={mountedTabs.has("articulos")}
+                >
                   <ComboComponentsPicker
                     products={products}
                     value={comboComponents}
@@ -2849,7 +2886,10 @@ export function ProductDialog({
                 </TabsContent>
 
                 {comboPromotionType !== "NONE" ? (
-                  <TabsContent value="promocion" keepMounted>
+                  <TabsContent
+                    value="promocion"
+                    keepMounted={mountedTabs.has("promocion")}
+                  >
                     <ComboPromotionFields
                       type={comboPromotionType}
                       active={comboPromotionActive}
@@ -2889,7 +2929,10 @@ export function ProductDialog({
             ) : (
               <>
 
-            <TabsContent value="receta" keepMounted>
+            <TabsContent
+              value="receta"
+              keepMounted={mountedTabs.has("receta")}
+            >
               <section className="flex flex-col gap-3">
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex flex-col gap-1">
@@ -2987,7 +3030,10 @@ export function ProductDialog({
             </TabsContent>
 
             {notesVisible ? (
-              <TabsContent value="notas" keepMounted>
+              <TabsContent
+                value="notas"
+                keepMounted={mountedTabs.has("notas")}
+              >
                 <section className="flex flex-col gap-3">
                   <div className="flex flex-col gap-1">
                     <Label
@@ -3013,7 +3059,10 @@ export function ProductDialog({
             ) : null}
 
             {saveAs !== "ingredient" ? (
-              <TabsContent value="presentaciones" keepMounted>
+              <TabsContent
+                value="presentaciones"
+                keepMounted={mountedTabs.has("presentaciones")}
+              >
                 <section className="flex flex-col gap-3">
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex flex-col gap-1">
@@ -3062,7 +3111,10 @@ export function ProductDialog({
             ) : null}
 
             {saveAs !== "ingredient" ? (
-              <TabsContent value="opciones" keepMounted>
+              <TabsContent
+                value="opciones"
+                keepMounted={mountedTabs.has("opciones")}
+              >
                 <section className="flex flex-col gap-3">
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex flex-col gap-1">

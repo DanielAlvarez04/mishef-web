@@ -33,6 +33,38 @@ test.describe("catálogo móvil", () => {
     expect(fieldBox!.y).toBeLessThan(imageBox!.y)
   })
 
+  test("monta las tabs del editor solo cuando se visitan", async ({
+    page,
+  }, testInfo) => {
+    test.skip(
+      testInfo.project.name !== "desktop-1440x900",
+      "Se comprueba una sola vez"
+    )
+
+    await openRoute(page, "/catalog")
+    await page.getByRole("button", { name: /Nuevo producto/ }).first().click()
+
+    const dialog = page.locator('[data-slot="dialog-content"]')
+    await expect(dialog).toBeVisible()
+
+    const recipeHeading = dialog.getByText("Insumos de la receta", {
+      exact: true,
+    })
+
+    // La tab de receta no se monta hasta que se visita.
+    await expect(recipeHeading).toHaveCount(0)
+
+    await dialog.getByRole("tab", { name: "Receta" }).click()
+    await expect(recipeHeading).toBeVisible()
+
+    // Al salir sigue montada para conservar el borrador, pero oculta.
+    await dialog.getByRole("tab", { name: "Presentaciones" }).click()
+    await expect(recipeHeading).toHaveCount(1)
+
+    await dialog.getByRole("tab", { name: "Receta" }).click()
+    await expect(recipeHeading).toBeVisible()
+  })
+
   test("las presentaciones apilan cards en teléfono y filas en escritorio", async ({
     page,
   }) => {
