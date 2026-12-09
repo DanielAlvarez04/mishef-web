@@ -37,7 +37,6 @@ import { apiFetch } from "@/lib/api"
 import { googleLinkNotice } from "@/lib/auth-errors"
 import { getActiveBranch } from "@/lib/branch-server"
 import type { Branch } from "@/lib/branches"
-import { MAX_ACTIVE_BRANCHES } from "@/lib/branches"
 import type { Subscription } from "@/lib/billing"
 import {
   canManageCatalog,
@@ -227,8 +226,7 @@ export default async function SettingsPage({
     ? await apiFetch("/billing/subscription")
     : null
   const subscription = await readJson<Subscription>(subscriptionResponse)
-  const maxBranches =
-    subscription?.plan.maxBranches ?? MAX_ACTIVE_BRANCHES
+  const createRequested = first(params.crearSucursal) === "1"
 
   const posDevicesResponse = admin ? await apiFetch("/pos/devices") : null
   const posDevices: PosPairedDevice[] = posDevicesResponse?.ok
@@ -346,7 +344,13 @@ export default async function SettingsPage({
 
       <SettingsTabs
         initialTab={
-          passwordRequired ? "account" : mp ? "payments" : undefined
+          passwordRequired
+            ? "account"
+            : mp
+              ? "payments"
+              : createRequested
+                ? "business"
+                : undefined
         }
         canManage={admin}
         account={
@@ -411,7 +415,8 @@ export default async function SettingsPage({
             <BranchesCard
               branches={branches}
               canManage={admin}
-              maxBranches={maxBranches}
+              subscription={subscription}
+              createRequested={createRequested}
             />
 
             <PosDevicesCard

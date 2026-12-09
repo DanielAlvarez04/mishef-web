@@ -58,10 +58,71 @@ export interface Subscription {
   creditBalanceCents: number
   plan: Plan
   usage: BillingUsage
+  branchCredits: BranchCredit[]
+  pendingPurchase: SubscriptionPurchase | null
   daysLeft: number
   canWrite: boolean
   isLegacy: boolean
   nextChargeAt: string | null
+}
+
+export type SubscriptionPurchaseKind =
+  | "PLAN_CHANGE"
+  | "ADD_BRANCH"
+  | "PLAN_AND_BRANCH"
+
+export type SubscriptionPurchaseStatus =
+  | "PENDING"
+  | "PAID"
+  | "APPLIED"
+  | "CANCELED"
+  | "FAILED"
+
+export type SubscriptionCheckoutMode =
+  | "ONE_TIME"
+  | "NEW_PREAPPROVAL"
+  | "MANUAL"
+
+export type BranchCreditStatus = "AVAILABLE" | "CONSUMED" | "EXPIRED"
+
+export interface BranchCredit {
+  id: string
+  status: BranchCreditStatus
+  expiresAt: string | null
+  createdAt: string
+}
+
+export interface EntitlementQuote {
+  kind: SubscriptionPurchaseKind
+  checkoutMode: SubscriptionCheckoutMode
+  fromPlan: Plan
+  toPlan: Plan
+  interval: BillingInterval
+  fromQuantity: number
+  toQuantity: number
+  creditCents: number
+  chargeCents: number
+  recurringAmountCents: number
+  periodStart: string | null
+  periodEnd: string | null
+  daysRemaining: number
+  currentTotalCents: number
+}
+
+export interface SubscriptionPurchase extends EntitlementQuote {
+  id: string
+  status: SubscriptionPurchaseStatus
+  initPoint: string | null
+  applied: boolean
+  createdAt: string
+}
+
+export interface PurchaseCheckout {
+  purchaseId: string
+  initPoint: string | null
+  preapprovalId: string | null
+  applied: boolean
+  quote: EntitlementQuote
 }
 
 export interface UpgradeQuote {
@@ -76,6 +137,7 @@ export interface UpgradeQuote {
   currentPlan: Plan
   targetPlan: Plan
   currentTotalCents: number
+  checkoutMode: SubscriptionCheckoutMode
 }
 
 export interface SubscriptionPayment {

@@ -17,8 +17,20 @@ async function readJson<T>(response: Response): Promise<T | null> {
   }
 }
 
-export default async function BillingPage() {
+export default async function BillingPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>
+}) {
   const user = await requireUser()
+  const params = await searchParams
+  const intent = typeof params.intent === "string" ? params.intent : undefined
+  const checkout =
+    typeof params.checkout === "string" ? params.checkout : undefined
+  const purchaseId =
+    typeof params.purchaseId === "string" ? params.purchaseId : undefined
+  const paymentId =
+    typeof params.payment_id === "string" ? params.payment_id : undefined
 
   // El superadmin no tiene un plan propio que gestionar: su panel es /platform.
   if (user.isPlatformAdmin) redirect("/platform")
@@ -59,6 +71,10 @@ export default async function BillingPage() {
           subscription={subscription}
           plans={plans}
           payments={payments ?? []}
+          intent={intent}
+          checkout={checkout}
+          purchaseId={purchaseId}
+          paymentId={paymentId}
         />
       )}
     </div>

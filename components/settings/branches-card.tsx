@@ -9,6 +9,7 @@ import {
   PlusIcon,
   PowerIcon,
   RotateCcwIcon,
+  ShoppingCartIcon,
   XIcon,
 } from "lucide-react"
 import { toast } from "sonner"
@@ -19,6 +20,7 @@ import {
   updateBranch,
   type BranchUpdateInput,
 } from "@/app/(app)/settings/actions"
+import type { Subscription } from "@/lib/billing"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { AutoSaveIndicator } from "@/components/settings/auto-save-indicator"
@@ -39,10 +41,18 @@ import { Input } from "@/components/ui/input"
 import { useActionForm } from "@/hooks/use-action-form"
 import { useAutoSave } from "@/hooks/use-auto-save"
 import {
+  MAX_ACTIVE_BRANCHES,
   RECOMMENDED_USERS_PER_BRANCH,
   type Branch,
 } from "@/lib/branches"
 import { isEmptyPatch, sameText } from "@/lib/diff"
+
+function formatDate(value: string | null): string {
+  if (!value) return "sin fecha"
+  return new Intl.DateTimeFormat("es-MX", { dateStyle: "medium" }).format(
+    new Date(value)
+  )
+}
 
 /**
  * Sucursales del negocio.
@@ -53,12 +63,13 @@ import { isEmptyPatch, sameText } from "@/lib/diff"
 export function BranchesCard({
   branches,
   canManage,
-  maxBranches,
+  subscription,
+  createRequested = false,
 }: {
   branches: Branch[]
   canManage: boolean
-  /** Máximo de sucursales activas permitido por el plan. */
-  maxBranches: number
+  subscription: Subscription | null
+  createRequested?: boolean
 }) {
   const router = useRouter()
   const form = useActionForm(() => {
@@ -73,9 +84,29 @@ export function BranchesCard({
   const [busyId, setBusyId] = useState<string | null>(null)
 
   const activeCount = branches.filter((branch) => branch.isActive).length
-  const atLimit = activeCount >= maxBranches
+  const paidSlots = subscription?.quantity ?? MAX_ACTIVE_BRANCHES
+  const availableCredits = subscription?.branchCredits.length ?? 0
+  const availableSlots = Math.max(0, paidSlots - activeCount)
+  const isLegacy = subscription?.isLegacy ?? false
+  const perBranch = subscription?.plan.perBranch ?? false
+  const maxBranches = subscription
+    ? subscription.plan.maxBranches
+    : MAX_ACTIVE_BRANCHES
+  const atPlanLimit =
+    Boolean(subscription) &&
+    !isLegacy &&
+    (perBranch
+      ? activeCount >= paidSlots
+      : maxBranches !== null && activeCount >= maxBranches)
+  const needsPurchase =
+    Boolean(subscription) &&
+    !isLegacy &&
+    availableCredits === 0 &&
+    atPlanLimit
+  const canCreate = canManage && !needsPurchase
   const editing = branches.find((branch) => branch.id === editingId) ?? null
-  const showForm = canManage && (editing !== null || !atLimit)
+  const showForm = canManage && (editing !== null || canCreate)
+  const credit = subscription?.branchCredits[0] ?? null
 
   function resetForm() {
     setEditingId(null)
@@ -140,9 +171,11 @@ export function BranchesCard({
       return
     }
 
-    if (!branch.isActive && atLimit) {
+    if (!branch.isActive && needsPurchase) {
       toast.error(
-        `Tu plan permite hasta ${maxBranches} sucursal(es) activa(s)`
+        perBranch
+          ? "Compra una sucursal adicional desde Facturación"
+          : `Tu plan permite hasta ${maxBranches} sucursal(es) activa(s)`
       )
       return
     }
@@ -174,16 +207,41 @@ export function BranchesCard({
       <CardHeader>
         <CardTitle>Sucursales</CardTitle>
         <CardDescription>
-          {maxBranches === 1
-            ? "Tu plan incluye una sucursal. Aquí puedes editar sus datos."
-            : "Crea tus locales y asigna a cada empleado su sucursal principal."}
+          {perBranch
+            ? "Cada sucursal activa se cobra según tu plan. Compra cupos y créalos aquí."
+            : maxBranches === 1
+              ? "Tu plan incluye una sucursal. Aquí puedes editar sus datos."
+              : "Crea tus locales y asigna a cada empleado su sucursal principal."}
         </CardDescription>
         <Badge variant="outline" className="w-fit">
-          {activeCount} de {maxBranches} activas
+          {activeCount} activa(s) ·{" "}
+          {isLegacy
+            ? "sin límite"
+            : subscription
+              ? `${paidSlots} pagada(s)`
+              : `${maxBranches ?? MAX_ACTIVE_BRANCHES} disponibles`}
         </Badge>
       </CardHeader>
 
       <CardContent className="gap-4">
+        {createRequested && (credit || availableSlots > 0) ? (
+          <div className="rounded-lg border border-emerald-500/40 bg-emerald-500/5 p-3 text-sm">
+            <p className="font-medium">Pago confirmado</p>
+            <p className="text-muted-foreground">
+              Completa los datos de tu nueva sucursal para terminar.
+            </p>
+          </div>
+        ) : null}
+
+        {credit ? (
+          <div className="rounded-lg border border-amber-500/40 bg-amber-500/5 p-3 text-sm">
+            <p className="font-medium">Sucursal pagada pendiente de crear</p>
+            <p className="text-muted-foreground">
+              Ya pagaste este cupo. Créalo antes de {formatDate(credit.expiresAt)}.
+            </p>
+          </div>
+        ) : null}
+
         {branches.length === 0 ? (
           <div className="flex items-start gap-3 rounded-lg border border-dashed p-4 text-sm text-muted-foreground">
             <Building2Icon className="mt-0.5 size-4 shrink-0" />
@@ -237,13 +295,15 @@ export function BranchesCard({
                       disabled={
                         busyId === branch.id ||
                         (branch.isActive && activeCount <= 1) ||
-                        (!branch.isActive && atLimit)
+                        (!branch.isActive && needsPurchase)
                       }
                       title={
                         branch.isActive && activeCount <= 1
                           ? "Debe quedar al menos una sucursal activa"
-                          : !branch.isActive && atLimit
-                            ? "Límite de sucursales activas del plan alcanzado"
+                          : !branch.isActive && needsPurchase
+                            ? perBranch
+                              ? "Compra una sucursal adicional desde Facturación"
+                              : "Límite de sucursales activas del plan alcanzado"
                             : undefined
                       }
                       aria-label={
@@ -273,12 +333,23 @@ export function BranchesCard({
           </p>
         ) : null}
 
-        {atLimit && !editing ? (
-          <p className="text-xs text-muted-foreground">
-            {maxBranches === 1
-              ? "Tu plan incluye una sola sucursal activa. Para agregar otra, cambia de plan."
-              : `Llegaste al límite de ${maxBranches} sucursales activas. Desactiva una o cambia de plan para crear otra.`}
-          </p>
+        {canManage && needsPurchase && !editing ? (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-dashed p-3">
+            <p className="text-sm text-muted-foreground">
+              {perBranch
+                ? "Necesitas comprar otra sucursal antes de crearla."
+                : maxBranches === 1
+                  ? "Tu plan incluye una sola sucursal activa. Compra una adicional para continuar."
+                  : `Llegaste al límite de ${maxBranches} sucursales activas. Compra una adicional o desactiva una.`}
+            </p>
+            <Button
+              type="button"
+              onClick={() => router.push("/billing?intent=add-branch")}
+            >
+              <ShoppingCartIcon />
+              Añadir sucursal
+            </Button>
+          </div>
         ) : null}
 
         {activeCount <= 1 ? (
@@ -342,8 +413,13 @@ export function BranchesCard({
             </div>
 
             <FieldDescription>
-              Tu plan permite hasta {maxBranches} sucursal(es) activa(s) y{" "}
-              {RECOMMENDED_USERS_PER_BRANCH} usuarios sugeridos por sucursal.
+              {credit
+                ? "Usarás el cupo de sucursal que ya pagaste."
+                : perBranch
+                  ? `Tienes ${availableSlots} cupo(s) pagado(s) disponible(s) y ${RECOMMENDED_USERS_PER_BRANCH} usuarios sugeridos por sucursal.`
+                  : maxBranches === null
+                    ? `Sucursales sin límite en tu plan. ${RECOMMENDED_USERS_PER_BRANCH} usuarios sugeridos por sucursal.`
+                    : `Tu plan permite hasta ${maxBranches} sucursal(es) activa(s) y ${RECOMMENDED_USERS_PER_BRANCH} usuarios sugeridos por sucursal.`}
             </FieldDescription>
 
             <div className="flex justify-end gap-2">
@@ -365,7 +441,7 @@ export function BranchesCard({
                 ) : (
                   <PlusIcon />
                 )}
-                {editing ? "Listo" : "Crear sucursal"}
+                {editing ? "Listo" : credit ? "Crear sucursal pagada" : "Crear sucursal"}
               </Button>
             </div>
 
