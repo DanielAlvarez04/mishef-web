@@ -2,7 +2,6 @@ import type { FeatureKey } from "@/lib/features"
 import { isFeatureEnabled } from "@/lib/features"
 import {
   BadgeDollarSignIcon,
-  BellIcon,
   ChartBarIcon,
   ChefHatIcon,
   ClockIcon,
@@ -12,20 +11,14 @@ import {
   LayoutDashboardIcon,
   NotebookTextIcon,
   PackageIcon,
-  PercentIcon,
-  ScanEyeIcon,
-  Settings2Icon,
-  ShieldAlertIcon,
   ShoppingBasketIcon,
   SlidersHorizontalIcon,
   SparklesIcon,
   StoreIcon,
   Trash2Icon,
-  TrendingUpIcon,
   TruckIcon,
   UsersIcon,
   WalletIcon,
-  WandSparklesIcon,
   type LucideIcon,
 } from "lucide-react"
 
@@ -48,10 +41,14 @@ export interface NavItem {
 }
 
 const CATALOG: string[] = ["ADMIN", "INVENTORY_MANAGER"]
-const MONEY: string[] = ["ADMIN", "CASHIER"]
 const SERVICE: string[] = ["ADMIN", "WAITER", "CASHIER"]
 const PURCHASES: string[] = ["ADMIN", "SUPERVISOR", "INVENTORY_MANAGER"]
-const INTEL: string[] = ["ADMIN", "SUPERVISOR", "INVENTORY_MANAGER"]
+const INTEL: string[] = [
+  "ADMIN",
+  "SUPERVISOR",
+  "INVENTORY_MANAGER",
+  "CASHIER",
+]
 
 /** Grupo «Servicio»: es el que aparece en la barra inferior. */
 export const SERVICE_NAV: NavItem[] = [
@@ -111,18 +108,7 @@ export const APPLICATION_NAV: NavItem[] = [
     url: "/intel",
     icon: SparklesIcon,
     roles: INTEL,
-  },
-  {
-    title: "Bandeja",
-    url: "/intel/notifications",
-    icon: BellIcon,
-    roles: INTEL,
-  },
-  {
-    title: "Anomalías",
-    url: "/intel/anomalies",
-    icon: ScanEyeIcon,
-    roles: ["ADMIN", "CASHIER", "SUPERVISOR", "INVENTORY_MANAGER"],
+    feature: "intel",
   },
   {
     title: "Catálogo",
@@ -132,12 +118,6 @@ export const APPLICATION_NAV: NavItem[] = [
     feature: "catalog",
   },
   {
-    title: "Catálogo IA",
-    url: "/catalog/ai",
-    icon: WandSparklesIcon,
-    roles: CATALOG,
-  },
-  {
     title: "Inventario",
     url: "/inventory",
     icon: PackageIcon,
@@ -145,16 +125,11 @@ export const APPLICATION_NAV: NavItem[] = [
     feature: "inventory",
   },
   {
-    title: "Sugerencias",
-    url: "/purchases/suggestions",
-    icon: TrendingUpIcon,
-    roles: PURCHASES,
-  },
-  {
     title: "Proveedores",
     url: "/suppliers",
     icon: TruckIcon,
     roles: PURCHASES,
+    feature: "suppliers",
   },
   {
     title: "Reportes",
@@ -168,18 +143,6 @@ export const APPLICATION_NAV: NavItem[] = [
     icon: WalletIcon,
     roles: ["ADMIN", "SUPERVISOR", "CASHIER", "INVENTORY_MANAGER"],
     feature: "finance",
-  },
-  {
-    title: "Food cost",
-    url: "/reports/food-cost",
-    icon: PercentIcon,
-    roles: ["ADMIN", "CASHIER", "INVENTORY_MANAGER"],
-  },
-  {
-    title: "Fuga interna",
-    url: "/reports/leakage",
-    icon: ShieldAlertIcon,
-    roles: MONEY,
   },
   {
     title: "Asistencia",
@@ -208,6 +171,13 @@ export const APPLICATION_NAV: NavItem[] = [
     roles: ["ADMIN", "SUPERVISOR", "CASHIER", "WAITER"],
     feature: "loyalty",
   },
+  {
+    title: "Usuarios",
+    url: "/users",
+    icon: UsersIcon,
+    roles: ["ADMIN"],
+    feature: "users",
+  },
 ]
 
 /** Grupo «Plataforma» del superadmin. */
@@ -218,14 +188,6 @@ export const PLATFORM_NAV: NavItem[] = [
   { title: "Suscripciones", url: "/subscriptions", icon: StoreIcon },
   { title: "Usuarios", url: "/users", icon: UsersIcon },
 ]
-
-/** Acceso a Configuración desde el sidebar. */
-export const SETTINGS_NAV: NavItem = {
-  title: "Configuración",
-  url: "/settings",
-  icon: Settings2Icon,
-  feature: "settings",
-}
 
 /**
  * `true` si el usuario puede ver el destino según sus roles y las funciones

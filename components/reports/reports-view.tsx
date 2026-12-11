@@ -3,10 +3,11 @@
 import Link from "next/link"
 import { useEffect, useMemo } from "react"
 
-import { Badge } from "@/components/ui/badge"
-import { buttonVariants } from "@/components/ui/button"
+import { useFeature } from "@/components/features-provider"
 import { OrderStatusIcon } from "@/components/order-status-icon"
 import { PageHeader } from "@/components/page-header"
+import { Badge } from "@/components/ui/badge"
+import { buttonVariants } from "@/components/ui/button"
 import {
   Card,
   CardContent,
@@ -83,7 +84,6 @@ export function ReportsView({
   leakage,
   branch,
   initialTab,
-  showBenchmark,
   pricesIncludeTax = true,
 }: {
   days: number
@@ -100,20 +100,20 @@ export function ReportsView({
   branch: Branch | null
   /** Pestaña solicitada desde una ruta antigua (`?tab=`). */
   initialTab?: string
-  /** Benchmark existe pero todavía no está disponible. */
-  showBenchmark: boolean
   /** `true`: los precios del catálogo incluyen impuesto. */
   pricesIncludeTax?: boolean
 }) {
   const money = useMoney()
+  const kitchenEnabled = useFeature("kitchen")
+  const inventoryEnabled = useFeature("inventory")
   const availableTabs = useMemo(
     () =>
       REPORT_TABS.filter((tab) => {
         if (tab === "sales") return Boolean(sales)
         if (tab === "operations") return Boolean(operations)
         if (tab === "payments") return Boolean(payments)
-        if (tab === "inventory") return Boolean(inventory)
-        if (tab === "kitchen") return Boolean(kitchen)
+        if (tab === "inventory") return Boolean(inventory) && inventoryEnabled
+        if (tab === "kitchen") return Boolean(kitchen) && kitchenEnabled
         if (tab === "food-cost") return Boolean(foodCost)
         if (tab === "leakage") return Boolean(leakage?.summary)
         return Boolean(sessions || charges)
@@ -128,6 +128,8 @@ export function ReportsView({
       leakage,
       sessions,
       charges,
+      kitchenEnabled,
+      inventoryEnabled,
     ]
   )
   const defaultTab = availableTabs[0] ?? "sales"
@@ -176,10 +178,12 @@ export function ReportsView({
           {payments ? (
             <TabsTrigger value="payments">Pagos</TabsTrigger>
           ) : null}
-          {inventory ? (
+          {inventory && inventoryEnabled ? (
             <TabsTrigger value="inventory">Inventario</TabsTrigger>
           ) : null}
-          {kitchen ? <TabsTrigger value="kitchen">Cocina</TabsTrigger> : null}
+          {kitchen && kitchenEnabled ? (
+            <TabsTrigger value="kitchen">Cocina</TabsTrigger>
+          ) : null}
           {sessions || charges ? (
             <TabsTrigger value="cash">Caja</TabsTrigger>
           ) : null}
@@ -188,15 +192,6 @@ export function ReportsView({
           ) : null}
           {leakage?.summary ? (
             <TabsTrigger value="leakage">Fuga interna</TabsTrigger>
-          ) : null}
-          {showBenchmark ? (
-            <TabsTrigger
-              value="benchmark"
-              disabled
-              title="Benchmark estará disponible próximamente"
-            >
-              Benchmark
-            </TabsTrigger>
           ) : null}
         </TabsList>
 
@@ -387,7 +382,7 @@ export function ReportsView({
           </TabsContent>
         ) : null}
 
-        {inventory ? (
+        {inventory && inventoryEnabled ? (
           <TabsContent value="inventory" className="flex flex-col gap-4">
             <div className="grid gap-3 sm:grid-cols-3">
               {inventory.movements.length === 0 ? (
@@ -482,7 +477,7 @@ export function ReportsView({
           </TabsContent>
         ) : null}
 
-        {kitchen ? (
+        {kitchen && kitchenEnabled ? (
           <TabsContent value="kitchen" className="flex flex-col gap-4">
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
               <Metric label="Comandas" value={String(kitchen.totals.rounds)} />

@@ -77,7 +77,7 @@ export function SiteHeader({
                 className="relative"
                 title="Bandeja de Intel"
                 nativeButton={false}
-                render={<Link href="/intel/notifications" />}
+                render={<Link href="/intel?tab=bandeja" />}
               >
                 <BellIcon className="size-4" />
                 {intelUnread > 0 ? (

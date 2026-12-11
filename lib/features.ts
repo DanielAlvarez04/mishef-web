@@ -44,7 +44,6 @@ export const FEATURE_CATALOG: FeatureDefinition[] = [
   { key: "attendance", label: "Asistencia", group: "application", path: "/attendance", default: false },
   { key: "waste", label: "Merma", group: "application", path: "/waste", default: true },
   { key: "purchases", label: "Compras", group: "application", path: "/purchases", default: false },
-  { key: "purchases.suggestions", label: "Sugerencias de compra", group: "application", path: "/purchases/suggestions", default: false },
   { key: "suppliers", label: "Proveedores", group: "application", path: "/suppliers", default: false },
   { key: "intel", label: "Intel", group: "application", path: "/intel", default: false },
   { key: "intel.notifications", label: "Bandeja Intel", group: "application", path: "/intel/notifications", default: false },
@@ -61,7 +60,6 @@ export type FeatureKey = (typeof FEATURE_CATALOG)[number]["key"]
 export const FEATURE_PARENTS: Record<string, string> = {
   "pos.payments": "pos",
   "catalog.ai": "catalog",
-  "purchases.suggestions": "purchases",
   "intel.notifications": "intel",
   "intel.anomalies": "intel",
   loyalty: "customers",

@@ -1,8 +1,9 @@
 "use client"
 
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { HistoryIcon, PackageIcon, ReceiptTextIcon } from "lucide-react"
 
+import { useFeature } from "@/components/features-provider"
 import { BulkIngredientsDialog } from "@/components/inventory/bulk-ingredients-dialog"
 import { ImportIngredientsDialog } from "@/components/inventory/import-ingredients-dialog"
 import { IngredientDialog } from "@/components/inventory/ingredient-dialog"
@@ -49,9 +50,18 @@ export function InventoryClient({
 }: InventoryClientProps) {
   const [branch] = useState<Branch | null>(initialBranch)
   const [showKpis, setShowKpis] = usePersistentBoolean("inventory-show-kpis")
+  const purchasesEnabled = useFeature("purchases")
+  const showTickets = canManage && purchasesEnabled
+  const visibleTabs = useMemo(
+    () =>
+      INVENTORY_TABS.filter(
+        (item) => item !== "tickets" || showTickets
+      ),
+    [showTickets]
+  )
   const [tab, setTab] = usePersistentTab(
     "inventory-tab",
-    INVENTORY_TABS,
+    visibleTabs,
     "inventario"
   )
   const [categories, setCategories] = useState<IngredientCategory[]>([])
@@ -119,7 +129,7 @@ export function InventoryClient({
               <HistoryIcon className="size-4" />
               Kardex
             </TabsTrigger>
-            {canManage ? (
+            {showTickets ? (
               <TabsTrigger type="button" value="tickets">
                 <ReceiptTextIcon className="size-4" />
                 Tickets
@@ -169,7 +179,7 @@ export function InventoryClient({
           <KardexTable movements={initialMovements} branch={branch} />
         </TabsContent>
 
-        {canManage ? (
+        {showTickets ? (
           <TabsContent value="tickets">
             <IntelTicketsTab />
           </TabsContent>

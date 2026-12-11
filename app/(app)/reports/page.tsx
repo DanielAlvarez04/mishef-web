@@ -144,7 +144,6 @@ export default async function ReportsPage({
       leakage={leakage}
       branch={branch}
       initialTab={initialTab}
-      showBenchmark={money}
       pricesIncludeTax={user.organizationPricesIncludeTax}
     />
   )

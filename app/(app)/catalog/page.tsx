@@ -20,6 +20,9 @@ import {
   type Recipe,
 } from "@/lib/catalog"
 import { CurrencyProvider } from "@/lib/currency"
+import { isFeatureEnabled } from "@/lib/features"
+import { getEffectiveFeatures } from "@/lib/features-server"
+import type { CatalogProposal } from "@/lib/forecast"
 import { requireAnyRole } from "@/lib/session"
 
 export default async function CatalogPage({
@@ -31,6 +34,10 @@ export default async function CatalogPage({
   const params = await searchParams
   const initialEditId =
     typeof params.edit === "string" ? params.edit : undefined
+  const initialTab =
+    typeof params.tab === "string" ? params.tab : undefined
+  const features = await getEffectiveFeatures()
+  const catalogAiEnabled = isFeatureEnabled(features, "catalog.ai")
 
   const [
     recipesResponse,
@@ -43,6 +50,7 @@ export default async function CatalogPage({
     optionPresetsResponse,
     branch,
     kitchenSettingsResponse,
+    proposalsResponse,
   ] = await Promise.all([
     apiFetch("/catalog/recipes?includeInactive=true"),
     // `includeArchived` trae los borradores de artículo de las recetas.
@@ -55,6 +63,9 @@ export default async function CatalogPage({
     apiFetch("/catalog/option-groups/presets"),
     getActiveBranch(),
     apiFetch("/kitchen/settings"),
+    catalogAiEnabled
+      ? apiFetch("/intel/catalog/proposals")
+      : Promise.resolve(null),
   ])
 
   if (
@@ -107,6 +118,10 @@ export default async function CatalogPage({
     ? ((await kitchenSettingsResponse.json()) as { prepMinutes?: number })
     : null
   const businessPrepMinutes = kitchenSettings?.prepMinutes ?? 15
+  const initialProposals =
+    proposalsResponse?.ok
+      ? ((await proposalsResponse.json()) as CatalogProposal[])
+      : []
 
   return (
     <CurrencyProvider currency={user.organizationCurrency} symbolOnly>
@@ -127,6 +142,8 @@ export default async function CatalogPage({
         pricesIncludeTax={user.organizationPricesIncludeTax}
         businessPrepMinutes={businessPrepMinutes}
         initialEditId={initialEditId}
+        initialTab={initialTab}
+        initialProposals={initialProposals}
       />
     </CurrencyProvider>
   )

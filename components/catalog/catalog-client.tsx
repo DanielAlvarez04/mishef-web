@@ -1,7 +1,7 @@
 "use client"
 
 import { useRouter } from "next/navigation"
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import {
   BlenderIcon,
   GroupIcon,
@@ -9,6 +9,7 @@ import {
   TagsIcon,
   Trash2Icon,
   UnlinkIcon,
+  WandSparklesIcon,
 } from "lucide-react"
 import { toast } from "sonner"
 
@@ -23,6 +24,7 @@ import {
   unpublishRecipe,
   updateRecipe,
 } from "@/app/(app)/catalog/actions"
+import { useFeature } from "@/components/features-provider"
 import type { ProductSaveAs } from "@/components/catalog/product-dialog"
 import { ArticlesTable } from "@/components/catalog/articles-table"
 import { CategoriesTab } from "@/components/catalog/categories-tab"
@@ -59,8 +61,15 @@ import type {
   OptionGroupPreset,
   Recipe,
 } from "@/lib/catalog"
+import type { CatalogProposal } from "@/lib/forecast"
 
-const CATALOG_TABS = ["articulos", "recetas", "combos", "categorias"] as const
+const CATALOG_TABS = [
+  "articulos",
+  "recetas",
+  "combos",
+  "categorias",
+  "ia",
+] as const
 
 /**
  * El diálogo de artículo es el componente más pesado del panel (~99 KB) y solo
@@ -72,6 +81,15 @@ const ProductDialog = dynamic(
   () =>
     import("@/components/catalog/product-dialog").then(
       (mod) => mod.ProductDialog
+    ),
+  { ssr: false }
+)
+
+/** El panel de IA solo se descarga cuando se abre su tab. */
+const CatalogAiClient = dynamic(
+  () =>
+    import("@/components/catalog/catalog-ai-client").then(
+      (mod) => mod.CatalogAiClient
     ),
   { ssr: false }
 )
@@ -91,6 +109,8 @@ export function CatalogClient({
   pricesIncludeTax,
   businessPrepMinutes,
   initialEditId,
+  initialTab,
+  initialProposals,
 }: {
   recipes: Recipe[]
   articles: ArticleListItem[]
@@ -110,6 +130,10 @@ export function CatalogClient({
   businessPrepMinutes: number
   /** Artículo a abrir en el diálogo (enlaces desde Finanzas u otros). */
   initialEditId?: string
+  /** Pestaña solicitada desde una ruta antigua (`/catalog/ai`). */
+  initialTab?: string
+  /** Propuestas de Catálogo IA ya cargadas por el servidor. */
+  initialProposals: CatalogProposal[]
 }) {
   const router = useRouter()
   const rowForm = useActionForm(() => router.refresh())
@@ -125,11 +149,38 @@ export function CatalogClient({
         (recipe) => recipe.itemId === initialArticle.id && !recipe.variantId
       ) ?? null)
     : null
+  const catalogAiEnabled = useFeature("catalog.ai")
+  const availableTabs = useMemo(
+    () => CATALOG_TABS.filter((item) => item !== "ia" || catalogAiEnabled),
+    [catalogAiEnabled]
+  )
+  const aiItems = useMemo(
+    () =>
+      articles
+        .filter((article) => !article.isArchived)
+        .map((article) => ({
+          id: article.id,
+          name: article.name,
+          description: article.description,
+          category: article.category
+            ? { id: article.category.id, name: article.category.name }
+            : null,
+        })),
+    [articles]
+  )
+  const aiCategories = useMemo(
+    () =>
+      articleCategories.map((category) => ({
+        id: category.id,
+        name: category.name,
+      })),
+    [articleCategories]
+  )
 
   // La pestaña se recuerda entre visitas (incluida la vuelta desde Cocina).
   const [tab, setTab] = usePersistentTab(
     "catalog-tab",
-    CATALOG_TABS,
+    availableTabs,
     initialArticle?.isCombo ? "combos" : "articulos"
   )
   const [showKpis, setShowKpis] = usePersistentBoolean("catalog-show-kpis")
@@ -163,6 +214,13 @@ export function CatalogClient({
     deepLinkTabRef.current = true
     setTab(initialArticle.isCombo ? "combos" : "articulos")
   }, [initialArticle, setTab])
+
+  // `/catalog/ai` redirige aquí con `?tab=ia`.
+  useEffect(() => {
+    if (initialTab && (availableTabs as readonly string[]).includes(initialTab)) {
+      setTab(initialTab)
+    }
+  }, [initialTab, availableTabs, setTab])
 
   const [importOpen, setImportOpen] = useState(false)
   // Confirmación de acciones destructivas sobre recetas.
@@ -442,9 +500,15 @@ export function CatalogClient({
               <TagsIcon className="size-4" />
               Categorías
             </TabsTrigger>
+            {catalogAiEnabled ? (
+              <TabsTrigger type="button" value="ia">
+                <WandSparklesIcon className="size-4" />
+                Catálogo IA
+              </TabsTrigger>
+            ) : null}
           </TabsList>
 
-          {tab === "categorias" ? null : (
+          {tab === "categorias" || tab === "ia" ? null : (
             <div className="flex items-center gap-2">
               <Label
                 htmlFor="catalog-show-kpis"
@@ -558,6 +622,16 @@ export function CatalogClient({
             canManage={canManage}
           />
         </TabsContent>
+
+        {catalogAiEnabled ? (
+          <TabsContent value="ia">
+            <CatalogAiClient
+              items={aiItems}
+              categories={aiCategories}
+              initialProposals={initialProposals}
+            />
+          </TabsContent>
+        ) : null}
       </Tabs>
 
       {canManage && dialogMounted ? (
