@@ -139,7 +139,7 @@ function ComboColumnHeader({
   )
 }
 
-/** Resumen legible de los parámetros configurados en la promoción. */
+/** Resumen legible de los parámetros configurados en la oferta. */
 function promotionSummary(
   promotion: ComboPromotion,
   money: MoneyFormatter
@@ -174,13 +174,13 @@ function ComboPromotionHint({ promotion }: { promotion: ComboPromotion }) {
           badgeVariants({ variant: "outline", size: "sm" }),
           "cursor-default border-sky-700 bg-sky-500/10 text-sky-700 dark:border-sky-400 dark:bg-sky-400/10 dark:text-sky-400"
         )}
-        aria-label={`Promoción: ${PROMOTION_TYPE_LABELS[promotion.type]}`}
+        aria-label={`Oferta: ${PROMOTION_TYPE_LABELS[promotion.type]}`}
       >
         <TicketPercentIcon />
       </HoverCardTrigger>
       <HoverCardContent align="end" size="sm" className="w-60">
         <p className="px-2 pb-1 text-xs font-medium text-muted-foreground">
-          Promoción
+          Oferta
         </p>
         <div className="flex items-center justify-between gap-2 rounded-md px-2 py-1 text-xs">
           <span className="truncate">
@@ -408,7 +408,7 @@ export function createComboColumns(
             title="Precio"
             column={column}
             align="right"
-            hint="Precio efectivo y, si hay una promoción activa, precio real del combo."
+            hint="Precio efectivo y, si hay una oferta activa, precio real del combo."
           />
         ),
         cell: ({ row }) => {

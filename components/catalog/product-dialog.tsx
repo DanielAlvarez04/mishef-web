@@ -583,7 +583,7 @@ export function ProductDialog({
   const effectiveRecipeEnabled = saveAs === "article" ? recipeEnabled : true
   // El costo manual solo aplica a artículos sin receta. Con presentaciones,
   // el campo vive en cada fila (la principal edita el del artículo). Los
-  // combos usan el precio real de sus componentes y su propia promoción.
+  // combos usan el precio real de sus componentes y su propia oferta.
   const manualCostApplicable = saveAs === "article"
   const manualCostVisible = manualCostApplicable && !multiple
   const manualCostDisabled =
@@ -2297,7 +2297,7 @@ export function ProductDialog({
 
   const descriptionText =
     saveAs === "combo"
-      ? "Se venderá en el punto de venta como un paquete de artículos. Puedes asignarle una promoción opcional."
+      ? "Se venderá en el punto de venta como un paquete de artículos. Puedes asignarle una oferta opcional."
       : saveAs === "ingredient"
         ? "Se guardará en Inventario como insumo producido y también aparecerá en Recetas. El costo unitario se calcula con el costo de los insumos y el rendimiento."
         : saveAs === "recipe"
@@ -2574,9 +2574,9 @@ export function ProductDialog({
                   <Field>
                     <div className="flex items-center gap-1.5">
                       <FieldLabel htmlFor="product-combo-promotion-price">
-                        Con promoción
+                        Con oferta
                       </FieldLabel>
-                      <InfoHint text="Precio final del combo después de aplicar la promoción activa." />
+                      <InfoHint text="Precio final del combo después de aplicar la oferta activa." />
                     </div>
                     <InputGroup>
                       <InputGroupAddon align="inline-start">
@@ -2688,7 +2688,7 @@ export function ProductDialog({
 
                 {saveAs === "combo" ? (
                   <Field>
-                    <FieldLabel htmlFor="product-promotion">Promoción</FieldLabel>
+                    <FieldLabel htmlFor="product-promotion">Oferta</FieldLabel>
                     <Select
                       value={comboPromotionType}
                       onValueChange={(value) => {
@@ -2843,7 +2843,7 @@ export function ProductDialog({
                   </TabsTrigger>
                   {comboPromotionType !== "NONE" ? (
                     <TabsTrigger type="button" value="promocion">
-                      Promoción
+                      Oferta
                     </TabsTrigger>
                   ) : null}
                 </>

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation"
 import { toast } from "sonner"
 
 import { useMoney } from "@/lib/currency"
+import { ensureServiceWorker, setAutoUpdateBlocked } from "@/lib/pwa-sw"
 import {
   deleteQueuedOperation,
   listQueuedOperations,
@@ -322,9 +323,12 @@ export function OfflineProvider({
 
     if ("serviceWorker" in navigator) {
       if (process.env.NODE_ENV === "production") {
-        navigator.serviceWorker
-          .register("/sw.js", { scope: "/", updateViaCache: "none" })
-          .then(async () => {
+        // El registro vive en `lib/pwa-sw` para no duplicarlo: aquí solo se
+        // reutiliza la registración y se pide la copia offline de la pantalla.
+        void ensureServiceWorker()
+          .then(async (registered) => {
+            if (!registered) return;
+
             // La primera visita puede ocurrir antes de que el SW controle la
             // página: se le pide explícitamente que guarde esta copia.
             const pathname =
@@ -344,12 +348,20 @@ export function OfflineProvider({
           .catch(() => {
             // Sin service worker la app sigue funcionando; solo pierde el
             // arranque offline.
-          })
+          });
       } else {
         // Un service worker de una prueba de producción anterior cachea chunks
         // y rompe el refresco en caliente. En desarrollo se elimina.
         void navigator.serviceWorker.getRegistrations().then((registrations) => {
           for (const registration of registrations) {
+            const scriptUrl =
+              registration.active?.scriptURL ??
+              registration.installing?.scriptURL ??
+              registration.waiting?.scriptURL;
+
+            // El worker mínimo de push de desarrollo no cachea nada.
+            if (scriptUrl?.endsWith("/push-sw.js")) continue;
+
             void registration.unregister();
           }
         })
@@ -568,6 +580,11 @@ export function OfflineProvider({
   const errorCount = operations.filter(
     (operation) => operation.status === "error"
   ).length
+
+  // Una recarga automática no debe interrumpir cobros offline ni su envío.
+  React.useEffect(() => {
+    setAutoUpdateBlocked(pendingCount > 0 || syncing)
+  }, [pendingCount, syncing])
 
   const value = React.useMemo<OfflineSyncValue>(
     () => ({

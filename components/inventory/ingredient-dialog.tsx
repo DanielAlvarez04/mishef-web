@@ -2004,7 +2004,7 @@ export function IngredientDialog({
                             }
                             onClick={() => handlePosToggle(true)}
                           >
-                            Insumo + POS
+                            Reventa
                           </Button>
                         </div>
                       </div>

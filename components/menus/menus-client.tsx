@@ -1,11 +1,11 @@
 "use client"
 
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useMemo, useState, type ReactNode } from "react"
 import { useRouter } from "next/navigation"
 import {
-  CalendarClockIcon,
   NotebookTextIcon,
   PowerIcon,
+  QrCodeIcon,
   Trash2Icon,
 } from "lucide-react"
 import { toast } from "sonner"
@@ -16,9 +16,8 @@ import {
   deleteMenu,
   duplicateMenu,
 } from "@/app/(app)/menus/actions"
-import { MenuScheduleBoard } from "@/components/menus/menu-schedule-board"
+import { setMenuPublication } from "@/lib/digital-menu-actions"
 import { MenuDialog } from "@/components/menus/menu-dialog"
-import { MenusSummary } from "@/components/menus/menus-summary"
 import { MenusTable } from "@/components/menus/menus-table"
 import { UnassignedItemsSheet } from "@/components/menus/unassigned-items-sheet"
 import {
@@ -35,12 +34,12 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { useActionForm } from "@/hooks/use-action-form"
 import { usePersistentTab } from "@/hooks/use-persistent-tab"
-import { usePersistentViewMode } from "@/hooks/use-persistent-view-mode"
 import type { ArticleListItem } from "@/lib/catalog"
 import type { Menu } from "@/lib/menus"
 import type { MenuRowActions } from "@/components/menus/menus-columns"
 
-const MENUS_TABS = ["menus", "programacion"] as const
+const MENUS_TABS = ["menus", "digital"] as const
+type MenusTab = (typeof MENUS_TABS)[number]
 
 type ConfirmAction = {
   kind: "deactivate" | "delete"
@@ -51,26 +50,41 @@ export function MenusClient({
   menus,
   items,
   canManage,
+  digital,
+  initialTab,
 }: {
   menus: Menu[]
   items: ArticleListItem[]
   canManage: boolean
+  /** Contenido de la pestaña Digital; se omite si el usuario no es ADMIN. */
+  digital?: ReactNode
+  initialTab?: MenusTab
 }) {
   const router = useRouter()
   const rowForm = useActionForm(() => router.refresh())
 
+  const visibleTabs = useMemo<readonly MenusTab[]>(
+    () => (digital ? MENUS_TABS : ["menus"]),
+    [digital]
+  )
   const [tab, setTab] = usePersistentTab(
     "menus-tab",
-    MENUS_TABS,
+    visibleTabs,
     "menus"
   )
-  const [viewMode, setViewMode] = usePersistentViewMode("menus-view-mode")
   const [now, setNow] = useState<Date | null>(null)
   const [dialogOpen, setDialogOpen] = useState(false)
   const [editing, setEditing] = useState<Menu | null>(null)
   const [confirm, setConfirm] = useState<ConfirmAction | null>(null)
   const [unassignedOpen, setUnassignedOpen] = useState(false)
   const [pendingMenuId, setPendingMenuId] = useState<string | null>(null)
+  const [digitalMenuId, setDigitalMenuId] = useState(
+    () => menus.find((menu) => menu.isPublic)?.id ?? ""
+  )
+
+  useEffect(() => {
+    if (initialTab) setTab(initialTab)
+  }, [initialTab, setTab])
 
   useEffect(() => {
     const tick = () => setNow(new Date())
@@ -147,6 +161,22 @@ export function MenusClient({
     )
   }
 
+  function handleSelectDigital(menu: Menu) {
+    const previous = digitalMenuId
+    setDigitalMenuId(menu.id)
+
+    void runFor(menu, () =>
+      setMenuPublication(menu.id, true).then((result) => {
+        if (result.ok) {
+          toast.success(`“${menu.name}” será la carta digital`)
+        } else {
+          setDigitalMenuId(previous)
+        }
+        return result
+      })
+    )
+  }
+
   function handleDeactivate(menu: Menu) {
     setConfirm({ kind: "deactivate", menu })
   }
@@ -184,9 +214,41 @@ export function MenusClient({
     onActivate: handleActivate,
     onDeactivate: handleDeactivate,
     onDelete: handleDelete,
+    onSelectDigital: handleSelectDigital,
     canManage,
     isPending: (menu) => rowForm.pending && pendingMenuId === menu.id,
   }
+
+  const selectedDigitalId = menus.some(
+    (menu) => menu.id === digitalMenuId
+  )
+    ? digitalMenuId
+    : ""
+  const digitalSelector = canManage ? (
+    <label className="flex items-center gap-2 text-sm">
+      <span className="text-muted-foreground">Carta digital</span>
+      <select
+        value={selectedDigitalId}
+        onChange={(event) => {
+          const next = menus.find((menu) => menu.id === event.target.value)
+          if (next && next.id !== digitalMenuId) handleSelectDigital(next)
+        }}
+        disabled={rowForm.pending}
+        aria-label="Menú de la carta digital"
+        className="h-8 rounded-md border border-input bg-background px-2 text-sm"
+      >
+        <option value="" disabled>
+          Elige un menú
+        </option>
+        {menus.map((menu) => (
+          <option key={menu.id} value={menu.id}>
+            {menu.name}
+            {menu.isActive ? "" : " (inactivo)"}
+          </option>
+        ))}
+      </select>
+    </label>
+  ) : null
 
   return (
     <div className="@container/main flex flex-1 flex-col gap-4 px-4 py-6 lg:px-6">
@@ -196,21 +258,16 @@ export function MenusClient({
             <NotebookTextIcon className="size-4" />
             Menús
           </TabsTrigger>
-          <TabsTrigger type="button" value="programacion">
-            <CalendarClockIcon className="size-4" />
-            Programación
-          </TabsTrigger>
+          {digital ? (
+            <TabsTrigger type="button" value="digital">
+              <QrCodeIcon className="size-4" />
+              Digital
+            </TabsTrigger>
+          ) : null}
         </TabsList>
 
         <TabsContent value="menus" keepMounted>
           <div className="flex flex-col gap-4">
-            <MenusSummary
-              menus={menus}
-              items={items}
-              now={now}
-              onOpenUnassigned={() => setUnassignedOpen(true)}
-            />
-
             {rowForm.error ? (
               <p role="alert" className="text-sm text-destructive">
                 {rowForm.error}
@@ -222,22 +279,20 @@ export function MenusClient({
               imageById={imageById}
               actions={actions}
               canManage={canManage}
-              viewMode={viewMode}
-              onViewModeChange={setViewMode}
               now={now}
               onCreate={openNew}
+              onOpenUnassigned={() => setUnassignedOpen(true)}
+              unassignedCount={unassignedItems.length}
+              digitalSelector={digitalSelector}
             />
           </div>
         </TabsContent>
 
-        <TabsContent value="programacion" keepMounted>
-          <MenuScheduleBoard
-            menus={menus}
-            now={now}
-            canManage={canManage}
-            onEdit={openEdit}
-          />
-        </TabsContent>
+        {digital ? (
+          <TabsContent value="digital" keepMounted>
+            {digital}
+          </TabsContent>
+        ) : null}
       </Tabs>
 
       {dialogOpen && canManage ? (

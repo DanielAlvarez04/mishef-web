@@ -2,7 +2,8 @@
 
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { useState } from "react"
+import { useState, useSyncExternalStore } from "react"
+import { toast } from "sonner"
 import {
   Avatar,
   AvatarFallback,
@@ -24,13 +25,26 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar"
 import {
-  CircleUserRoundIcon,
+  BellIcon,
   EllipsisVerticalIcon,
   LogOutIcon,
+  ReceiptTextIcon,
+  Settings2Icon,
 } from "lucide-react"
 
 import { logout } from "@/app/(app)/logout-action"
+import {
+  notificationPermission,
+  unlockNotificationAudio,
+} from "@/lib/notifications"
 import { clearOfflineShells } from "@/lib/offline/clear"
+import {
+  enableOrderNotifications,
+  pushSupportHint,
+  syncPushSubscription,
+  testPushNotification,
+  unsubscribeFromPush,
+} from "@/lib/push"
 import { roleLabel } from "@/lib/roles"
 
 export interface NavUserData {
@@ -48,7 +62,20 @@ function initials(name: string, fallback: string) {
   return (parts[0]?.[0] ?? "?").concat(parts[1]?.[0] ?? "").toUpperCase()
 }
 
-export function NavUser({ user }: { user: NavUserData }) {
+export function NavUser({
+  user,
+  showBilling = false,
+  showSettings = false,
+  showNotifications = false,
+}: {
+  user: NavUserData
+  /** Solo el ADMIN del negocio puede abrir Facturación. */
+  showBilling?: boolean
+  /** El superadmin de plataforma no entra a Configuración. */
+  showSettings?: boolean
+  /** Quien levanta pedidos puede activar avisos de «listo». */
+  showNotifications?: boolean
+}) {
   const { isMobile } = useSidebar()
   const router = useRouter()
   const [loggingOut, setLoggingOut] = useState(false)
@@ -57,6 +84,10 @@ export function NavUser({ user }: { user: NavUserData }) {
     setLoggingOut(true)
 
     try {
+      // El dispositivo puede ser compartido: no debe seguir recibiendo los
+      // pedidos del usuario que acaba de salir.
+      await unsubscribeFromPush()
+
       const result = await logout()
 
       // Las copias offline del POS y la cocina son HTML autenticado: no deben
@@ -128,13 +159,26 @@ export function NavUser({ user }: { user: NavUserData }) {
                 </div>
               </DropdownMenuLabel>
             </DropdownMenuGroup>
-            <DropdownMenuSeparator />
-            <DropdownMenuGroup>
-              <DropdownMenuItem render={<Link href="/settings" />}>
-                <CircleUserRoundIcon />
-                Mi cuenta
-              </DropdownMenuItem>
-            </DropdownMenuGroup>
+            {showBilling || showSettings || showNotifications ? (
+              <>
+                <DropdownMenuSeparator />
+                <DropdownMenuGroup>
+                  {showBilling ? (
+                    <DropdownMenuItem render={<Link href="/billing" />}>
+                      <ReceiptTextIcon />
+                      Facturación
+                    </DropdownMenuItem>
+                  ) : null}
+                  {showSettings ? (
+                    <DropdownMenuItem render={<Link href="/settings" />}>
+                      <Settings2Icon />
+                      Configuración
+                    </DropdownMenuItem>
+                  ) : null}
+                  {showNotifications ? <NotificationPermissionItem /> : null}
+                </DropdownMenuGroup>
+              </>
+            ) : null}
             <DropdownMenuSeparator />
             <DropdownMenuItem
               variant="destructive"
@@ -148,5 +192,93 @@ export function NavUser({ user }: { user: NavUserData }) {
         </DropdownMenu>
       </SidebarMenuItem>
     </SidebarMenu>
+  )
+}
+
+/**
+ * Activa las notificaciones del navegador para avisos de pedidos listos.
+ *
+ * El permiso se pide desde un clic (gesto válido) y también desbloquea el audio
+ * de la campanilla. Si el navegador no soporta notificaciones, no se muestra.
+ */
+function subscribeNotificationPermission(onChange: () => void) {
+  window.addEventListener("focus", onChange)
+  window.addEventListener("np:notification-permission", onChange)
+
+  return () => {
+    window.removeEventListener("focus", onChange)
+    window.removeEventListener("np:notification-permission", onChange)
+  }
+}
+
+function getNotificationPermission() {
+  return notificationPermission()
+}
+
+function getServerNotificationPermission() {
+  return "unsupported" as const
+}
+
+function NotificationPermissionItem() {
+  const permission = useSyncExternalStore(
+    subscribeNotificationPermission,
+    getNotificationPermission,
+    getServerNotificationPermission
+  )
+
+  if (permission === "unsupported") return null
+
+  if (permission === "denied") {
+    return (
+      <DropdownMenuItem disabled>
+        <BellIcon />
+        Notificaciones bloqueadas
+      </DropdownMenuItem>
+    )
+  }
+
+  if (permission === "granted") {
+    return (
+      <>
+        <DropdownMenuItem disabled>
+          <BellIcon />
+          Notificaciones activas
+        </DropdownMenuItem>
+        <DropdownMenuItem
+          onClick={async () => {
+            const ready = await syncPushSubscription(true)
+
+            if (!ready) {
+              toast.error(await pushSupportHint())
+              return
+            }
+
+            const sent = await testPushNotification()
+
+            if (sent) toast.success("Notificación de prueba enviada")
+            else toast.error(await pushSupportHint())
+          }}
+        >
+          <BellIcon />
+          Probar notificación
+        </DropdownMenuItem>
+      </>
+    )
+  }
+
+  return (
+    <DropdownMenuItem
+      onClick={async () => {
+        unlockNotificationAudio()
+        const enabled = await enableOrderNotifications()
+        window.dispatchEvent(new Event("np:notification-permission"))
+
+        if (enabled) toast.success("Notificaciones activadas")
+        else toast.error(await pushSupportHint())
+      }}
+    >
+      <BellIcon />
+      Activar notificaciones
+    </DropdownMenuItem>
   )
 }

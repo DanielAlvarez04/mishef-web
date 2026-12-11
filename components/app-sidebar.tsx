@@ -6,7 +6,6 @@ import Link from "next/link"
 import { BranchSelect } from "@/components/branch-select"
 import { MishefLogo } from "@/components/brand/mishef-logo"
 import { NavMain } from "@/components/nav-main"
-import { NavSecondary } from "@/components/nav-secondary"
 import { NavUser, type NavUserData } from "@/components/nav-user"
 import {
   Sidebar,
@@ -27,12 +26,10 @@ import {
   APPLICATION_NAV,
   PLATFORM_NAV,
   SERVICE_NAV,
-  SETTINGS_NAV,
   canSeeNavItem,
   sortServiceNav,
   type NavItem,
 } from "@/lib/navigation"
-import { ReceiptTextIcon, UsersIcon } from "lucide-react"
 
 /** Convierte la definición compartida en items con el icono ya renderizado. */
 function withIcons(items: NavItem[]) {
@@ -44,7 +41,6 @@ function withIcons(items: NavItem[]) {
 }
 
 const navPlatform = withIcons(PLATFORM_NAV)
-const navSecondaryBase = withIcons([SETTINGS_NAV])
 
 export function AppSidebar({
   user,
@@ -54,6 +50,7 @@ export function AppSidebar({
   isPlatformAdmin = false,
   roles = [],
   features = {},
+  showNotifications = false,
   branches = [],
   activeBranchId = null,
   lockedBranch = false,
@@ -68,6 +65,8 @@ export function AppSidebar({
   roles?: string[]
   /** Funciones activas de la organización. El superadmin no las usa. */
   features?: Record<string, boolean>
+  /** Muestra la opción para activar avisos de pedidos listos. */
+  showNotifications?: boolean
   branches?: Branch[]
   activeBranchId?: string | null
   lockedBranch?: boolean
@@ -99,31 +98,6 @@ export function AppSidebar({
   const closeMobileSidebar = React.useCallback(() => {
     setOpenMobile(false)
   }, [setOpenMobile])
-
-  const navSecondary = React.useMemo(
-    () => [
-      ...(isAdmin
-        ? [
-            {
-              title: "Facturación",
-              url: "/billing",
-              icon: <ReceiptTextIcon />,
-            },
-            ...(features.users !== false
-              ? [
-                  {
-                    title: "Usuarios",
-                    url: "/users",
-                    icon: <UsersIcon />,
-                  },
-                ]
-              : []),
-          ]
-        : []),
-      ...(features.settings !== false ? navSecondaryBase : []),
-    ],
-    [isAdmin, features]
-  )
 
   return (
     <Sidebar collapsible="icon" {...props}>
@@ -158,7 +132,7 @@ export function AppSidebar({
           </SidebarMenuItem>
         </SidebarMenu>
       </SidebarHeader>
-      <SidebarContent>
+      <SidebarContent className="gap-0">
         {isPlatformAdmin ? (
           <NavMain
             items={navPlatform}
@@ -199,18 +173,16 @@ export function AppSidebar({
                 onNavigate={closeMobileSidebar}
               />
             ) : null}
-            {navSecondary.length > 0 ? (
-              <NavSecondary
-                items={navSecondary}
-                className="mt-auto"
-                onNavigate={closeMobileSidebar}
-              />
-            ) : null}
           </>
         )}
       </SidebarContent>
       <SidebarFooter>
-        <NavUser user={user} />
+        <NavUser
+          user={user}
+          showBilling={isAdmin && !isPlatformAdmin}
+          showSettings={!isPlatformAdmin && features.settings !== false}
+          showNotifications={showNotifications}
+        />
       </SidebarFooter>
     </Sidebar>
   )

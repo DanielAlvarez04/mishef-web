@@ -32,6 +32,7 @@ export const FEATURE_GROUP_LABELS: Record<FeatureGroup, string> = {
 export const FEATURE_CATALOG: FeatureDefinition[] = [
   { key: "dashboard", label: "Dashboard", group: "service", path: "/dashboard", default: true },
   { key: "menus", label: "Menús", group: "service", path: "/menus", default: true },
+  { key: "menu.digital", label: "Menú digital", description: "Carta pública, QR general y QR por mesa.", group: "service", path: "/settings/menu-digital", default: true },
   { key: "pos", label: "Punto de venta", group: "service", path: "/pos", default: true },
   { key: "pos.payments", label: "Cobros del POS", description: "Botón para cobrar cuentas y registrar pagos.", group: "service", default: true },
   { key: "kitchen", label: "Cocina", group: "service", path: "/kitchen", default: true },
@@ -50,6 +51,8 @@ export const FEATURE_CATALOG: FeatureDefinition[] = [
   { key: "intel.anomalies", label: "Anomalías Intel", group: "application", path: "/intel/anomalies", default: false },
   { key: "settings", label: "Configuración", group: "settings", path: "/settings", default: true },
   { key: "users", label: "Usuarios", group: "settings", path: "/users", default: true },
+  { key: "customers", label: "Clientes", description: "Cuentas de comensales, registro público e historial.", group: "application", path: "/customers", default: false },
+  { key: "loyalty", label: "Fidelización", description: "Cashback, tarjeta digital y canje.", group: "application", path: "/loyalty", default: false },
 ]
 
 export type FeatureKey = (typeof FEATURE_CATALOG)[number]["key"]
@@ -61,6 +64,7 @@ export const FEATURE_PARENTS: Record<string, string> = {
   "purchases.suggestions": "purchases",
   "intel.notifications": "intel",
   "intel.anomalies": "intel",
+  loyalty: "customers",
 }
 
 export function isFeatureEnabled(

@@ -76,15 +76,26 @@ export function LoginForm({
         : configuredBase
     const slug = user?.organizationSlug
 
-    // Desde el dominio principal, el dueño entra a su subdominio. En local o
-    // en un subdominio ya estamos en el host correcto.
+    // Desde el dominio principal, el dueño entra a su subdominio. En local se
+    // conserva el puerto y se usa http; en producción, https sin puerto.
     if (
       !tenant &&
       !user?.isPlatformAdmin &&
       slug &&
       (host === `app.${baseDomain}` || host === baseDomain)
     ) {
-      window.location.assign(`https://${slug}.${baseDomain}/dashboard`)
+      const localBase =
+        baseDomain === "localhost" ||
+        baseDomain.endsWith(".localhost") ||
+        baseDomain === "127.0.0.1"
+      const protocol = localBase ? "http" : "https"
+      const port =
+        localBase && window.location.port ? `:${window.location.port}` : ""
+
+      // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- cambio de host (subdominio), no una ruta interna
+      window.location.assign(
+        `${protocol}://${slug}.${baseDomain}${port}/dashboard`
+      )
       return
     }
 

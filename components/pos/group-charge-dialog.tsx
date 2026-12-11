@@ -7,6 +7,7 @@ import {
   BanknoteIcon,
   CheckCircle2Icon,
   CopyIcon,
+  GiftIcon,
   CreditCardIcon,
   Link2Icon,
   Loader2Icon,
@@ -68,6 +69,7 @@ const METHOD_ICONS: Record<PaymentMethod, typeof BanknoteIcon> = {
   TRANSFER: ArrowLeftRightIcon,
   MERCADO_PAGO_POINT: SmartphoneIcon,
   MERCADO_PAGO_LINK: Link2Icon,
+  CASHBACK: GiftIcon,
 }
 
 type Step = "review" | "payment" | "close"

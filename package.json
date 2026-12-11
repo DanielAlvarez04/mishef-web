@@ -3,9 +3,10 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "build": "next build",
+    "build": "next build && node scripts/build-sw.mjs",
     "start": "next start",
     "dev": "next dev -p 3000",
+    "dev:tenants": "node scripts/dev-tenants.mjs",
     "lint": "eslint",
     "test": "jest",
     "test:e2e": "playwright test",

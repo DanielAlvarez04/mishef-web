@@ -7,6 +7,7 @@ import { FeatureRouteGate } from "@/components/feature-route-gate"
 import { FeaturesProvider } from "@/components/features-provider"
 import { ImpersonationBanner } from "@/components/impersonation-banner"
 import { MobileTabBar } from "@/components/mobile-tab-bar"
+import { OrderReadyNotifications } from "@/components/notifications/order-ready-notifications"
 import { OfflineProvider } from "@/components/offline/offline-provider"
 import { InstallAppDialog } from "@/components/offline/install-app-dialog"
 import { SiteHeader } from "@/components/site-header"
@@ -26,10 +27,8 @@ import type { Branch } from "@/lib/branches"
 import { getActiveBranch, getBranches } from "@/lib/branch-server"
 import { CurrencyProvider } from "@/lib/currency"
 import { brandStyle } from "@/lib/brand"
-import {
-  DEFAULT_FEATURES,
-  normalizeFeatureOverrides,
-} from "@/lib/features"
+import { DEFAULT_FEATURES, isFeatureEnabled } from "@/lib/features"
+import { getEffectiveFeatures } from "@/lib/features-server"
 import { displayName, isAdmin, requireUser } from "@/lib/session"
 import { getTenant } from "@/lib/tenant"
 import { VERIFY_SNOOZE_COOKIE } from "@/lib/verify-email"
@@ -128,28 +127,24 @@ export default async function AppLayout({
     ? ([[] as Branch[], null] as [Branch[], Branch | null])
     : await Promise.all([getBranches(), getActiveBranch()])
 
-  // Funciones activas de la organización. Si la API todavía no tiene el
-  // endpoint, se usan los defaults para no bloquear el panel.
-  let features = DEFAULT_FEATURES
-
-  if (!platformMode) {
-    try {
-      const response = await apiFetch("/features")
-
-      if (response.ok) {
-        features = {
-          ...DEFAULT_FEATURES,
-          ...normalizeFeatureOverrides(await response.json()),
-        }
-      }
-    } catch {
-      // Defaults: el panel sigue funcionando.
-    }
-  }
+  // Funciones activas de la organización. El helper usa `cache`, así que las
+  // páginas que también las necesitan no repiten la llamada.
+  const features = platformMode
+    ? DEFAULT_FEATURES
+    : await getEffectiveFeatures()
 
   const canUseIntel =
     !platformMode &&
+    isFeatureEnabled(features, "intel.notifications") &&
     (isAdmin(user) || user.roles.includes("INVENTORY_MANAGER"))
+
+  // Quien levanta pedidos recibe el aviso de «listo» desde cualquier página.
+  const canReceiveOrderReady =
+    !platformMode &&
+    isFeatureEnabled(features, "pos") &&
+    user.roles.some((role) =>
+      ["ADMIN", "WAITER", "CASHIER"].includes(role)
+    )
   let intelUnread: number | undefined
 
   if (canUseIntel) {
@@ -174,6 +169,10 @@ export default async function AppLayout({
     <CurrencyProvider currency={user.organizationCurrency}>
       <OfflineProvider userId={user.id}>
         <FeaturesProvider features={features}>
+          <OrderReadyNotifications
+            userId={user.id}
+            enabled={canReceiveOrderReady}
+          />
           <SidebarProvider
           defaultOpen={sidebarOpen}
           data-theme={user.organizationTheme}
@@ -193,6 +192,7 @@ export default async function AppLayout({
             isPlatformAdmin={user.isPlatformAdmin}
             roles={user.roles}
             features={features}
+            showNotifications={canReceiveOrderReady}
             branches={branches}
             activeBranchId={activeBranch?.id ?? user.branchId ?? null}
             lockedBranch={Boolean(user.branchId)}
@@ -208,7 +208,7 @@ export default async function AppLayout({
               branchName={
                 branches.length > 1 ? (activeBranch?.name ?? null) : null
               }
-              showClock={!platformMode}
+              showClock={!platformMode && isFeatureEnabled(features, "attendance")}
               intelUnread={intelUnread}
             />
             {!user.isPlatformAdmin &&

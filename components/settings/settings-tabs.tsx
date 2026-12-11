@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, type ReactNode } from "react"
+import { useEffect, useMemo, type ReactNode } from "react"
 import {
   Building2Icon,
   ChefHatIcon,
@@ -12,6 +12,7 @@ import {
   UserIcon,
 } from "lucide-react"
 
+import { useFeature } from "@/components/features-provider"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { usePersistentTab } from "@/hooks/use-persistent-tab"
 
@@ -57,9 +58,19 @@ export function SettingsTabs({
   /** Solo el ADMIN ve las pestañas de negocio; el resto ve su cuenta. */
   canManage?: boolean
 }) {
-  const visibleTabs = canManage
-    ? SETTINGS_TABS
-    : (["account"] as const)
+  const catalogEnabled = useFeature("catalog")
+  const kitchenEnabled = useFeature("kitchen")
+  const inventoryEnabled = useFeature("inventory")
+  const visibleTabs = useMemo<readonly (typeof SETTINGS_TABS)[number][]>(() => {
+    if (!canManage) return ["account"]
+
+    return SETTINGS_TABS.filter((item) => {
+      if (item === "catalog") return catalogEnabled
+      if (item === "kitchen") return kitchenEnabled
+      if (item === "inventory") return inventoryEnabled
+      return true
+    })
+  }, [canManage, catalogEnabled, kitchenEnabled, inventoryEnabled])
 
   const [tab, setTab] = usePersistentTab(
     "settings-tab",
@@ -99,18 +110,24 @@ export function SettingsTabs({
               <CreditCardIcon className="size-4" />
               Pagos
             </TabsTrigger>
-            <TabsTrigger value="catalog" data-tour="settings-tab-catalog">
-              <CookingPotIcon className="size-4" />
-              Catálogo
-            </TabsTrigger>
-            <TabsTrigger value="kitchen">
-              <ChefHatIcon className="size-4" />
-              Cocina
-            </TabsTrigger>
-            <TabsTrigger value="inventory">
-              <PackageIcon className="size-4" />
-              Inventario
-            </TabsTrigger>
+            {catalogEnabled ? (
+              <TabsTrigger value="catalog" data-tour="settings-tab-catalog">
+                <CookingPotIcon className="size-4" />
+                Catálogo
+              </TabsTrigger>
+            ) : null}
+            {kitchenEnabled ? (
+              <TabsTrigger value="kitchen">
+                <ChefHatIcon className="size-4" />
+                Cocina
+              </TabsTrigger>
+            ) : null}
+            {inventoryEnabled ? (
+              <TabsTrigger value="inventory">
+                <PackageIcon className="size-4" />
+                Inventario
+              </TabsTrigger>
+            ) : null}
             <TabsTrigger value="personalization">
               <PaletteIcon className="size-4" />
               Personalización
@@ -131,27 +148,33 @@ export function SettingsTabs({
       <TabsContent value="payments" className="flex min-w-0 flex-col gap-6">
         {payments}
       </TabsContent>
-      <TabsContent
-        value="catalog"
-        keepMounted
-        className="flex min-w-0 flex-col gap-6"
-      >
-        {catalog}
-      </TabsContent>
-      <TabsContent
-        value="kitchen"
-        className="flex min-w-0 flex-col gap-6"
-      >
-        {kitchen}
-      </TabsContent>
-      <TabsContent
-        value="inventory"
-        // Mantiene la selección de insumos al cambiar de pestaña.
-        keepMounted
-        className="flex min-w-0 flex-col gap-6"
-      >
-        {inventory}
-      </TabsContent>
+      {catalogEnabled ? (
+        <TabsContent
+          value="catalog"
+          keepMounted
+          className="flex min-w-0 flex-col gap-6"
+        >
+          {catalog}
+        </TabsContent>
+      ) : null}
+      {kitchenEnabled ? (
+        <TabsContent
+          value="kitchen"
+          className="flex min-w-0 flex-col gap-6"
+        >
+          {kitchen}
+        </TabsContent>
+      ) : null}
+      {inventoryEnabled ? (
+        <TabsContent
+          value="inventory"
+          // Mantiene la selección de insumos al cambiar de pestaña.
+          keepMounted
+          className="flex min-w-0 flex-col gap-6"
+        >
+          {inventory}
+        </TabsContent>
+      ) : null}
       <TabsContent
         value="personalization"
         className="flex min-w-0 flex-col gap-6"

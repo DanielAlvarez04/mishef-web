@@ -28,6 +28,7 @@ export function ImageDropzone({
   hint = "Opcional. Es la imagen base si una presentación no tiene la suya.",
   alt = "Imagen del artículo",
   fit = "cover",
+  minHeightClassName = "min-h-40 sm:min-h-0",
 }: {
   /** Vista previa: URL pública de la imagen guardada u objeto local. */
   url: string | null
@@ -46,6 +47,8 @@ export function ImageDropzone({
   alt?: string
   /** `cover` recorta; `contain` muestra el logo completo. */
   fit?: "cover" | "contain"
+  /** Altura mínima del área de carga; `min-h-0` para respetar un aspecto fijo. */
+  minHeightClassName?: string
 }) {
   const inputRef = React.useRef<HTMLInputElement>(null)
   const [dragging, setDragging] = React.useState(false)
@@ -86,7 +89,8 @@ export function ImageDropzone({
           // En móvil mantiene una altura mínima; en escritorio la altura la
           // marca la columna de campos, para no dejar hueco bajo Nombre/Precio/
           // Categoría ni estirar la imagen de más.
-          "relative flex min-h-40 w-full flex-1 items-center justify-center overflow-hidden rounded-lg border border-dashed transition-colors sm:min-h-0",
+          "relative flex w-full flex-1 items-center justify-center overflow-hidden rounded-lg border border-dashed transition-colors",
+          minHeightClassName,
           dragging && "border-primary bg-primary/5",
           disabled && "opacity-60"
         )}

@@ -108,8 +108,10 @@ export async function getComandaDetail(
 }
 
 /** Lista mínima de cuentas abiertas para actualizar el POS sin recargar la ruta. */
-export async function listOpenOrders(): Promise<ActionResult<Order[]>> {
-  return readApi<Order[]>("/orders?status=OPEN")
+export async function listOpenOrders(
+  limit = 50
+): Promise<ActionResult<Order[]>> {
+  return readApi<Order[]>(`/orders?status=OPEN&limit=${limit}`)
 }
 
 /** Cuentas cerradas en los últimos 5 minutos que aún pueden recibir propina. */
@@ -187,6 +189,19 @@ export async function getChargeSummary(
   orderId: string
 ): Promise<ActionResult<ChargeSummary>> {
   return readApi<ChargeSummary>(`/orders/${orderId}/charge-summary`)
+}
+
+/** Vincula una cuenta abierta a un cliente para aplicar cashback. */
+export async function attachCustomerToOrder(
+  orderId: string,
+  customerId: string
+) {
+  return mutateApi<{ customerId: string; customerName: string }>(
+    `/orders/${orderId}/customer`,
+    "PATCH",
+    { customerId },
+    ["/pos", "/loyalty"]
+  )
 }
 
 export async function sendRound(

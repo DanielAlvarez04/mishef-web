@@ -6,12 +6,13 @@ import { toast } from "sonner"
 
 import { stopImpersonation } from "@/app/(app)/users/impersonation-actions"
 import { Button } from "@/components/ui/button"
+import { unsubscribeFromPush } from "@/lib/push"
 
 /**
  * Aviso permanente de que la app se está viendo como otro usuario.
  *
  * La sesión permite editar datos del negocio (salvo credenciales, 2FA y
- * suscripción) y caduca sola a los 30 minutos. Salir revoca la sesión de
+ * suscripción) y caduca sola a la hora. Salir revoca la sesión de
  * soporte y devuelve al superadmin a su propia sesión, que nunca se tocó.
  */
 export function ImpersonationBanner({
@@ -27,6 +28,10 @@ export function ImpersonationBanner({
 
   function handleStop() {
     startTransition(async () => {
+      // La suscripción push pertenece al usuario impersonado; no debe quedar
+      // activa en el dispositivo del superadmin al salir de la sesión.
+      await unsubscribeFromPush()
+
       const result = await stopImpersonation()
 
       if (!result.ok) {

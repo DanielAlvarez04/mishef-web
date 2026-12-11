@@ -784,7 +784,9 @@ export function FinanceView({
             <TabsTrigger value="resumen">Resumen</TabsTrigger>
           ) : null}
           <TabsTrigger value="movimientos">Movimientos</TabsTrigger>
-          <TabsTrigger value="gastos">Gastos y compras</TabsTrigger>
+          <TabsTrigger value="gastos">
+            {purchasesEnabled ? "Gastos y compras" : "Gastos"}
+          </TabsTrigger>
           <TabsTrigger value="ingresos">Ingresos</TabsTrigger>
           <TabsTrigger value="caja">Caja</TabsTrigger>
           {canViewReports ? (

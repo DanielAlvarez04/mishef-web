@@ -1,6 +1,14 @@
 /**
  * Service Worker de Naranja Pimienta (plan.md §7).
  *
+ * Actualizaciones: este worker NO llama a `skipWaiting()` durante `install`.
+ * La versión nueva queda en estado `waiting` hasta que la página envía
+ * `{ type: "SKIP_WAITING" }` desde el aviso "Hay una nueva versión
+ * disponible". Así una pestaña abierta nunca cambia de versión a media venta.
+ *
+ * El archivo es la fuente: `scripts/build-sw.mjs` sustituye
+ * `__NP_SW_BUILD__` por el BUILD_ID de Next y genera `public/sw.js`.
+ *
  * Reglas de seguridad:
  * - Solo se cachean recursos estáticos propios (chunks con hash, CSS e iconos).
  * - La navegación va siempre a la red; las únicas excepciones son /pos y
@@ -9,7 +17,9 @@
  * - Nada de credenciales, cookies ni datos personales entran en la caché
  *   estática; las copias del POS y la cocina se eliminan al iniciar o cerrar
  *   sesión.
+ * - /api y /mcp nunca se cachean ni se sirven desde caché.
  */
+const SW_BUILD = "__NP_SW_BUILD__";
 const CACHE = "np-static-v3";
 const POS_CACHE = "np-pos-v1";
 const KITCHEN_CACHE = "np-kitchen-v1";
@@ -20,6 +30,11 @@ const SHELLS = {
   [KITCHEN_PATH]: { path: KITCHEN_PATH, cache: KITCHEN_CACHE },
 };
 const OFFLINE_URL = "/offline.html";
+
+// Push y clic de notificación viven en un archivo compartido con `push-sw.js`
+// (el worker mínimo que se usa en desarrollo).
+importScripts("/push-handler.js");
+
 const PRECACHE = [
   OFFLINE_URL,
   "/icons/icon-180-v3.png",
@@ -40,7 +55,7 @@ self.addEventListener("install", (event) => {
           )
         )
       )
-      .then(() => self.skipWaiting())
+    // Sin `skipWaiting()`: la versión nueva espera a que la página lo pida.
   );
 });
 
@@ -63,15 +78,26 @@ self.addEventListener("activate", (event) => {
 });
 
 self.addEventListener("message", (event) => {
-  if (event.data === "SKIP_WAITING") {
-    self.skipWaiting();
+  const data = event.data;
+
+  // El aviso de actualización manda este mensaje al worker en `waiting`.
+  if (data === "SKIP_WAITING" || data?.type === "SKIP_WAITING") {
+    event.waitUntil(
+      (async () => {
+        // Un tick antes de activar: si `skipWaiting()` se ejecuta en el mismo
+        // task que el `visibilitychange` que originó el aviso, Chromium puede
+        // diferir la activación y el worker se queda en `waiting`.
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        await self.skipWaiting();
+      })()
+    );
     return;
   }
 
   const shell =
-    event.data?.type === "CACHE_POS"
+    data?.type === "CACHE_POS"
       ? SHELLS[POS_PATH]
-      : event.data?.type === "CACHE_KITCHEN"
+      : data?.type === "CACHE_KITCHEN"
         ? SHELLS[KITCHEN_PATH]
         : null;
 
@@ -124,6 +150,16 @@ self.addEventListener("fetch", (event) => {
 
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
+
+  // API de la app y servidores MCP: siempre a la red, sin caché.
+  if (
+    url.pathname === "/api" ||
+    url.pathname.startsWith("/api/") ||
+    url.pathname === "/mcp" ||
+    url.pathname.startsWith("/mcp/")
+  ) {
+    return;
+  }
 
   // Navegación: red primero, sin cachear HTML autenticado.
   // Excepción: /pos y /kitchen se conservan para poder reabrirlos sin red.

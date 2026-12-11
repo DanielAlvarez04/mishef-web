@@ -64,6 +64,26 @@ const nextConfig: NextConfig = {
         ],
       },
       {
+        // Worker mínimo de push en desarrollo y handlers compartidos: deben
+        // revalidarse para recibir cambios sin quedar cacheados.
+        source: "/push-sw.js",
+        headers: [
+          {
+            key: "Cache-Control",
+            value: "no-cache, no-store, must-revalidate",
+          },
+        ],
+      },
+      {
+        source: "/push-handler.js",
+        headers: [
+          {
+            key: "Cache-Control",
+            value: "no-cache, no-store, must-revalidate",
+          },
+        ],
+      },
+      {
         // El manifest también se revalida para que Chrome detecte antes los
         // cambios de identidad (icono, nombre y modo de pantalla).
         source: "/manifest.webmanifest",

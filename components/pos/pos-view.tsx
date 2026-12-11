@@ -147,7 +147,13 @@ import {
 import { API_BASE_URL } from "@/lib/api-base"
 import type { CashSessionPayload } from "@/lib/cash"
 import type { Menu, MenuTrendingItem } from "@/lib/menus"
-import { playNotificationSound, vibrateNotification } from "@/lib/notifications"
+import {
+  pageIsUnfocused,
+  playNotificationSound,
+  showSystemNotification,
+  vibrateNotification,
+} from "@/lib/notifications"
+import { hasPushSubscription } from "@/lib/push"
 import { printOrderReceipt } from "@/lib/mercadopago-actions"
 import { closeOrder } from "@/lib/payment-actions"
 import { cancelOrderSplits } from "@/lib/split-actions"
@@ -830,6 +836,7 @@ export function PosView({
   deliveryPolicy = "TOGETHER",
   canDeliverItems = false,
   currentUserId,
+  isAdmin = false,
 }: {
   products: ItemListItem[]
   orders: Order[]
@@ -874,6 +881,8 @@ export function PosView({
   canDeliverItems?: boolean
   /** Usuario de la sesión; recibe el aviso cuando cocina termina su ronda. */
   currentUserId: string
+  /** El ADMIN ve también las cuentas abiertas vacías de otros usuarios. */
+  isAdmin?: boolean
 }) {
   useWakeLock()
   useNotificationSounds()
@@ -1117,7 +1126,7 @@ export function PosView({
   const refreshOrders = React.useCallback(async () => {
     const endPerf = startPosPerf("orders.refresh")
     const [result, tipsResult] = await Promise.all([
-      listOpenOrders(),
+      listOpenOrders(isAdmin ? 200 : 50),
       listPendingTipOrders(),
     ])
 
@@ -1134,7 +1143,7 @@ export function PosView({
       tips: tipsResult.data?.length ?? 0,
     })
     return result
-  }, [])
+  }, [isAdmin])
 
   const patchOrderLocal = React.useCallback(
     (targetOrderId: string, patch: Partial<Order>) => {
@@ -1625,8 +1634,11 @@ export function PosView({
       ? readyQueueRounds.length
       : readyQueueItems.length
   const openAccounts = React.useMemo(
-    () => openAccountOrders(carouselOrders),
-    [carouselOrders]
+    () =>
+      isAdmin
+        ? carouselOrders.filter((order) => order.status === "OPEN")
+        : openAccountOrders(carouselOrders),
+    [carouselOrders, isAdmin]
   )
   const pendingAccountsCount =
     openAccounts.length + pendingTipOrders.length
@@ -2644,16 +2656,33 @@ export function PosView({
       if (!roundReady && !itemReady) return
 
       playNotificationSound("ready")
-      vibrateNotification()
 
       const target = event.tableNumber ? `Mesa ${event.tableNumber}` : "Pedido"
       const title =
         itemReady && event.itemName
           ? `${target} · ${event.itemName} listo`
           : `${target} · Ronda lista`
+      const body = "Cocina terminó la comanda."
+
+      if (pageIsUnfocused()) {
+        void hasPushSubscription().then((hasPush) => {
+          if (hasPush) return
+
+          void showSystemNotification(title, {
+            body,
+            tag: `order-ready-${event.roundId ?? event.orderId ?? "order"}`,
+            url: "/pos",
+            renotify: true,
+          }).then((shown) => {
+            if (!shown) vibrateNotification()
+          })
+        })
+      } else {
+        vibrateNotification()
+      }
 
       toast.success(title, {
-        description: "Cocina terminó la comanda.",
+        description: body,
         duration: 10_000,
         action: {
           label: "Ver listos",

@@ -1,13 +1,17 @@
 "use client"
 
 import * as React from "react"
-import { NotebookTextIcon, PlusIcon, XIcon } from "lucide-react"
+import {
+  NotebookTextIcon,
+  PlusIcon,
+  UnlinkIcon,
+  XIcon,
+} from "lucide-react"
 
 import {
   DataTable,
   DATA_TABLE_ALL,
   type DataTableFilter,
-  type DataTableViewMode,
 } from "@/components/data-table/data-table"
 import { Button } from "@/components/ui/button"
 import {
@@ -18,11 +22,7 @@ import {
   type Menu,
 } from "@/lib/menus"
 
-import { MenuCards } from "./menu-card"
-import {
-  createMenuColumns,
-  type MenuRowActions,
-} from "./menus-columns"
+import { createMenuColumns, type MenuRowActions } from "./menus-columns"
 import type { MenuImageMap } from "./menu-visuals"
 
 const DAY_OPTIONS = [
@@ -37,19 +37,22 @@ export function MenusTable({
   imageById,
   actions,
   canManage,
-  viewMode,
-  onViewModeChange,
   now,
   onCreate,
+  onOpenUnassigned,
+  unassignedCount,
+  digitalSelector,
 }: {
   menus: Menu[]
   imageById: MenuImageMap
   actions: MenuRowActions
   canManage: boolean
-  viewMode: DataTableViewMode
-  onViewModeChange: (mode: DataTableViewMode) => void
   now: Date | null
   onCreate: () => void
+  onOpenUnassigned: () => void
+  unassignedCount: number
+  /** Selector del menú que se publica en la carta digital. */
+  digitalSelector?: React.ReactNode
 }) {
   const [globalFilter, setGlobalFilter] = React.useState("")
   const [statusFilter, setStatusFilter] = React.useState(DATA_TABLE_ALL)
@@ -182,7 +185,6 @@ export function MenusTable({
       getRowId={(menu) => menu.id}
       pageResetKey={`${globalFilter}|${statusFilter}|${availabilityFilter}|${dayFilter}`}
       tableClassName="[&_td]:py-2"
-      layout="sidebar"
       search={{
         label: "Buscar menú",
         placeholder: "Buscar por nombre",
@@ -193,25 +195,23 @@ export function MenusTable({
       activeFilterCount={activeFilterCount}
       onClearFilters={clearFilters}
       showColumnToggle={false}
-      viewMode={viewMode}
-      onViewModeChange={onViewModeChange}
-      defaultCardColumns={3}
-      cardColumnRange={{ min: 2, max: 4 }}
-      cardColumnsStorageKey="menus-card-columns"
-      cardsView={(rows) => (
-        <MenuCards
-          menus={rows}
-          imageById={imageById}
-          actions={actions}
-          now={now}
-        />
-      )}
       actions={
-        canManage ? (
-          <Button className="w-full" onClick={onCreate}>
-            <PlusIcon className="size-4 shrink-0" />
-            <span className="truncate">Nuevo menú</span>
-          </Button>
+        unassignedCount > 0 || canManage ? (
+          <div className="flex flex-wrap items-center gap-2">
+            {digitalSelector}
+            {unassignedCount > 0 ? (
+              <Button variant="outline" onClick={onOpenUnassigned}>
+                <UnlinkIcon className="size-4 shrink-0" />
+                Revisar sin menú ({unassignedCount})
+              </Button>
+            ) : null}
+            {canManage ? (
+              <Button onClick={onCreate}>
+                <PlusIcon className="size-4 shrink-0" />
+                Nuevo menú
+              </Button>
+            ) : null}
+          </div>
         ) : null
       }
       emptyState={

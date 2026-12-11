@@ -329,7 +329,8 @@ function PendingOrderItem({
     pendingRounds > 0
       ? `${pendingRounds} ronda${pendingRounds === 1 ? "" : "s"} por entregar`
       : null
-  const secondary = [customer, pendingLabel, time]
+  const owner = order.user?.name?.trim() || order.user?.username?.trim() || ""
+  const secondary = [customer, owner, pendingLabel, time]
     .filter(Boolean)
     .join(" | ")
 

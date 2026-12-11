@@ -10,6 +10,10 @@ import {
   presignVariantImage,
   type ImageJobStarted,
 } from "@/app/(app)/catalog/actions"
+import {
+  finalizeDigitalMenuBanner,
+  presignDigitalMenuBanner,
+} from "@/lib/digital-menu-actions"
 import { finalizeMedia, presignMedia } from "@/lib/media-actions"
 import {
   finalizeOrganizationLogo,
@@ -418,4 +422,66 @@ export async function uploadOrganizationLogo(
   }
 
   return { ok: true, data: finalized.data }
+}
+
+export interface UploadDigitalMenuBannerResult {
+  ok: boolean
+  message?: string
+  bannerUrl?: string
+}
+
+/**
+ * Sube el banner 2:1 de la carta digital.
+ *
+ * Igual que el logo, se procesa de forma síncrona porque es una sola imagen
+ * y el usuario necesita ver el resultado al guardar.
+ */
+export async function uploadDigitalMenuBanner(
+  file: File
+): Promise<UploadDigitalMenuBannerResult> {
+  const problem = validateImageFile(file)
+
+  if (problem) return { ok: false, message: problem }
+
+  const presigned = await presignDigitalMenuBanner({
+    contentType: file.type,
+    size: file.size,
+  })
+
+  if (!presigned.ok || !presigned.data) {
+    return {
+      ok: false,
+      message:
+        presigned.message ?? "No se pudo preparar la subida del banner.",
+    }
+  }
+
+  const { key, uploadUrl, method, headers } = presigned.data
+
+  try {
+    const response = await fetch(uploadUrl, { method, headers, body: file })
+
+    if (!response.ok) {
+      return {
+        ok: false,
+        message: "No se pudo subir el banner. Inténtalo de nuevo.",
+      }
+    }
+  } catch {
+    return {
+      ok: false,
+      message: "No se pudo subir el banner. Revisa tu conexión.",
+    }
+  }
+
+  const finalized = await finalizeDigitalMenuBanner(key)
+
+  if (!finalized.ok || !finalized.data) {
+    return {
+      ok: false,
+      message: finalized.message ?? "No se pudo procesar el banner.",
+    }
+  }
+
+  return { ok: true, bannerUrl: finalized.data.bannerUrl }
 }

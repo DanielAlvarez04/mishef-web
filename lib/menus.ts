@@ -22,6 +22,8 @@ export interface Menu {
   isActive: boolean
   /** Menú de referencia con todo el catálogo (creado automáticamente). */
   isGlobal: boolean
+  /** Menú elegido para la carta digital pública. */
+  isPublic: boolean
   sortOrder: number
   daysOfWeek: number[]
   startTime: string | null

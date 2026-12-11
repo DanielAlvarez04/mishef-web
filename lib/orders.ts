@@ -17,6 +17,7 @@ export type PaymentMethod =
   | "TRANSFER"
   | "MERCADO_PAGO_POINT"
   | "MERCADO_PAGO_LINK"
+  | "CASHBACK"
 
 export type PaymentStatus = "PENDING" | "CONFIRMED" | "CANCELLED" | "REFUNDED"
 
@@ -26,6 +27,7 @@ export const PAYMENT_METHOD_LABELS: Record<PaymentMethod, string> = {
   TRANSFER: "Transferencia",
   MERCADO_PAGO_POINT: "Tarjeta · Terminal Point",
   MERCADO_PAGO_LINK: "Mercado Pago (link)",
+  CASHBACK: "Cashback",
 }
 
 export const PAYMENT_STATUS_LABELS: Record<PaymentStatus, string> = {
@@ -134,6 +136,11 @@ export interface ChargeSummary {
   partySize: number
   channel: OrderChannel
   customerName: string | null
+  customer?: {
+    id: string
+    name: string
+    loyaltyAccount: { balanceCents: number } | null
+  } | null
   total: string
   subtotal: string
   taxTotal: string
@@ -165,6 +172,7 @@ export type RoundStatus =
   | "PENDING"
   | "HELD"
   | "PENDING_PAYMENT"
+  | "AWAITING_CONFIRMATION"
   | "FIRED"
   | "PREPARING"
   | "READY"
@@ -182,6 +190,7 @@ export const ROUND_STATUS_LABELS: Record<RoundStatus, string> = {
   PENDING: "Pendiente",
   HELD: "En espera",
   PENDING_PAYMENT: "Pendiente de pago",
+  AWAITING_CONFIRMATION: "Por confirmar",
   FIRED: "Disparada",
   PREPARING: "En preparación",
   READY: "Lista",
@@ -200,6 +209,7 @@ export const PENDING_DELIVERY_STATUSES: RoundStatus[] = [
   "PENDING",
   "HELD",
   "PENDING_PAYMENT",
+  "AWAITING_CONFIRMATION",
   "FIRED",
   "PREPARING",
   "READY",
@@ -232,6 +242,7 @@ export const ROUND_ACTIONS: Record<RoundStatus, RoundAction[]> = {
   PENDING_PAYMENT: [
     { status: "CANCELLED", label: "Cancelar", variant: "destructive" },
   ],
+  AWAITING_CONFIRMATION: [],
   FIRED: [],
   PICKED_UP: [],
 }

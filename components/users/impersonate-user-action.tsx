@@ -78,7 +78,7 @@ export function ImpersonateUserAction({
             <AlertDialogDescription>
               Verás {organizationName} como este usuario y podrás editar su
               información. Sus sesiones no se cierran ni se modifican, y esta
-              sesión caduca sola a los 30 minutos. No podrás cambiar
+              sesión caduca sola a la hora. No podrás cambiar
               contraseñas, 2FA ni la suscripción; las acciones disponibles
               dependen de su rol.
             </AlertDialogDescription>

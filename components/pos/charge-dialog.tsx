@@ -6,6 +6,7 @@ import {
   BanknoteIcon,
   CheckCircle2Icon,
   CheckIcon,
+  GiftIcon,
   CircleAlertIcon,
   CopyIcon,
   CreditCardIcon,
@@ -51,6 +52,8 @@ import {
 import { Separator } from "@/components/ui/separator"
 import { useMoney } from "@/lib/currency"
 import { getChargeSummary } from "@/lib/order-actions"
+import { redeemLoyalty } from "@/lib/loyalty-actions"
+import { AttachCustomerPanel } from "@/components/pos/attach-customer-panel"
 import {
   cancelOrderSplits,
   createOrderSplits,
@@ -113,6 +116,7 @@ const METHOD_ICONS: Record<PaymentMethod, typeof BanknoteIcon> = {
   TRANSFER: ArrowLeftRightIcon,
   MERCADO_PAGO_POINT: SmartphoneIcon,
   MERCADO_PAGO_LINK: LinkIcon,
+  CASHBACK: GiftIcon,
 }
 
 /** Motivos predefinidos para anular un cobro pendiente. */
@@ -353,6 +357,7 @@ export function ChargeDialog({
     initialSummary
   )
   const [detailLoading, setDetailLoading] = React.useState(!initialSummary)
+  const [cashbackPending, setCashbackPending] = React.useState(false)
   const [detailError, setDetailError] = React.useState(false)
   const pricesIncludeTax =
     detail?.pricesIncludeTax ?? order.pricesIncludeTax ?? true
@@ -393,6 +398,27 @@ export function ChargeDialog({
   const balance = Math.max(Number(order.total) - confirmedTotal, 0)
   /** Lo que de verdad se puede cobrar: el saldo menos lo pendiente. */
   const available = Math.max(balance - pendingTotal, 0)
+  const cashbackBalance =
+    (detail?.customer?.loyaltyAccount?.balanceCents ?? 0) / 100
+  const cashbackAvailable = Math.min(cashbackBalance, available)
+
+  const redeemCashback = async () => {
+    if (cashbackAvailable <= 0) return
+    setCashbackPending(true)
+    try {
+      const result = await redeemLoyalty(order.id, cashbackAvailable)
+      if (!result.ok) {
+        toast.error(result.message ?? "No se pudo canjear el cashback")
+        return
+      }
+      toast.success(
+        `Cashback canjeado: $${cashbackAvailable.toFixed(2)}. Actualizando la cuenta…`
+      )
+      window.location.reload()
+    } finally {
+      setCashbackPending(false)
+    }
+  }
 
   React.useEffect(() => {
     if (detailLoading) return
@@ -2347,7 +2373,39 @@ export function ChargeDialog({
             )
           ) : !canClose ? (
             <>
-              <Separator />
+              {detail && !detail.customer ? (
+                <>
+                  <AttachCustomerPanel orderId={order.id} />
+                  <Separator />
+                </>
+              ) : null}
+              {cashbackAvailable > 0 ? (
+                <>
+                  <div className="flex items-center justify-between gap-3 rounded-lg border border-primary/30 bg-primary/5 p-3">
+                    <div className="flex items-center gap-2">
+                      <GiftIcon className="size-4 text-primary" />
+                      <div className="flex flex-col">
+                        <span className="text-sm font-medium">
+                          Cashback disponible
+                        </span>
+                        <span className="text-xs text-muted-foreground">
+                          {detail?.customer?.name ?? "Cliente"} · $
+                          {cashbackAvailable.toFixed(2)}
+                        </span>
+                      </div>
+                    </div>
+                    <Button
+                      type="button"
+                      size="sm"
+                      onClick={redeemCashback}
+                      disabled={cashbackPending}
+                    >
+                      Canjear
+                    </Button>
+                  </div>
+                  <Separator />
+                </>
+              ) : null}
               <div
                 ref={paymentMethodsRef}
                 data-tour="pos-payment-methods"

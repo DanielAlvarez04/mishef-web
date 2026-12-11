@@ -321,7 +321,7 @@ export function BusinessCard({
       <CardContent className="flex flex-col gap-4 text-sm">
         <Field>
           <FieldLabel>Logo del negocio</FieldLabel>
-          <div className="max-w-xs">
+          <div className="aspect-[2/1] w-full max-w-xs">
             <ImageDropzone
               url={logoPreview}
               onSelect={(file) => void handleLogoSelect(file)}
@@ -334,6 +334,7 @@ export function BusinessCard({
               hint="Se usa en el panel y los correos."
               alt="Logo del negocio"
               fit="contain"
+              minHeightClassName="min-h-0"
             />
           </div>
           {logoUploading ? (

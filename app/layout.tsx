@@ -10,6 +10,7 @@ import { ThemeShortcut } from "@/components/keyboard/theme-shortcut";
 import { CardColumnsScript } from "@/components/card-columns-script";
 import { MobileKeyboardGuard } from "@/components/mobile-keyboard-guard";
 import { PwaInstallScript } from "@/components/pwa-install-script";
+import { PwaUpdateProvider } from "@/components/pwa/pwa-update-provider";
 import { ThemeProvider } from "@/components/theme-provider";
 import { ThemeScript } from "@/components/theme-script";
 
@@ -70,6 +71,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                 position="top-center"
                 offset={{ top: 16 }}
               />
+              <PwaUpdateProvider />
             </TooltipProvider>
           </KeyboardShortcutsProvider>
         </ThemeProvider>

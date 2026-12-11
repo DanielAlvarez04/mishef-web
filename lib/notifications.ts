@@ -103,3 +103,90 @@ export function vibrateNotification(pattern: number | number[] = [180, 70, 180])
     // Algunos navegadores lanzan si la API existe pero está restringida.
   }
 }
+
+/** `true` si el navegador puede mostrar notificaciones del sistema. */
+export function notificationsSupported(): boolean {
+  return typeof window !== "undefined" && "Notification" in window
+}
+
+/** Permiso actual, o `unsupported` si el navegador no expone la API. */
+export function notificationPermission(): NotificationPermission | "unsupported" {
+  if (!notificationsSupported()) return "unsupported"
+  return Notification.permission
+}
+
+/** Pide permiso; devuelve `true` solo si quedó concedido. */
+export async function requestNotificationPermission(): Promise<boolean> {
+  if (!notificationsSupported()) return false
+  if (Notification.permission === "granted") return true
+  if (Notification.permission === "denied") return false
+
+  try {
+    return (await Notification.requestPermission()) === "granted"
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Muestra una notificación del sistema.
+ *
+ * En Android y en la PWA instalada hay que usar el service worker; en
+ * escritorio y en desarrollo `new Notification` es el respaldo.
+ */
+export async function showSystemNotification(
+  title: string,
+  options: NotificationOptions & {
+    /** Ruta que se abre al tocar la notificación. */
+    url?: string
+    vibrate?: number | number[]
+    renotify?: boolean
+  } = {}
+): Promise<boolean> {
+  if (!notificationsSupported() || Notification.permission !== "granted") {
+    return false
+  }
+
+  const { url, ...rest } = options
+  const data = {
+    ...(typeof rest.data === "object" && rest.data ? rest.data : {}),
+    url: url ?? "/pos",
+  }
+  const payload: NotificationOptions & {
+    vibrate?: number | number[]
+    renotify?: boolean
+  } = {
+    icon: "/icons/icon-192-v3.png",
+    badge: "/icons/icon-192-v3.png",
+    ...rest,
+    data,
+    vibrate: options.vibrate ?? [180, 70, 180],
+  }
+
+  try {
+    if ("serviceWorker" in navigator) {
+      const registration = await navigator.serviceWorker.getRegistration()
+
+      if (registration) {
+        await registration.showNotification(title, payload)
+        return true
+      }
+    }
+  } catch {
+    // Sin service worker se intenta el constructor directo.
+  }
+
+  try {
+    new Notification(title, payload)
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** `true` si la pestaña no está visible o la ventana perdió el foco. */
+export function pageIsUnfocused(): boolean {
+  if (typeof document === "undefined") return false
+
+  return document.visibilityState === "hidden" || !document.hasFocus()
+}

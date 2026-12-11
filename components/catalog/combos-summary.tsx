@@ -75,8 +75,8 @@ export function CombosSummary({
       <KpiCard
         icon={TicketPercentIcon}
         value={metrics.withPromotion}
-        title="Con promoción"
-        hint={`${metrics.withoutPromotion} sin promoción activa.`}
+        title="Con oferta"
+        hint={`${metrics.withoutPromotion} sin oferta activa.`}
       />
       <KpiCard
         icon={CircleDollarSignIcon}

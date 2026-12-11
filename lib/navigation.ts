@@ -6,7 +6,9 @@ import {
   ChartBarIcon,
   ChefHatIcon,
   ClockIcon,
+  ContactIcon,
   CookingPotIcon,
+  GiftIcon,
   LayoutDashboardIcon,
   NotebookTextIcon,
   PackageIcon,
@@ -191,6 +193,20 @@ export const APPLICATION_NAV: NavItem[] = [
     icon: Trash2Icon,
     roles: CATALOG,
     feature: "waste",
+  },
+  {
+    title: "Clientes",
+    url: "/customers",
+    icon: ContactIcon,
+    roles: ["ADMIN", "SUPERVISOR", "CASHIER", "WAITER"],
+    feature: "customers",
+  },
+  {
+    title: "Fidelización",
+    url: "/loyalty",
+    icon: GiftIcon,
+    roles: ["ADMIN", "SUPERVISOR", "CASHIER", "WAITER"],
+    feature: "loyalty",
   },
 ]
 

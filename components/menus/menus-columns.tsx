@@ -4,11 +4,13 @@ import type { ComponentProps } from "react"
 import { createColumnHelper } from "@tanstack/react-table"
 import {
   CalendarClockIcon,
+  CheckIcon,
   ChevronDownIcon,
   ChevronsUpDownIcon,
   ChevronUpIcon,
   CopyIcon,
   EllipsisVerticalIcon,
+  GlobeIcon,
   PencilIcon,
   PowerIcon,
   Trash2Icon,
@@ -89,6 +91,7 @@ export interface MenuRowActions {
   onActivate: (menu: Menu) => void
   onDeactivate: (menu: Menu) => void
   onDelete: (menu: Menu) => void
+  onSelectDigital: (menu: Menu) => void
   canManage: boolean
   isPending: (menu: Menu) => boolean
 }
@@ -136,6 +139,19 @@ export function MenuActionsMenu({
             <CopyIcon />
             Duplicar
           </DropdownMenuItem>
+          {menu.isPublic ? (
+            <DropdownMenuItem disabled>
+              <CheckIcon />
+              En la carta digital
+            </DropdownMenuItem>
+          ) : (
+            <DropdownMenuItem
+              onClick={() => actions.onSelectDigital(menu)}
+            >
+              <GlobeIcon />
+              Usar en la carta digital
+            </DropdownMenuItem>
+          )}
           {menu.isActive ? (
             <DropdownMenuItem
               className="text-amber-600 focus:bg-amber-500/10 focus:text-amber-600 dark:text-amber-400 dark:focus:text-amber-400"
@@ -195,7 +211,15 @@ export function createMenuColumns(
             className="size-9"
           />
           <div className="min-w-0">
-            <p className="truncate font-medium">{row.original.name}</p>
+            <div className="flex min-w-0 items-center gap-1.5">
+              <p className="truncate font-medium">{row.original.name}</p>
+              {row.original.isPublic ? (
+                <Badge variant="outline" className="shrink-0 gap-1">
+                  <GlobeIcon className="size-3" />
+                  Carta digital
+                </Badge>
+              ) : null}
+            </div>
             <p className="line-clamp-1 text-xs text-muted-foreground">
               {row.original.description ?? "Sin descripción"}
             </p>

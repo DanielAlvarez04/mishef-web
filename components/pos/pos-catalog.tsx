@@ -135,7 +135,7 @@ function matchesFilters(
   group: string | null,
   context: FilterContext
 ) {
-  // Los chips especiales (Promociones/Tendencia) son un modo aparte: se
+  // Los chips especiales (Ofertas/Tendencia) son un modo aparte: se
   // combinan entre sí con OR y nunca con los chips de grupo.
   if (context.promotionsOnly || context.trendingOnly) {
     const inPromotions =
@@ -156,7 +156,7 @@ interface PosCatalogProps {
   products: ItemListItem[]
   groupFilters: PosGroupFilter[]
   menuEntryByItem: Map<string, MenuItemEntry>
-  /** Artículos con alguna promoción activa en el menú actual. */
+  /** Artículos con alguna oferta activa en el menú actual. */
   promotionItemIds: Set<string>
   /** Top 3 más vendido de cada grupo. */
   trendingTopByGroup: Map<string | null, Set<string>>
@@ -388,7 +388,7 @@ export const PosCatalog = React.memo(function PosCatalog({
       ? filters.groups.filter((entry) => entry !== group)
       : [...filters.groups, group]
 
-    // Elegir un grupo sale del modo Promociones/Tendencia.
+    // Elegir un grupo sale del modo Ofertas/Tendencia.
     applyFilters({ groups, promotionsOnly: false, trendingOnly: false })
   }
 
@@ -420,7 +420,7 @@ export const PosCatalog = React.memo(function PosCatalog({
     filters.trendingOnly ||
     hasSearch
 
-  // Si el filtro quedó activo y los datos desaparecen (p. ej. una promoción
+  // Si el filtro quedó activo y los datos desaparecen (p. ej. una oferta
   // vencida), el chip sigue visible para poder desactivarlo.
   const showPromotions =
     promotionItemIds.size > 0 || filters.promotionsOnly
@@ -466,7 +466,7 @@ export const PosCatalog = React.memo(function PosCatalog({
                   onClick={togglePromotions}
                 >
                   <BadgePercentIcon />
-                  <span className="truncate">Promociones</span>
+                  <span className="truncate">Ofertas</span>
                 </Button>
               ) : null}
 

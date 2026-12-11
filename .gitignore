@@ -22,6 +22,9 @@
 /.next/
 /out/
 
+# service worker generado por scripts/build-sw.mjs (fuente en pwa/sw.js)
+/public/sw.js
+
 # production
 /build
 

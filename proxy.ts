@@ -4,6 +4,11 @@ const ACCESS_TOKEN_COOKIE = "np_at"
 const REFRESH_TOKEN_COOKIE = "np_rt"
 /** Sesión de soporte del superadmin; tiene prioridad sobre `np_at` en la API. */
 const IMPERSONATION_COOKIE = "np_imp"
+/** Sesión del comensal; cookies propias y host-only. */
+const CUSTOMER_ACCESS_COOKIE = "np_ct"
+const CUSTOMER_REFRESH_COOKIE = "np_cr"
+const CUSTOMER_ACCESS_MAX_AGE = 15 * 60
+const CUSTOMER_REFRESH_MAX_AGE = 30 * 24 * 60 * 60
 /** Evita que varias peticiones renueven la sesión a la vez. */
 const REFRESH_LOCK_COOKIE = "np_rl"
 /** Se renueva el access token cuando le quedan menos de 2 minutos. */
@@ -30,6 +35,9 @@ const PUBLIC_PATHS = [
   "/join",
   // Carta digital del negocio.
   "/menu",
+  "/m",
+  // Portal del comensal.
+  "/mi",
 ]
 
 const API_BASE_URL =
@@ -220,7 +228,12 @@ function customDomainOf(request: NextRequest): string | null {
   if (!host || host === BASE_DOMAIN) return null
   if (host.endsWith(`.${BASE_DOMAIN}`)) return null
   // Desarrollo local y hosts internos: no son dominios de un negocio.
-  if (host === "localhost" || host.endsWith(".local") || /^\d+\.\d+\.\d+\.\d+$/.test(host)) {
+  if (
+    host === "localhost" ||
+    host.endsWith(".localhost") ||
+    host.endsWith(".local") ||
+    /^\d+\.\d+\.\d+\.\d+$/.test(host)
+  ) {
     return null
   }
   // Solo nombres con al menos un punto (`app.micafeteria.com`).
@@ -387,6 +400,86 @@ function refreshSessionOnce(refreshToken: string): Promise<RefreshResult> {
   return flight.promise
 }
 
+interface CustomerRefreshResult {
+  ok: boolean
+  accessToken?: string
+  refreshToken?: string
+}
+
+async function refreshCustomerSession(
+  refreshToken: string
+): Promise<CustomerRefreshResult> {
+  try {
+    const response = await fetch(`${API_BASE_URL}/public/customer/refresh`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        origin: WEB_ORIGIN,
+        cookie: `${CUSTOMER_REFRESH_COOKIE}=${refreshToken}`,
+      },
+      cache: "no-store",
+    })
+
+    if (!response.ok) return { ok: false }
+
+    const data = (await response.json()) as {
+      accessToken?: string
+      refreshToken?: string
+    }
+
+    if (!data.accessToken || !data.refreshToken) return { ok: false }
+
+    return {
+      ok: true,
+      accessToken: data.accessToken,
+      refreshToken: data.refreshToken,
+    }
+  } catch {
+    return { ok: false }
+  }
+}
+
+function withCustomerTokens(
+  request: NextRequest,
+  accessToken: string,
+  refreshToken: string
+): NextResponse {
+  const cookies = request.cookies.getAll()
+  const next = cookies.filter(
+    (cookie) =>
+      cookie.name !== CUSTOMER_ACCESS_COOKIE &&
+      cookie.name !== CUSTOMER_REFRESH_COOKIE
+  )
+  next.push({ name: CUSTOMER_ACCESS_COOKIE, value: accessToken })
+  next.push({ name: CUSTOMER_REFRESH_COOKIE, value: refreshToken })
+
+  const headers = new Headers(request.headers)
+  headers.set(
+    "cookie",
+    next.map((cookie) => `${cookie.name}=${cookie.value}`).join("; ")
+  )
+
+  const response = pass(request, headers)
+  const secure = process.env.NODE_ENV === "production"
+  const common = {
+    httpOnly: true,
+    secure,
+    sameSite: "lax" as const,
+    path: "/",
+  }
+
+  response.cookies.set(CUSTOMER_ACCESS_COOKIE, accessToken, {
+    ...common,
+    maxAge: CUSTOMER_ACCESS_MAX_AGE,
+  })
+  response.cookies.set(CUSTOMER_REFRESH_COOKIE, refreshToken, {
+    ...common,
+    maxAge: CUSTOMER_REFRESH_MAX_AGE,
+  })
+
+  return response
+}
+
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl
 
@@ -402,10 +495,50 @@ export async function proxy(request: NextRequest) {
   const accessToken = request.cookies.get(ACCESS_TOKEN_COOKIE)?.value
   const refreshToken = request.cookies.get(REFRESH_TOKEN_COOKIE)?.value
   const impersonationToken = request.cookies.get(IMPERSONATION_COOKIE)?.value
+  const customerAccess = request.cookies.get(CUSTOMER_ACCESS_COOKIE)?.value
+  const customerRefresh = request.cookies.get(CUSTOMER_REFRESH_COOKIE)?.value
 
   const isPublic = PUBLIC_PATHS.some(
     (path) => pathname === path || pathname.startsWith(`${path}/`)
   )
+
+  // El menú y el portal del comensal no comparten ciclo con la sesión de
+  // personal. Si el access token del comensal venció, se renueva aquí para que
+  // las páginas SSR reciban la cookie nueva en la misma navegación.
+  const customerSurface =
+    pathname === "/menu" ||
+    pathname.startsWith("/menu/") ||
+    pathname === "/m" ||
+    pathname.startsWith("/m/") ||
+    pathname === "/mi" ||
+    pathname.startsWith("/mi/")
+
+  if (customerSurface) {
+    if (customerRefresh && (!customerAccess || isJwtExpired(customerAccess))) {
+      const result = await refreshCustomerSession(customerRefresh)
+
+      if (result.ok && result.accessToken && result.refreshToken) {
+        return withCustomerTokens(
+          request,
+          result.accessToken,
+          result.refreshToken
+        )
+      }
+
+      const response = pass(request)
+      response.cookies.set(CUSTOMER_ACCESS_COOKIE, "", {
+        path: "/",
+        maxAge: 0,
+      })
+      response.cookies.set(CUSTOMER_REFRESH_COOKIE, "", {
+        path: "/",
+        maxAge: 0,
+      })
+      return response
+    }
+
+    return pass(request)
+  }
 
   // La pantalla del cliente se abre en un monitor sin sesión y nunca debe
   // redirigirse al panel.
@@ -454,6 +587,10 @@ export async function proxy(request: NextRequest) {
   // Rutas públicas: si hay una sesión válida se entra directo al dashboard;
   // si el token está vigente pero la sesión ya no existe, se limpian las
   // cookies y se deja ver el formulario (evita el bucle de redirecciones).
+  //
+  // El menú y el portal del comensal son la excepción: un empleado puede ser
+  // también comensal o querer previsualizar la carta, así que no se le saca
+  // de ahí aunque tenga `np_at`.
   if (isPublic) {
     if (!accessToken || isJwtExpired(accessToken)) {
       return pass(request)

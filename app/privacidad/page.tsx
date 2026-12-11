@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 
 import { LEGAL, legalMailto } from "@/lib/legal";
+import { getTenant } from "@/lib/tenant";
 
 export const metadata: Metadata = {
   title: `Aviso de privacidad — ${LEGAL.brand}`,
@@ -13,7 +14,9 @@ const H2 = "mt-10 text-lg font-semibold tracking-tight";
 const P = "mt-3 text-sm leading-relaxed text-muted-foreground";
 const LI = "mt-2 text-sm leading-relaxed text-muted-foreground";
 
-export default function PrivacyPage() {
+export default async function PrivacyPage() {
+  const tenant = await getTenant();
+
   return (
     <main className="mx-auto h-svh w-full max-w-3xl overflow-y-auto overscroll-contain px-6 py-14">
       <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
@@ -25,6 +28,30 @@ export default function PrivacyPage() {
       <p className="mt-2 text-sm text-muted-foreground">
         Última actualización: {LEGAL.updatedAt}
       </p>
+
+      {tenant ? (
+        <div className="mt-6 rounded-lg border bg-muted/40 p-4">
+          <p className="text-sm font-medium">
+            Aviso para comensales de {tenant.name}
+          </p>
+          <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+            {tenant.name} es el responsable del tratamiento de los datos de sus
+            comensales
+            {tenant.address ? `, con domicilio en ${tenant.address}` : ""}.{" "}
+            {LEGAL.brand} actúa como encargado del tratamiento y solo los usa
+            para operar el servicio. Para ejercer tus derechos de acceso,
+            rectificación, cancelación u oposición sobre los datos de este
+            negocio, escribe a{" "}
+            <a
+              className="underline underline-offset-4"
+              href={legalMailto(`Derechos ARCO — ${tenant.name}`)}
+            >
+              {LEGAL.email}
+            </a>{" "}
+            indicando el nombre del negocio.
+          </p>
+        </div>
+      ) : null}
 
       <h2 className={H2}>1. Identidad y domicilio del responsable</h2>
       <p className={P}>

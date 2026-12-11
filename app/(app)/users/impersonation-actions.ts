@@ -13,7 +13,7 @@ import type { ActionResult } from "@/lib/server-api"
 const WEB_ORIGIN = process.env.WEB_ORIGIN ?? "http://localhost:3000"
 
 /** La API emite el token de soporte con esta vigencia; la cookie la replica. */
-const IMPERSONATION_TTL_MS = 30 * 60 * 1000
+const IMPERSONATION_TTL_MS = 60 * 60 * 1000
 
 /** Dominio compartido con la API (`np_at`/`np_rt`); vacío = host-only. */
 const COOKIE_DOMAIN = process.env.COOKIE_DOMAIN?.trim() || undefined
@@ -120,7 +120,7 @@ export async function startImpersonation(
  * Cierra la sesión de soporte y vuelve al listado de usuarios.
  *
  * Aunque la API no responda, la cookie local se borra: el token caduca solo a
- * los 30 minutos y no hay refresh.
+ * la hora y no hay refresh.
  */
 export async function stopImpersonation(): Promise<
   ActionResult<{ redirectTo: string }>

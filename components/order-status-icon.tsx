@@ -14,6 +14,7 @@ const STATUS_ICONS: Record<RoundStatus, LucideIcon> = {
   PENDING: TimerIcon,
   HELD: TimerIcon,
   PENDING_PAYMENT: TimerIcon,
+  AWAITING_CONFIRMATION: TimerIcon,
   FIRED: FlameIcon,
   PREPARING: FlameIcon,
   READY: HandPlatterIcon,

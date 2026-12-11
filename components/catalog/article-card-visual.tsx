@@ -180,11 +180,11 @@ export function ArticleCardVisual({
       className={cn(
         "relative w-full overflow-hidden rounded-xl border bg-white text-left select-none",
         aspect === "square"
-          ? "aspect-square"
+          ? "aspect-[15/14]"
           : aspect === "wide"
             ? "aspect-[5/3]"
             : showImage
-              ? "aspect-square"
+              ? "aspect-[15/14]"
               : "aspect-[5/3]",
         selected && "ring-2 ring-primary",
         !isActive && "opacity-80",

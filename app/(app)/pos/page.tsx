@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto"
 
 import { PosView } from "@/components/pos/pos-view"
+import { PendingConfirmations } from "@/components/pos/pending-confirmations"
 import { PosOfflineFallback } from "@/components/pos/pos-offline-fallback"
 import { OfflineSnapshot } from "@/components/offline/offline-snapshot"
 import { setActiveBranch } from "@/app/(app)/branch-actions"
@@ -44,6 +45,7 @@ async function chooseBranch(formData: FormData) {
 export default async function PointOfSalePage() {
   const user = await requireAnyRole(["ADMIN", "WAITER", "CASHIER"])
   const canRegister = canRegisterPayments(user.roles)
+  const isAdmin = user.roles.includes("ADMIN")
 
   const [
     productsResponse,
@@ -65,7 +67,7 @@ export default async function PointOfSalePage() {
   ] = await Promise.all([
     apiFetch("/catalog/items"),
     apiFetch("/catalog/categories"),
-    apiFetch("/orders?status=OPEN"),
+    apiFetch(`/orders?status=OPEN&limit=${isAdmin ? 200 : 50}`),
     apiFetch("/catalog/menus"),
     getActiveBranch(),
     apiFetch("/cash/sessions/current"),
@@ -213,6 +215,7 @@ export default async function PointOfSalePage() {
         cashSession={cash}
         signature={snapshotSignature}
       />
+      <PendingConfirmations />
       <PosView
       products={products}
       orders={orders}
@@ -239,6 +242,7 @@ export default async function PointOfSalePage() {
         deliveryPolicy={kitchenMode.deliveryPolicy ?? "TOGETHER"}
         canDeliverItems={canDeliverKitchenItems(user.roles)}
         currentUserId={user.id}
+        isAdmin={isAdmin}
       />
     </>
   )

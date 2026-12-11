@@ -71,7 +71,7 @@ export function ComboPromotionFields({
     <section className="flex flex-col gap-4">
       <div className="flex items-center justify-between gap-3 rounded-md border px-3 py-2">
         <div className="flex flex-col gap-1">
-          <span className="text-sm font-medium">Promoción activa</span>
+          <span className="text-sm font-medium">Oferta activa</span>
           <span className="text-xs text-muted-foreground">
             Si se apaga, el combo se vende a su precio normal.
           </span>

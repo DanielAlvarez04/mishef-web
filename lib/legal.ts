@@ -11,12 +11,19 @@
 export const LEGAL = {
   brand: "Mishef",
   entity: "Mishef",
+  /** Razón social que se muestra en el pie de la carta digital. */
+  company: "Business in a Box S.A.S.",
   rfc: "AAUD941004CV0",
   address:
     "20 de Noviembre Mz. 9, Lt. 13, San Pedro Atzompa, Tecámac, Estado de México",
   email: "hola@mishef.co",
   website: "https://mishef.co",
   updatedAt: "16 de noviembre de 2026",
+  /**
+   * Versión del aviso que se guarda con el consentimiento del comensal.
+   * Súbela cuando cambie el contenido legal y vuelve a pedir aceptación.
+   */
+  privacyVersion: "2026-12",
 } as const;
 
 /** Correo de contacto con asunto prellenado. */

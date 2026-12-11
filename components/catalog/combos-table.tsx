@@ -135,14 +135,14 @@ export function CombosTable({
   const filters: DataTableFilter[] = [
     {
       id: "promotion",
-      ariaLabel: "Filtrar por promoción",
-      placeholder: "Promoción",
-      allLabel: "Todas las promociones",
+      ariaLabel: "Filtrar por oferta",
+      placeholder: "Oferta",
+      allLabel: "Todas las ofertas",
       value: promotionFilter,
       onValueChange: setPromotionFilter,
       options: [
-        { value: DATA_TABLE_ALL, label: "Todas las promociones" },
-        { value: "none", label: "Sin promoción" },
+        { value: DATA_TABLE_ALL, label: "Todas las ofertas" },
+        { value: "none", label: "Sin oferta" },
         ...promotionTypes.map((type) => ({
           value: type,
           label: PROMOTION_TYPE_LABELS[type],
