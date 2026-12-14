@@ -19,6 +19,7 @@ import { UserCreateTour } from "@/components/tour/user-create-tour"
 import { Button } from "@/components/ui/button"
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar"
 import { apiFetch } from "@/lib/api"
+import { tenantBaseUrl } from "@/lib/app-origin"
 import {
   resendVerificationForm,
   snoozeVerificationForm,
@@ -89,9 +90,12 @@ export default async function AppLayout({
     : host.startsWith("www.")
       ? host.slice(4)
       : configuredBase
+  // En local el subdominio del negocio usa http y el puerto del panel; en
+  // producción, https sin puerto. Se calcula con el mismo helper que usan los
+  // enlaces al dashboard para no romper la redirección en desarrollo.
   const tenantHome = user.organizationSlug
-    ? `https://${user.organizationSlug}.${baseDomain}`
-    : null
+    ? await tenantBaseUrl(user.organizationSlug)
+    : ""
 
   // Solo el dominio principal permite al dueño; el resto de usuarios debe
   // entrar por su subdominio. Además, una sesión de otro negocio nunca se

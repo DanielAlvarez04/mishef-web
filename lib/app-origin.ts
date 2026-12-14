@@ -85,25 +85,36 @@ export async function mainAppOrigin(): Promise<string> {
   return `${protocol}://app.${CONFIGURED_BASE}`
 }
 
-/** URL absoluta del dashboard de un negocio. */
-export async function tenantDashboardUrl(slug: string): Promise<string> {
+/**
+ * Origen del subdominio de un negocio.
+ *
+ * En local usa `http://{slug}.{base}:{puerto}` (el panel corre en HTTP y en un
+ * puerto distinto de 443); en producción, `https://{slug}.{base}`.
+ */
+export async function tenantBaseUrl(slug: string): Promise<string> {
   const { host } = await requestHost()
   const hostname = host.split(":")[0].toLowerCase()
 
-  // En local el dashboard del negocio vive en `slug.localhost:3000`.
   if (isLocalHost(hostname)) {
     const port = host.includes(":") ? `:${host.split(":")[1]}` : ""
-    return `http://${slug}.${CONFIGURED_BASE}${port}/dashboard`
+    return `http://${slug}.${CONFIGURED_BASE}${port}`
   }
 
   const origin = await mainAppOrigin()
 
-  if (!origin) return "/dashboard"
+  if (!origin) return ""
 
   const configuredHost = new URL(origin).hostname.toLowerCase()
   const base = configuredHost.startsWith("app.")
     ? configuredHost.slice(4)
     : CONFIGURED_BASE
 
-  return `https://${slug}.${base}/dashboard`
+  return `https://${slug}.${base}`
+}
+
+/** URL absoluta del dashboard de un negocio. */
+export async function tenantDashboardUrl(slug: string): Promise<string> {
+  const base = await tenantBaseUrl(slug)
+
+  return base ? `${base}/dashboard` : "/dashboard"
 }

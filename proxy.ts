@@ -315,11 +315,22 @@ interface RefreshResult {
  */
 async function accessTokenIsValid(
   accessToken: string,
-  cookieName = ACCESS_TOKEN_COOKIE
+  cookieName = ACCESS_TOKEN_COOKIE,
+  tenantSlug: string | null = null
 ): Promise<boolean> {
   try {
+    const headers: Record<string, string> = {
+      cookie: `${cookieName}=${accessToken}`,
+    }
+
+    // En un subdominio de negocio la API valida que la sesión sea de ese mismo
+    // negocio. Sin esta cabecera, una cookie de otra organización pasaría como
+    // válida y `/login` mandaría a `/dashboard`, que a su vez regresa a
+    // `/login` (bucle de redirecciones).
+    if (tenantSlug) headers["x-tenant-slug"] = tenantSlug
+
     const response = await fetch(`${API_BASE_URL}/auth/me`, {
-      headers: { cookie: `${cookieName}=${accessToken}` },
+      headers,
       cache: "no-store",
     })
 
@@ -596,7 +607,7 @@ export async function proxy(request: NextRequest) {
       return pass(request)
     }
 
-    if (await accessTokenIsValid(accessToken)) {
+    if (await accessTokenIsValid(accessToken, ACCESS_TOKEN_COOKIE, tenantOf(request))) {
       return NextResponse.redirect(new URL("/dashboard", request.url))
     }
 
