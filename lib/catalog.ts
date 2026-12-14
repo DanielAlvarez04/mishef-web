@@ -165,6 +165,10 @@ export interface Variant {
   recipeFactor: string
   /** Costo manual de la presentación; `null` hereda el del artículo. */
   manualCost: string | null
+  /** Descripción propia; `null` hereda la del artículo. */
+  description: string | null
+  /** Minutos de preparación; `null` hereda los del artículo. */
+  prepMinutes: number | null
   /** Imagen propia; si es null se usa la imagen base del artículo. */
   imageKey: string | null
   imageUrl: string | null

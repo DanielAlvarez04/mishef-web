@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto"
 
 import { PosView } from "@/components/pos/pos-view"
-import { PendingConfirmations } from "@/components/pos/pending-confirmations"
+import { PendingConfirmationsProvider } from "@/components/pos/pending-confirmations"
 import { PosOfflineFallback } from "@/components/pos/pos-offline-fallback"
 import { OfflineSnapshot } from "@/components/offline/offline-snapshot"
 import { setActiveBranch } from "@/app/(app)/branch-actions"
@@ -215,9 +215,11 @@ export default async function PointOfSalePage() {
         cashSession={cash}
         signature={snapshotSignature}
       />
-      <PendingConfirmations />
-      <PosView
-      products={products}
+      <PendingConfirmationsProvider
+        canConfirmPayments={canConfirmPayments(user.roles)}
+      >
+        <PosView
+          products={products}
       orders={orders}
       menus={menus}
       trendingItems={trending.items}
@@ -241,9 +243,10 @@ export default async function PointOfSalePage() {
         initialReadyItems={initialReadyItems}
         deliveryPolicy={kitchenMode.deliveryPolicy ?? "TOGETHER"}
         canDeliverItems={canDeliverKitchenItems(user.roles)}
-        currentUserId={user.id}
-        isAdmin={isAdmin}
-      />
+          currentUserId={user.id}
+          isAdmin={isAdmin}
+        />
+      </PendingConfirmationsProvider>
     </>
   )
 }

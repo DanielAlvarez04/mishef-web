@@ -13,8 +13,8 @@ import {
 import {
   SortableContext,
   sortableKeyboardCoordinates,
-  rectSortingStrategy,
   useSortable,
+  verticalListSortingStrategy,
 } from "@dnd-kit/sortable"
 import { CSS } from "@dnd-kit/utilities"
 import {
@@ -26,8 +26,15 @@ import {
 } from "lucide-react"
 import { toast } from "sonner"
 
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@/components/ui/collapsible"
 import { EntityImage } from "@/components/ui/entity-image"
+import { Field, FieldLabel } from "@/components/ui/field"
 import { primaryChipClass } from "@/lib/chips"
 import { scrollAncestorToBottom } from "@/lib/scroll"
 import { PRESENTATION_PRESETS } from "@/lib/catalog"
@@ -41,6 +48,7 @@ import {
 } from "@/components/ui/input-group"
 import { InfoHint } from "@/components/info-hint"
 import { Input } from "@/components/ui/input"
+import { Textarea } from "@/components/ui/textarea"
 import { cn } from "cn"
 
 export type PresentationMode = "size" | "variant"
@@ -54,6 +62,10 @@ export interface PresentationRow {
   cost: string
   /** Costo sugerido mostrado cuando el campo está vacío. */
   costPlaceholder?: string
+  /** Descripción propia; vacío = hereda la del artículo. */
+  description: string
+  /** Minutos de preparación; vacío = hereda los del artículo. */
+  prepMinutes: string
   /** Multiplicador de consumo de la receta (tamaño). */
   recipeFactor: string
   /** Factor sugerido cuando el campo se deja vacío. */
@@ -89,6 +101,8 @@ export function createPresentationRow(
     name: "",
     price: "",
     cost: "",
+    description: "",
+    prepMinutes: "",
     recipeFactor: "1",
     isPrimary: false,
     linkedName: false,
@@ -136,6 +150,11 @@ export function PresentationRows({
   onArticlePriceChange,
   articleManualCost,
   onArticleManualCostChange,
+  articleDescription,
+  onArticleDescriptionChange,
+  articlePrepMinutes,
+  onArticlePrepMinutesChange,
+  businessPrepMinutes,
   recipeCosts,
   costLocked = false,
   mode,
@@ -153,6 +172,14 @@ export function PresentationRows({
   /** Costo del artículo, que es el de la presentación principal. */
   articleManualCost: string
   onArticleManualCostChange: (value: string) => void
+  /** Descripción del artículo, que es la de la presentación principal. */
+  articleDescription: string
+  onArticleDescriptionChange: (value: string) => void
+  /** Preparación del artículo, que es la de la presentación principal. */
+  articlePrepMinutes: string
+  onArticlePrepMinutesChange: (value: string) => void
+  /** Tiempo del negocio, usado como placeholder. */
+  businessPrepMinutes: number
   /** Costo real de la receta por fila; solo aplica con `costLocked`. */
   recipeCosts: Record<string, string | null>
   /** La receta está activa y el costo manual se ignora. */
@@ -293,12 +320,9 @@ export function PresentationRows({
       >
         <SortableContext
           items={rows.map((row) => row.key)}
-          strategy={rectSortingStrategy}
+          strategy={verticalListSortingStrategy}
         >
-          <div
-            data-presentation-grid
-            className="grid grid-cols-2 gap-2 sm:flex sm:flex-col sm:gap-2"
-          >
+          <div data-presentation-grid className="flex flex-col gap-2">
             {rows.map((row, index) => (
               <SortablePresentationRow
                 key={row.key}
@@ -310,9 +334,13 @@ export function PresentationRows({
                 onArticlePriceChange={onArticlePriceChange}
                 articleManualCost={articleManualCost}
                 onArticleManualCostChange={onArticleManualCostChange}
+                articleDescription={articleDescription}
+                onArticleDescriptionChange={onArticleDescriptionChange}
+                articlePrepMinutes={articlePrepMinutes}
+                onArticlePrepMinutesChange={onArticlePrepMinutesChange}
+                businessPrepMinutes={businessPrepMinutes}
                 recipeCost={recipeCosts[row.key] ?? null}
                 costLocked={costLocked}
-                showLabels={index === 0}
                 onChange={onChange}
                 onRemove={remove}
                 showFactor={showFactor}
@@ -340,7 +368,7 @@ export function PresentationRows({
           text={
             "Arrastra con el asa para cambiar el orden: así se mostrarán en el menú. " +
             "La imagen de cada presentación es opcional: si no tiene, se usa la imagen del artículo. " +
-            "Si cambias o quitas la imagen del artículo, la principal conserva la anterior."
+            "Si cambias o quitas la imagen del artículo, cada presentación conserva la suya."
           }
         />
       </div>
@@ -467,9 +495,13 @@ function SortablePresentationRow({
   onArticlePriceChange,
   articleManualCost,
   onArticleManualCostChange,
+  articleDescription,
+  onArticleDescriptionChange,
+  articlePrepMinutes,
+  onArticlePrepMinutesChange,
+  businessPrepMinutes,
   recipeCost,
   costLocked,
-  showLabels,
   onChange,
   onRemove,
   showFactor,
@@ -484,15 +516,20 @@ function SortablePresentationRow({
   onArticlePriceChange: (value: string) => void
   articleManualCost: string
   onArticleManualCostChange: (value: string) => void
+  articleDescription: string
+  onArticleDescriptionChange: (value: string) => void
+  articlePrepMinutes: string
+  onArticlePrepMinutesChange: (value: string) => void
+  businessPrepMinutes: number
   recipeCost: string | null
   costLocked: boolean
-  showLabels: boolean
   onChange: (rows: PresentationRow[]) => void
   onRemove: (key: string) => void
   showFactor: boolean
   fallbackImageUrl: string | null
   disabled: boolean
 }) {
+  const [open, setOpen] = React.useState(index === 0)
   const {
     attributes,
     listeners,
@@ -540,86 +577,95 @@ function SortablePresentationRow({
 
   const suggestedName = `${articleName.trim() || "Artículo"} #${index + 1}`
   const suggestedPrice = articlePrice.trim() || "0.00"
+  const summaryRaw = row.isPrimary ? articlePrice : row.price.trim() || articlePrice
+  const summaryValue = Number(summaryRaw)
+  const summaryPrice = Number.isFinite(summaryValue)
+    ? `$${summaryValue.toFixed(2)}`
+    : "—"
 
   return (
-    <div
+    <Collapsible
       ref={setNodeRef}
       style={style}
+      open={open}
+      onOpenChange={setOpen}
       className={cn(
-        "relative flex min-w-0 flex-col overflow-hidden rounded-lg border bg-card sm:flex-row sm:items-start sm:gap-2 sm:rounded-none sm:border-0",
-        isDragging && "z-10 opacity-70"
+        "overflow-hidden rounded-lg border",
+        isDragging && "relative z-10 opacity-70"
       )}
     >
-      <div className="absolute top-1 left-1 z-10 sm:static sm:flex sm:shrink-0 sm:flex-col sm:gap-1">
-        {showLabels ? (
-          <span className="hidden h-[15px] sm:block" aria-hidden="true" />
-        ) : null}
+      <div className="flex flex-wrap items-center gap-1.5 bg-muted/50 p-2">
         <Button
           type="button"
-          variant="secondary"
-          size="icon-sm"
+          variant="ghost"
+          size="icon-xs"
           aria-label={`Reordenar ${row.name.trim() || suggestedName}`}
-          className="size-7 cursor-grab touch-none bg-background/85 shadow-sm backdrop-blur active:cursor-grabbing sm:size-8 sm:bg-transparent sm:shadow-none sm:backdrop-blur-none"
+          className="shrink-0 cursor-grab touch-none text-muted-foreground active:cursor-grabbing"
           disabled={disabled}
           {...attributes}
           {...listeners}
         >
           <GripVerticalIcon />
         </Button>
-      </div>
 
-      <div className="shrink-0 sm:flex sm:flex-col sm:gap-1">
-        {showLabels ? (
-          <span className="hidden h-[15px] sm:block" aria-hidden="true" />
-        ) : null}
-        <div className="relative aspect-[4/3] w-full bg-muted sm:aspect-auto sm:size-8 sm:overflow-hidden sm:rounded-md">
-          <PresentationImageButton
-            row={row}
-            fallbackUrl={fallbackImageUrl}
-            disabled={disabled}
-            full
-            removePlacement="bottom-right"
-            onSelect={selectImage}
-            onRemove={removeImage}
-          />
-        </div>
-      </div>
+        <PresentationImageButton
+          row={row}
+          fallbackUrl={fallbackImageUrl}
+          disabled={disabled}
+          onSelect={selectImage}
+          onRemove={removeImage}
+        />
 
-      <div className="flex flex-1 flex-col gap-2 p-2 sm:flex-row sm:items-end sm:gap-2 sm:p-0">
-        <div className="flex min-w-0 flex-1 flex-col gap-1">
-          {showLabels ? (
-            <span className="text-[10px] font-medium text-muted-foreground">
-              Nombre
-            </span>
-          ) : null}
-          <Input
-            aria-label="Nombre de la presentación"
-            value={row.name}
-            maxLength={80}
-            placeholder={suggestedName}
-            disabled={disabled}
-            className="h-8 min-w-0"
-            onChange={(event) =>
-              update({ name: event.target.value, linkedName: false })
-            }
-          />
-        </div>
+        <Input
+          aria-label="Nombre de la presentación"
+          value={row.name}
+          maxLength={80}
+          placeholder={suggestedName}
+          className="min-w-0 sm:w-64"
+          disabled={disabled}
+          onChange={(event) =>
+            update({ name: event.target.value, linkedName: false })
+          }
+        />
 
-        <div
-          className={cn(
-            "grid gap-1.5 sm:flex sm:items-end sm:gap-2",
-            showFactor ? "grid-cols-2" : "grid-cols-1"
-          )}
+        <CollapsibleTrigger
+          type="button"
+          className="min-w-6 flex-1 self-stretch"
+          aria-label={
+            (open ? "Contraer " : "Expandir ") +
+            (row.name.trim() || suggestedName)
+          }
+        />
+
+        <Badge
+          variant="secondary"
+          className="h-8 shrink-0 px-2.5 text-sm tabular-nums"
         >
+          {summaryPrice}
+        </Badge>
+
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-xs"
+          aria-label="Quitar presentación"
+          className="shrink-0 text-destructive hover:bg-destructive/10 hover:text-destructive"
+          disabled={disabled || rows.length <= 1}
+          onClick={() => onRemove(row.key)}
+        >
+          <Trash2Icon />
+        </Button>
+      </div>
+
+      <CollapsibleContent>
+        <div className="grid gap-3 border-t p-3 sm:grid-cols-2 lg:grid-cols-4">
           {showFactor ? (
-            <div className="flex flex-col gap-1">
-              {showLabels ? (
-                <span className="text-[10px] font-medium text-muted-foreground">
-                  Factor
-                </span>
-              ) : null}
+            <Field>
+              <FieldLabel htmlFor={`presentation-factor-${row.key}`}>
+                Factor
+              </FieldLabel>
               <Input
-                aria-label={`Factor de ${row.name.trim() || suggestedName}`}
+                id={`presentation-factor-${row.key}`}
                 type="number"
                 min="0.1"
                 step="0.01"
@@ -627,26 +673,23 @@ function SortablePresentationRow({
                 placeholder={row.recipeFactorPlaceholder ?? "1"}
                 disabled={disabled}
                 title="Multiplicador de consumo de la receta"
-                className="h-8 sm:w-20"
                 onChange={(event) =>
                   update({ recipeFactor: event.target.value })
                 }
               />
-            </div>
+            </Field>
           ) : null}
 
-          <div className="flex flex-col gap-1">
-            {showLabels ? (
-              <span className="text-[10px] font-medium text-muted-foreground">
-                Precio
-              </span>
-            ) : null}
-            <InputGroup className="h-8 sm:w-28">
+          <Field>
+            <FieldLabel htmlFor={`presentation-price-${row.key}`}>
+              Precio
+            </FieldLabel>
+            <InputGroup>
               <InputGroupAddon align="inline-start">
                 <InputGroupText>$</InputGroupText>
               </InputGroupAddon>
               <InputGroupInput
-                aria-label="Precio de la presentación"
+                id={`presentation-price-${row.key}`}
                 type="number"
                 min="0"
                 step="0.01"
@@ -660,20 +703,18 @@ function SortablePresentationRow({
                 }
               />
             </InputGroup>
-          </div>
+          </Field>
 
-          <div className="flex flex-col gap-1">
-            {showLabels ? (
-              <span className="text-[10px] font-medium text-muted-foreground">
-                Costo
-              </span>
-            ) : null}
-            <InputGroup className="h-8 sm:w-28">
+          <Field>
+            <FieldLabel htmlFor={`presentation-cost-${row.key}`}>
+              Costo
+            </FieldLabel>
+            <InputGroup>
               <InputGroupAddon align="inline-start">
                 <InputGroupText>$</InputGroupText>
               </InputGroupAddon>
               <InputGroupInput
-                aria-label="Costo de la presentación"
+                id={`presentation-cost-${row.key}`}
                 type="number"
                 min="0"
                 step="0.01"
@@ -687,9 +728,7 @@ function SortablePresentationRow({
                 placeholder={
                   costLocked
                     ? "Se calcula desde la receta"
-                    : (row.costPlaceholder ||
-                        articleManualCost ||
-                        "0.00")
+                    : (row.costPlaceholder || articleManualCost || "0.00")
                 }
                 disabled={disabled || costLocked}
                 title={
@@ -704,33 +743,49 @@ function SortablePresentationRow({
                 }
               />
             </InputGroup>
-          </div>
-        </div>
+          </Field>
 
-        <div className="mt-auto flex items-center justify-between gap-1 sm:mt-0 sm:ml-auto">
-          <span
-            className={cn(
-              "truncate rounded-full px-1.5 py-0.5 text-[10px] font-medium sm:hidden",
-              row.isPrimary
-                ? "bg-primary/10 text-primary"
-                : "text-muted-foreground"
-            )}
-          >
-            {row.isPrimary ? "Principal" : `#${index + 1}`}
-          </span>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            aria-label="Quitar presentación"
-            className="-mr-1 -mb-1 text-destructive hover:bg-destructive/10 hover:text-destructive sm:mr-0 sm:mb-0"
-            disabled={disabled || rows.length <= 1}
-            onClick={() => onRemove(row.key)}
-          >
-            <Trash2Icon />
-          </Button>
+          <Field>
+            <FieldLabel htmlFor={`presentation-prep-${row.key}`}>
+              Preparación (min)
+            </FieldLabel>
+            <Input
+              id={`presentation-prep-${row.key}`}
+              type="number"
+              min="1"
+              max="180"
+              step="1"
+              value={row.isPrimary ? articlePrepMinutes : row.prepMinutes}
+              placeholder={`${businessPrepMinutes} min`}
+              disabled={disabled}
+              onChange={(event) =>
+                row.isPrimary
+                  ? onArticlePrepMinutesChange(event.target.value)
+                  : update({ prepMinutes: event.target.value })
+              }
+            />
+          </Field>
+
+          <Field className="sm:col-span-2 lg:col-span-4">
+            <FieldLabel htmlFor={`presentation-description-${row.key}`}>
+              Descripción
+            </FieldLabel>
+            <Textarea
+              id={`presentation-description-${row.key}`}
+              value={row.isPrimary ? articleDescription : row.description}
+              maxLength={500}
+              rows={2}
+              placeholder="Se muestra en el menú para esta presentación."
+              disabled={disabled}
+              onChange={(event) =>
+                row.isPrimary
+                  ? onArticleDescriptionChange(event.target.value)
+                  : update({ description: event.target.value })
+              }
+            />
+          </Field>
         </div>
-      </div>
-    </div>
+      </CollapsibleContent>
+    </Collapsible>
   )
 }

@@ -50,6 +50,23 @@ const nextConfig: NextConfig = {
   images: {
     remotePatterns: r2RemotePatterns(),
   },
+  async redirects() {
+    return [
+      {
+        source: "/mi/pedido/:token",
+        destination: "/mi/order/:token",
+        permanent: true,
+      },
+      { source: "/mi/pedidos", destination: "/mi/orders", permanent: true },
+      { source: "/mi/tarjeta", destination: "/mi/card", permanent: true },
+      { source: "/mi/registro", destination: "/mi/register", permanent: true },
+      { source: "/mi/recuperar", destination: "/mi/recover", permanent: true },
+      { source: "/mi/restablecer", destination: "/mi/reset", permanent: true },
+      { source: "/mi/verificar", destination: "/mi/verify", permanent: true },
+      { source: "/privacidad", destination: "/privacy", permanent: true },
+      { source: "/terminos", destination: "/terms", permanent: true },
+    ]
+  },
   async headers() {
     return [
       {

@@ -27,11 +27,11 @@ export default async function CustomerRegisterPage() {
       <CustomerAuthForm mode="register" />
       <p className="text-center text-xs text-muted-foreground">
         Al crear tu cuenta aceptas el{" "}
-        <Link href="/privacidad" className="underline">
+        <Link href="/privacy" className="underline">
           aviso de privacidad
         </Link>{" "}
         y los{" "}
-        <Link href="/terminos" className="underline">
+        <Link href="/terms" className="underline">
           términos
         </Link>
         .

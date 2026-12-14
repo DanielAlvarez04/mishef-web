@@ -227,14 +227,14 @@ export function RegisterForm({ className, ...props }: React.ComponentProps<"form
         <p className="text-center text-xs text-muted-foreground">
           Al crear la cuenta aceptas los{" "}
           <Link
-            href="/terminos"
+            href="/terms"
             className="underline underline-offset-4 hover:text-foreground"
           >
             términos y condiciones
           </Link>{" "}
           y el{" "}
           <Link
-            href="/privacidad"
+            href="/privacy"
             className="underline underline-offset-4 hover:text-foreground"
           >
             aviso de privacidad

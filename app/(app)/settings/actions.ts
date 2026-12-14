@@ -362,6 +362,14 @@ export interface OrganizationBrandingInput {
   longitude?: number | null
 }
 
+export interface OrganizationTransferInput {
+  transferEnabled?: boolean
+  transferClabe?: string | null
+  transferBank?: string | null
+  transferAccountHolder?: string | null
+  transferInstructions?: string | null
+}
+
 export interface LocationSearchResult {
   label: string
   latitude: number
@@ -425,6 +433,41 @@ export async function updateOrganizationBranding(
     "/settings",
     "/dashboard",
   ])
+}
+
+/** Datos bancarios para transferencias del menú público. */
+export async function updateOrganizationTransfer(
+  input: OrganizationTransferInput
+): Promise<ActionResult> {
+  const payload: Record<string, unknown> = {}
+
+  if (input.transferEnabled !== undefined) {
+    payload.transferEnabled = input.transferEnabled
+  }
+
+  if (input.transferClabe !== undefined) {
+    const clabe = input.transferClabe?.trim() || null
+    if (clabe && !/^\d{18}$/.test(clabe)) {
+      return { ok: false, message: "La CLABE debe tener 18 dígitos." }
+    }
+    payload.transferClabe = clabe
+  }
+
+  if (input.transferBank !== undefined) {
+    payload.transferBank = input.transferBank?.trim() || null
+  }
+
+  if (input.transferAccountHolder !== undefined) {
+    payload.transferAccountHolder =
+      input.transferAccountHolder?.trim() || null
+  }
+
+  if (input.transferInstructions !== undefined) {
+    payload.transferInstructions =
+      input.transferInstructions?.trim() || null
+  }
+
+  return mutateApi("/organizations/current", "PATCH", payload, ["/settings"])
 }
 
 export interface PresignOrganizationLogoResult {

@@ -14,6 +14,7 @@ import {
   Loader2Icon,
   LockIcon,
   MergeIcon,
+  MessageCircleDashedCheckIcon,
   MinusIcon,
   MoreVerticalIcon,
   NotebookTextIcon,
@@ -53,6 +54,7 @@ import {
   AlertDialogMedia,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
+import { usePendingConfirmations } from "@/components/pos/pending-confirmations"
 import { Button } from "@/components/ui/button"
 import { ButtonGroup } from "@/components/ui/button-group"
 import {
@@ -884,6 +886,10 @@ export function PosView({
   /** El ADMIN ve también las cuentas abiertas vacías de otros usuarios. */
   isAdmin?: boolean
 }) {
+  const {
+    count: pendingConfirmationsCount,
+    open: openPendingConfirmations,
+  } = usePendingConfirmations()
   useWakeLock()
   useNotificationSounds()
   const money = useMoney()
@@ -6001,6 +6007,30 @@ export function PosView({
                   type="button"
                   variant="ghost"
                   className="h-8 gap-1.5 rounded-none px-2"
+                  aria-label={`Por confirmar (${pendingConfirmationsCount})`}
+                  title="Por confirmar"
+                  onClick={openPendingConfirmations}
+                >
+                  <MessageCircleDashedCheckIcon className="size-4" />
+                  <span
+                    className={cn(
+                      "text-xs font-semibold tabular-nums",
+                      pendingConfirmationsCount > 0
+                        ? "text-primary"
+                        : "text-muted-foreground"
+                    )}
+                  >
+                    {pendingConfirmationsCount}
+                  </span>
+                </Button>
+                <Separator
+                  orientation="vertical"
+                  className="h-5 self-center!"
+                />
+                <Button
+                  type="button"
+                  variant="ghost"
+                  className="h-8 gap-1.5 rounded-none px-2"
                   aria-label={`Comandas guardadas (${draftCount})`}
                   title="Comandas guardadas"
                   onClick={() => {
@@ -6102,6 +6132,30 @@ export function PosView({
               aria-label="Comandas y pedidos"
               className="pointer-events-auto h-12 md:h-14 lg:h-10 overflow-hidden rounded-full border bg-card p-0 shadow-lg shadow-black/10"
             >
+              <Button
+                type="button"
+                variant="ghost"
+                className="h-12 md:h-14 lg:h-10 gap-1.5 md:gap-2 lg:gap-1.5 rounded-none px-2 md:px-3 lg:px-2"
+                aria-label={`Por confirmar (${pendingConfirmationsCount})`}
+                title="Por confirmar"
+                onClick={openPendingConfirmations}
+              >
+                <MessageCircleDashedCheckIcon className="size-4 md:size-5 lg:size-4" />
+                <span
+                  className={cn(
+                    "text-xs md:text-sm lg:text-xs font-semibold tabular-nums",
+                    pendingConfirmationsCount > 0
+                      ? "text-primary"
+                      : "text-muted-foreground"
+                  )}
+                >
+                  {pendingConfirmationsCount}
+                </span>
+              </Button>
+              <Separator
+                orientation="vertical"
+                className="h-6 md:h-8 lg:h-5 self-center!"
+              />
               <Button
                 type="button"
                 variant="ghost"

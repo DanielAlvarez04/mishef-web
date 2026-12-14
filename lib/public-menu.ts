@@ -1,5 +1,7 @@
 export interface PublicMenuItem {
   id: string
+  /** Presentación concreta; `null`/ausente = artículo sin presentaciones. */
+  variantId?: string | null
   name: string
   description: string | null
   price: number
@@ -42,6 +44,11 @@ export interface PublicMenuSettings {
   footerMessage: string | null
   showAddress: boolean
   bannerUrl: string | null
+  transferEnabled: boolean
+  transferClabe: string | null
+  transferBank: string | null
+  transferAccountHolder: string | null
+  transferInstructions: string | null
 }
 
 export interface PublicMenuOrganization {
@@ -90,6 +97,8 @@ export interface PublicMenuItemDetail {
     name: string
     priceAdjust: number
     isPrimary: boolean
+    description: string | null
+    prepMinutes: number | null
     imageUrl: string | null
   }>
   extras: Array<{ id: string; name: string; price: number }>

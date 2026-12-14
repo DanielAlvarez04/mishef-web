@@ -190,6 +190,8 @@ function variantsChanged(
       !sameNumber(existing.priceAdjust, variant.priceAdjust ?? 0) ||
       !sameNumber(existing.recipeFactor, variant.recipeFactor ?? 1) ||
       !sameNumber(existing.manualCost ?? null, variant.manualCost ?? null) ||
+      !sameText(existing.description, variant.description ?? null) ||
+      !sameNumber(existing.prepMinutes ?? null, variant.prepMinutes ?? null) ||
       existing.isPrimary !== Boolean(variant.isPrimary)
     )
   })
@@ -246,6 +248,9 @@ function initialRows(article: ArticleListItem | null): PresentationRow[] {
           ? ""
           : (variant.manualCost ?? ""),
       costPlaceholder: article.manualCost ?? "0.00",
+      description: variant.description ?? "",
+      prepMinutes:
+        variant.prepMinutes != null ? String(variant.prepMinutes) : "",
       // Si el factor es el sugerido, el campo queda vacío y usa el placeholder.
       recipeFactor:
         Number(variant.recipeFactor) === Number(placeholder)
@@ -1512,7 +1517,13 @@ export function ProductDialog({
     }
 
     if (!prepValid) {
-      markInvalid("prepMinutes")
+      if (multiple) {
+        form.setError(
+          "La preparación de la presentación debe ser un entero entre 1 y 180 minutos"
+        )
+      } else {
+        markInvalid("prepMinutes")
+      }
       return
     }
 
@@ -1596,6 +1607,26 @@ export function ProductDialog({
         }
 
         const manualCost = row.isPrimary ? null : parsedCost
+        const rowDescription = row.isPrimary
+          ? null
+          : row.description.trim() || null
+        const rowPrepMinutes = row.isPrimary
+          ? null
+          : row.prepMinutes.trim()
+            ? Number(row.prepMinutes)
+            : null
+
+        if (
+          rowPrepMinutes !== null &&
+          (!Number.isInteger(rowPrepMinutes) ||
+            rowPrepMinutes < 1 ||
+            rowPrepMinutes > 180)
+        ) {
+          form.setError(
+            `La preparación de "${rowName}" debe ser un entero entre 1 y 180 minutos`
+          )
+          return
+        }
 
         variants.push({
           ...(row.variantId ? { id: row.variantId } : {}),
@@ -1606,6 +1637,8 @@ export function ProductDialog({
             manualCost !== null && Number.isFinite(manualCost)
               ? manualCost
               : null,
+          description: rowDescription,
+          prepMinutes: rowPrepMinutes,
           sortOrder: index,
           isPrimary: row.isPrimary,
         })
@@ -2542,8 +2575,8 @@ export function ProductDialog({
                             ? "Precio real del combo: suma de los artículos y presentaciones seleccionados. Se actualiza automáticamente."
                             : priceRequired
                               ? pricesIncludeTax
-                                ? "Precio final con IVA incluido. Con varias presentaciones, es el de la presentación principal."
-                                : "Precio sin impuesto; el impuesto se suma al cobrar. Con varias presentaciones, es el de la principal."
+                                ? "Precio final con IVA incluido."
+                                : "Precio sin impuesto; el impuesto se suma al cobrar."
                               : "Opcional. Si lo indicas, se conserva para cuando publiques la receta como artículo."
                         }
                       />
@@ -2771,7 +2804,7 @@ export function ProductDialog({
                   </Field>
                 )}
 
-                {saveAs !== "ingredient" ? (
+                {saveAs !== "ingredient" && !multiple ? (
                   <Field
                     data-invalid={
                       invalidFields.has("prepMinutes") ? "true" : undefined
@@ -2808,29 +2841,31 @@ export function ProductDialog({
             </div>
           </div>
 
-          <Field>
-            <FieldLabel htmlFor="product-description">Descripción</FieldLabel>
-            <Textarea
-              id="product-description"
-              value={description}
-              maxLength={500}
-              onChange={(event) => setDescription(event.target.value)}
-              placeholder={
-                saveAs === "article"
-                  ? "Ej. Café espresso con leche vaporizada y un toque de canela."
-                  : saveAs === "recipe"
-                    ? "Ej. Salsa de tomate cocida a fuego lento con albahaca fresca."
-                    : saveAs === "combo"
-                      ? "Ej. Chilaquiles verdes con café y postre."
-                      : "Ej. Tomate rojo fresco para salsas y guisos."
-              }
-            />
-            {saveAs === "article" ? (
-              <p className="text-xs text-muted-foreground">
-                El SKU se genera solo a partir de la categoría.
-              </p>
-            ) : null}
-          </Field>
+          {!multiple ? (
+            <Field>
+              <FieldLabel htmlFor="product-description">Descripción</FieldLabel>
+              <Textarea
+                id="product-description"
+                value={description}
+                maxLength={500}
+                onChange={(event) => setDescription(event.target.value)}
+                placeholder={
+                  saveAs === "article"
+                    ? "Ej. Café espresso con leche vaporizada y un toque de canela."
+                    : saveAs === "recipe"
+                      ? "Ej. Salsa de tomate cocida a fuego lento con albahaca fresca."
+                      : saveAs === "combo"
+                        ? "Ej. Chilaquiles verdes con café y postre."
+                        : "Ej. Tomate rojo fresco para salsas y guisos."
+                }
+              />
+              {saveAs === "article" ? (
+                <p className="text-xs text-muted-foreground">
+                  El SKU se genera solo a partir de la categoría.
+                </p>
+              ) : null}
+            </Field>
+          ) : null}
 
           <Separator />
 
@@ -3073,9 +3108,10 @@ export function ProductDialog({
                         Múltiples presentaciones
                       </Label>
                       <p className="text-xs text-muted-foreground">
-                        Crea más presentaciones y elige cuál es la principal. Si
-                        no indicas un precio propio, cada presentación conserva
-                        el de la principal.
+                        Crea más presentaciones. Cada una se publica como un
+                        artículo propio en el menú. Si no indicas un precio
+                        propio, conserva el precio base. La descripción y el
+                        tiempo de preparación se editan en cada presentación.
                       </p>
                     </div>
                     <Switch
@@ -3095,6 +3131,11 @@ export function ProductDialog({
                       onArticlePriceChange={setPrice}
                       articleManualCost={manualCost}
                       onArticleManualCostChange={setManualCost}
+                      articleDescription={description}
+                      onArticleDescriptionChange={setDescription}
+                      articlePrepMinutes={prepMinutes}
+                      onArticlePrepMinutesChange={setPrepMinutes}
+                      businessPrepMinutes={businessPrepMinutes}
                       recipeCosts={recipeCosts}
                       costLocked={
                         saveAs !== "article" || effectiveRecipeEnabled

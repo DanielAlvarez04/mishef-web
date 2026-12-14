@@ -4,6 +4,7 @@ import {
 } from "lucide-react"
 import { BusinessCard } from "@/components/settings/business-card"
 import { LocationCard } from "@/components/settings/location-card"
+import { TransferCard } from "@/components/settings/transfer-card"
 import {
   KitchenPrepCard,
 } from "@/components/settings/kitchen-settings-card"
@@ -207,6 +208,11 @@ export default async function SettingsPage({
         logoUrl: string | null
         logoReceiptUrl: string | null
         address: string | null
+        transferEnabled: boolean
+        transferClabe: string | null
+        transferBank: string | null
+        transferAccountHolder: string | null
+        transferInstructions: string | null
         latitude: string | null
         longitude: string | null
         domain: string | null
@@ -398,6 +404,15 @@ export default async function SettingsPage({
               address={organization?.address ?? null}
               latitude={organization?.latitude ?? null}
               longitude={organization?.longitude ?? null}
+              canManage={admin}
+            />
+
+            <TransferCard
+              transferEnabled={organization?.transferEnabled ?? false}
+              transferClabe={organization?.transferClabe ?? null}
+              transferBank={organization?.transferBank ?? null}
+              transferAccountHolder={organization?.transferAccountHolder ?? null}
+              transferInstructions={organization?.transferInstructions ?? null}
               canManage={admin}
             />
 

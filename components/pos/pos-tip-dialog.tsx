@@ -49,12 +49,14 @@ export function PosTipDialog({
   const amount = Math.max(Number(amountInput) || 0, 0)
   const label = order?.tableNumber
     ? `Mesa ${order.tableNumber}`
-    : order?.channel === "COUNTER"
-      ? "Mostrador"
+    : order?.channel === "DELIVERY"
+      ? "A domicilio"
       : order?.channel === "PHONE"
         ? "Teléfono"
-        : order?.channel === "DELIVERY"
-          ? "Domicilio"
+        : order?.channel === "COUNTER"
+          ? order.isTakeaway
+            ? "Para llevar"
+            : "Mostrador"
           : "Cuenta"
 
   const submit = async () => {

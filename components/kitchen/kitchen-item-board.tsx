@@ -51,9 +51,11 @@ type StatusFilter = "all" | "PENDING" | "PREPARING" | "READY" | "DELIVERED"
 
 function serviceLabel(item: KitchenItem) {
   if (item.tableNumber) return `Mesa ${item.tableNumber}`
-  if (item.channel === "COUNTER") return "Mostrador"
+  if (item.channel === "DELIVERY") return "A domicilio"
   if (item.channel === "PHONE") return "Teléfono"
-  if (item.channel === "DELIVERY") return "Domicilio"
+  if (item.channel === "COUNTER") {
+    return item.isTakeaway ? "Para llevar" : "Mostrador"
+  }
   return "Cuenta"
 }
 

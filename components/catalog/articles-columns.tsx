@@ -332,7 +332,6 @@ export function PresentationPreview({
   }
 
   const base = Number(price)
-  const primary = variants.find((variant) => variant.isPrimary) ?? variants[0]
 
   return (
     <HoverCard>
@@ -359,13 +358,10 @@ export function PresentationPreview({
         </p>
         <div className="flex flex-col gap-0.5">
           {variants.map((variant) => {
-            const isPrimary = variant.id === primary.id
-
             return (
               <div
                 key={variant.id}
-                data-primary={isPrimary}
-                className="rounded-md px-2 py-1 text-xs data-[primary=true]:bg-primary/10 data-[primary=true]:text-primary"
+                className="rounded-md px-2 py-1 text-xs"
               >
                 <div className="flex items-center justify-between gap-3">
                   <span className="min-w-0 truncate" title={variant.name}>

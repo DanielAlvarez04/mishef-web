@@ -26,7 +26,7 @@ export default async function CustomerLoginPage() {
       </div>
       <CustomerAuthForm mode="login" />
       <Link
-        href="/mi/recuperar"
+        href="/mi/recover"
         className="text-center text-sm text-muted-foreground underline"
       >
         Olvidé mi contraseña

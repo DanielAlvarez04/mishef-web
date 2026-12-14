@@ -170,14 +170,14 @@ export function CustomerAuthForm({ mode }: CustomerAuthFormProps) {
             <span>
               He leído y acepto el{" "}
               <Link
-                href="/privacidad"
+                href="/privacy"
                 className="text-foreground underline underline-offset-4"
               >
                 aviso de privacidad
               </Link>{" "}
               y los{" "}
               <Link
-                href="/terminos"
+                href="/terms"
                 className="text-foreground underline underline-offset-4"
               >
                 términos
@@ -240,7 +240,7 @@ export function CustomerAuthForm({ mode }: CustomerAuthFormProps) {
         ) : (
           <>
             ¿Primera vez aquí?{" "}
-            <Link href="/mi/registro" className="text-foreground underline">
+            <Link href="/mi/register" className="text-foreground underline">
               Crea tu cuenta
             </Link>
           </>

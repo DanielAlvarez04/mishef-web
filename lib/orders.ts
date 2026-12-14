@@ -827,9 +827,11 @@ export function orderLabel(order: {
   tables?: Array<{ table: { number: string } }>
 }): string {
   const channel = order.channel
-  if (channel === "DELIVERY") return "Domicilio"
+  if (channel === "DELIVERY") return "A domicilio"
   if (channel === "PHONE") return "Drive-Thru"
-  if (channel === "COUNTER") return "Mostrador"
+  if (channel === "COUNTER") {
+    return order.isTakeaway ? "Para llevar" : "Mostrador"
+  }
   if (order.tables && order.tables.length > 1) {
     return `Mesas ${order.tables.map((row) => row.table.number).join(" + ")}`
   }

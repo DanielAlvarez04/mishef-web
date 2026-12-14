@@ -1,4 +1,5 @@
 import Link from "next/link"
+import { cookies } from "next/headers"
 import { notFound } from "next/navigation"
 import {
   CreditCardIcon,
@@ -16,15 +17,24 @@ import {
   CardTitle,
 } from "@/components/ui/card"
 import { getCurrentCustomer } from "@/lib/customer-session"
+import {
+  GUEST_ORDERS_COOKIE,
+  parseGuestOrderTokens,
+} from "@/lib/guest-orders"
 import { getTenant } from "@/lib/tenant"
 
 export default async function CustomerHomePage() {
-  const [tenant, customer] = await Promise.all([
+  const [tenant, customer, cookieStore] = await Promise.all([
     getTenant(),
     getCurrentCustomer(),
+    cookies(),
   ])
 
   if (!tenant) notFound()
+
+  const guestTokens = parseGuestOrderTokens(
+    cookieStore.get(GUEST_ORDERS_COOKIE)?.value
+  )
 
   if (!customer) {
     return (
@@ -41,7 +51,7 @@ export default async function CustomerHomePage() {
           </p>
         </div>
         <div className="flex flex-col gap-2">
-          <Link href="/mi/registro" className={buttonVariants()}>
+          <Link href="/mi/register" className={buttonVariants()}>
             Crear mi cuenta
           </Link>
           <Link
@@ -51,6 +61,14 @@ export default async function CustomerHomePage() {
             Ya tengo cuenta
           </Link>
         </div>
+        {guestTokens.length > 0 ? (
+          <Link
+            href="/mi/orders"
+            className={buttonVariants({ variant: "outline" })}
+          >
+            Ver pedidos en este dispositivo
+          </Link>
+        ) : null}
         <Link
           href="/menu"
           className="text-center text-sm text-muted-foreground underline"
@@ -82,7 +100,7 @@ export default async function CustomerHomePage() {
         </CardHeader>
         <CardContent className="flex flex-col gap-3">
           <Link
-            href="/mi/pedidos"
+            href="/mi/orders"
             className="flex items-center gap-3 rounded-lg border p-3 transition-colors hover:bg-muted/50"
           >
             <ReceiptTextIcon className="size-5 text-muted-foreground" />
@@ -94,7 +112,7 @@ export default async function CustomerHomePage() {
             </div>
           </Link>
           <Link
-            href="/mi/tarjeta"
+            href="/mi/card"
             className="flex items-center gap-3 rounded-lg border p-3 transition-colors hover:bg-muted/50"
           >
             <CreditCardIcon className="size-5 text-muted-foreground" />

@@ -30,8 +30,8 @@ const PUBLIC_PATHS = [
   "/pos/unlock",
   "/display",
   // Páginas públicas: legales e ingreso por invitación.
-  "/privacidad",
-  "/terminos",
+  "/privacy",
+  "/terms",
   "/join",
   // Carta digital del negocio.
   "/menu",

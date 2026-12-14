@@ -36,7 +36,7 @@ export default async function CustomerCardPage() {
           <p className="text-sm text-muted-foreground">
             El programa de cashback todavía no está activo en este negocio.
           </p>
-          <Link href="/mi/pedidos" className={buttonVariants({ variant: "outline" })}>
+          <Link href="/mi/orders" className={buttonVariants({ variant: "outline" })}>
             Ver mis pedidos
           </Link>
         </div>

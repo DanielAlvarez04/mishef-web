@@ -28,7 +28,7 @@ export default async function CustomerResetPage({ searchParams }: PageProps) {
           <p className="text-sm text-destructive">
             El enlace no incluye un token válido.
           </p>
-          <Link href="/mi/recuperar" className={buttonVariants({ variant: "outline" })}>
+          <Link href="/mi/recover" className={buttonVariants({ variant: "outline" })}>
             Solicitar otro enlace
           </Link>
         </div>

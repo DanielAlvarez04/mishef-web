@@ -131,6 +131,10 @@ export interface VariantUpdateInput {
   priceAdjust?: number
   recipeFactor?: number
   manualCost?: number | null
+  /** Descripción propia; `null` hereda la del artículo. */
+  description?: string | null
+  /** Minutos de preparación; `null` hereda los del artículo. */
+  prepMinutes?: number | null
   isActive?: boolean
   /** Clave en R2; `null` quita la imagen propia de la presentación. */
   imageKey?: string | null
@@ -187,6 +191,10 @@ export interface RecipePublishInput {
     priceAdjust?: number
     recipeFactor?: number
     manualCost?: number | null
+    /** Descripción propia; `null` hereda la del artículo. */
+    description?: string | null
+    /** Minutos de preparación; `null` hereda los del artículo. */
+    prepMinutes?: number | null
     sortOrder?: number
     isActive?: boolean
     isPrimary?: boolean
@@ -351,6 +359,10 @@ export interface ArticleInput {
     priceAdjust?: number
     recipeFactor?: number
     manualCost?: number | null
+    /** Descripción propia; `null` hereda la del artículo. */
+    description?: string | null
+    /** Minutos de preparación; `null` hereda los del artículo. */
+    prepMinutes?: number | null
     sortOrder?: number
     isActive?: boolean
     isPrimary?: boolean

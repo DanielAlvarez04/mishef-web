@@ -8,6 +8,7 @@ import {
   BanknoteIcon,
   BikeIcon,
   CheckIcon,
+  LandmarkIcon,
   ClockIcon,
   CreditCardIcon,
   ExternalLinkIcon,
@@ -63,7 +64,12 @@ interface CartLine {
 }
 
 type OrderMode = "PICKUP" | "DELIVERY"
-type PaymentMethod = "STORE" | "ONLINE"
+type PaymentMethod = "STORE" | "ONLINE" | "TRANSFER"
+
+/** Clave estable de una tarjeta: artículo + presentación. */
+function menuCardKey(item: Pick<PublicMenuItem, "id" | "variantId">) {
+  return `${item.id}:${item.variantId ?? ""}`
+}
 
 interface PublicMenuViewProps {
   data: PublicMenuResponse
@@ -106,9 +112,52 @@ export function PublicMenuView({
   const [branchId, setBranchId] = React.useState(data.branches[0]?.id ?? "")
   const [deliveryAddress, setDeliveryAddress] = React.useState("")
   const [customerPhone, setCustomerPhone] = React.useState("")
-  const [paymentMethod, setPaymentMethod] =
-    React.useState<PaymentMethod>("STORE")
+  const [paymentMethod, setPaymentMethod] = React.useState<PaymentMethod>(
+    tableToken
+      ? "STORE"
+      : data.onlinePaymentEnabled
+        ? "ONLINE"
+        : data.settings.transferEnabled
+          ? "TRANSFER"
+          : "ONLINE"
+  )
   const [submitting, setSubmitting] = React.useState(false)
+
+  // Precios, disponibilidad y banner en tiempo real. Si el SSE se cae,
+  // EventSource reconecta solo; además refrescamos al volver a la pestaña.
+  React.useEffect(() => {
+    if (typeof window === "undefined" || typeof EventSource === "undefined") {
+      return
+    }
+
+    const slug = data.organization.slug
+    const refresh = () => router.refresh()
+    const source = new EventSource(
+      `/api/public-menu/stream?slug=${encodeURIComponent(slug)}`
+    )
+
+    source.onmessage = (message) => {
+      try {
+        const payload = JSON.parse(message.data) as { type?: string }
+        if (payload.type === "menu.updated") refresh()
+      } catch {
+        refresh()
+      }
+    }
+
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") refresh()
+    }
+
+    window.addEventListener("focus", refresh)
+    document.addEventListener("visibilitychange", onVisibility)
+
+    return () => {
+      source.close()
+      window.removeEventListener("focus", refresh)
+      document.removeEventListener("visibilitychange", onVisibility)
+    }
+  }, [data.organization.slug, router])
 
   const pickupEnabled = data.settings.pickupEnabled
   const deliveryEnabled = data.settings.deliveryEnabled
@@ -286,7 +335,8 @@ export function PublicMenuView({
     const map = new Map<string, number>()
 
     for (const line of cart) {
-      map.set(line.itemId, (map.get(line.itemId) ?? 0) + line.quantity)
+      const key = `${line.itemId}:${line.variantId ?? ""}`
+      map.set(key, (map.get(key) ?? 0) + line.quantity)
     }
 
     return map
@@ -303,7 +353,7 @@ export function PublicMenuView({
     setSelected(item)
     setDetail(null)
     setQuantity(1)
-    setVariantId(null)
+    setVariantId(item.variantId ?? null)
     setOptionValues({})
     setExtraIds([])
     setNotes("")
@@ -323,10 +373,13 @@ export function PublicMenuView({
         item: PublicMenuItemDetail
       }
       setDetail(payload.item)
-      const primary =
-        payload.item.variants.find((variant) => variant.isPrimary) ??
-        payload.item.variants[0]
-      setVariantId(primary?.id ?? null)
+
+      if (!item.variantId) {
+        const primary =
+          payload.item.variants.find((variant) => variant.isPrimary) ??
+          payload.item.variants[0]
+        setVariantId(primary?.id ?? null)
+      }
 
       const defaults: Record<string, string[]> = {}
       for (const optionGroup of payload.item.optionGroups) {
@@ -345,7 +398,6 @@ export function PublicMenuView({
     if (!selected) return 0
     if (!detail) return selected.price
 
-    const variant = detail.variants.find((row) => row.id === variantId)
     const optionsPrice = detail.optionGroups
       .flatMap((optionGroup) =>
         optionGroup.values.filter((value) =>
@@ -357,13 +409,11 @@ export function PublicMenuView({
       .filter((extra) => extraIds.includes(extra.id))
       .reduce((sum, extra) => sum + extra.price, 0)
 
-    return (
-      selected.price +
-      (variant?.priceAdjust ?? 0) +
-      optionsPrice +
-      extrasPrice
-    )
-  }, [detail, extraIds, optionValues, selected, variantId])
+    return selected.price + optionsPrice + extrasPrice
+  }, [detail, extraIds, optionValues, selected])
+
+  const itemDescription = selected?.description ?? null
+  const itemPrepMinutes = selected?.prepMinutes ?? null
 
   const validateOptions = () => {
     if (!detail) return true
@@ -483,9 +533,23 @@ export function PublicMenuView({
       toast.error("Escribe la dirección de entrega")
       return
     }
-    if (!tableToken && !customerPhone.trim()) {
+    if (!customerPhone.trim()) {
       toast.error("Escribe un teléfono de contacto")
       return
+    }
+    if (!tableToken) {
+      if (paymentMethod === "ONLINE" && !onlinePaymentEnabled) {
+        toast.error("El pago con Mercado Pago no está disponible")
+        return
+      }
+      if (paymentMethod === "TRANSFER" && !data.settings.transferEnabled) {
+        toast.error("La transferencia bancaria no está disponible")
+        return
+      }
+      if (!onlinePaymentEnabled && !data.settings.transferEnabled) {
+        toast.error("Este negocio no tiene pagos en línea disponibles")
+        return
+      }
     }
     if (cart.length === 0 || belowMinimum) return
 
@@ -507,9 +571,10 @@ export function PublicMenuView({
                 branchId,
                 deliveryAddress:
                   orderMode === "DELIVERY" ? deliveryAddress.trim() : undefined,
-                customerPhone: customerPhone.trim(),
+                paymentMethod,
               }),
           customerName: guestName.trim() || undefined,
+          customerPhone: customerPhone.trim(),
           idempotencyKey: crypto.randomUUID(),
           turnstileToken,
           items: cart.map((line) => ({
@@ -533,7 +598,7 @@ export function PublicMenuView({
         return
       }
 
-      if (paymentMethod === "ONLINE" && onlinePaymentEnabled) {
+      if (onlinePaymentEnabled && paymentMethod === "ONLINE") {
         const linkResponse = await fetch(
           `/api/public-orders/${encodeURIComponent(payload.publicToken)}/payment-link`,
           { method: "POST" }
@@ -556,7 +621,7 @@ export function PublicMenuView({
 
       setCart([])
       setCheckoutOpen(false)
-      router.push(`/mi/pedido/${payload.publicToken}`)
+      router.push(`/mi/order/${payload.publicToken}`)
     } catch {
       toast.error("No se pudo enviar la comanda. Revisa tu conexión.")
     } finally {
@@ -579,7 +644,7 @@ export function PublicMenuView({
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             placeholder="Buscar producto"
-            className="h-9 pl-8"
+            className="h-10 pl-8 text-base md:text-base"
             aria-label="Buscar producto"
           />
         </div>
@@ -732,9 +797,9 @@ export function PublicMenuView({
                   <div className="flex gap-3 pb-2">
                     {featured.map((item) => (
                       <FeaturedCard
-                        key={item.id}
+                        key={menuCardKey(item)}
                         item={item}
-                        count={quantityByItem.get(item.id) ?? 0}
+                        count={quantityByItem.get(menuCardKey(item)) ?? 0}
                         onOpen={openItem}
                         canOrder={canOrder}
                         disabled={!menuAvailableNow}
@@ -757,10 +822,10 @@ export function PublicMenuView({
                   />
                   <div className="mt-3 flex flex-col gap-2">
                     {offers.map((item, index) => (
-                      <React.Fragment key={item.id}>
+                      <React.Fragment key={menuCardKey(item)}>
                         <ArticleGeneralCard
                           item={item}
-                          count={quantityByItem.get(item.id) ?? 0}
+                          count={quantityByItem.get(menuCardKey(item)) ?? 0}
                           onOpen={openItem}
                           canOrder={canOrder}
                         />
@@ -797,12 +862,12 @@ export function PublicMenuView({
                   <h2 className="text-xl font-bold tracking-tight">
                     {section.name}
                   </h2>
-                  <div className="mt-3 flex flex-col gap-2">
+                  <div className="mt-3 flex flex-col gap-2.5">
                     {section.items.map((item, itemIndex) => (
-                      <React.Fragment key={item.id}>
+                      <React.Fragment key={menuCardKey(item)}>
                         <ArticleGeneralCard
                           item={item}
-                          count={quantityByItem.get(item.id) ?? 0}
+                          count={quantityByItem.get(menuCardKey(item)) ?? 0}
                           onOpen={openItem}
                           canOrder={canOrder}
                         />
@@ -830,7 +895,7 @@ export function PublicMenuView({
         </a>
         <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1">
           <a
-            href="/privacidad"
+            href="/privacy"
             target="_blank"
             rel="noreferrer"
             className="underline underline-offset-4"
@@ -838,7 +903,7 @@ export function PublicMenuView({
             Aviso de privacidad
           </a>
           <a
-            href="/terminos"
+            href="/terms"
             target="_blank"
             rel="noreferrer"
             className="underline underline-offset-4"
@@ -866,7 +931,8 @@ export function PublicMenuView({
         <div className="fixed inset-x-0 bottom-0 z-30 mx-auto flex max-w-3xl items-center gap-3 border-t bg-background/95 px-4 py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] backdrop-blur">
           <Button
             type="button"
-            className="flex-1 justify-between"
+            size="lg"
+            className="h-auto flex-1 justify-between py-4 text-lg font-semibold"
             onClick={() => setCartOpen(true)}
           >
             <span className="flex items-center gap-2">
@@ -922,9 +988,9 @@ export function PublicMenuView({
                     <Price item={selected} large />
                   </div>
 
-                  {selected.description ? (
+                  {itemDescription ? (
                     <p className="text-[13px] leading-[1.4] text-foreground">
-                      {selected.description}
+                      {itemDescription}
                     </p>
                   ) : null}
 
@@ -958,12 +1024,12 @@ export function PublicMenuView({
                     </div>
                   ) : null}
 
-                  {selected.prepMinutes || selected.allergens.length > 0 ? (
+                  {itemPrepMinutes || selected.allergens.length > 0 ? (
                     <div className="flex flex-wrap gap-2 text-xs text-muted-foreground">
-                      {selected.prepMinutes ? (
+                      {itemPrepMinutes ? (
                         <span className="flex items-center gap-1">
                           <ClockIcon className="size-3.5" />
-                          {selected.prepMinutes} min
+                          {itemPrepMinutes} min
                         </span>
                       ) : null}
                       {selected.allergens.length > 0 ? (
@@ -973,7 +1039,11 @@ export function PublicMenuView({
                   ) : null}
                 </div>
 
-                <div className="-mx-5 h-1 bg-muted" />
+                {detailLoading ||
+                (detail?.optionGroups.length ?? 0) > 0 ||
+                (detail?.extras.length ?? 0) > 0 ? (
+                  <div className="-mx-5 h-1 bg-muted" />
+                ) : null}
 
                 {detailLoading ? (
                   <p className="text-sm text-muted-foreground">
@@ -981,130 +1051,125 @@ export function PublicMenuView({
                   </p>
                 ) : null}
 
-                {detail?.variants.length ? (
-                  <>
-                    <div className="flex flex-col gap-2">
-                      <Label className="text-xl font-bold">
-                        Tamaño o presentación
-                      </Label>
-                      <div className="flex flex-wrap gap-2">
-                        {detail.variants.map((variant) => (
-                          <Button
-                            key={variant.id}
-                            type="button"
-                            size="sm"
-                            variant={
-                              variantId === variant.id ? "default" : "outline"
-                            }
-                            onClick={() => setVariantId(variant.id)}
-                          >
-                            {variant.name}
-                            {variant.priceAdjust !== 0
-                              ? ` (${variant.priceAdjust > 0 ? "+" : ""}$${variant.priceAdjust.toFixed(2)})`
-                              : ""}
-                          </Button>
-                        ))}
-                      </div>
-                    </div>
-                    {detail.optionGroups.length > 0 ||
-                    detail.extras.length > 0 ? (
-                      <div className="-mx-5 h-1 bg-muted" />
-                    ) : null}
-                  </>
-                ) : null}
+                {detail?.optionGroups.map((optionGroup, index) => {
+                  const selectedCount = (
+                    optionValues[optionGroup.id] ?? []
+                  ).length
+                  const requiredDone =
+                    optionGroup.isRequired &&
+                    selectedCount >= Math.max(1, optionGroup.minSelect)
 
-                {detail?.optionGroups.map((optionGroup, index) => (
-                  <React.Fragment key={optionGroup.id}>
-                    <div className="flex flex-col gap-2">
-                      <div className="flex items-center justify-between gap-2">
-                        <Label className="text-xl font-bold">
-                          {optionGroup.name}
-                          {optionGroup.isRequired ? (
-                            <span className="text-destructive"> *</span>
-                          ) : null}
-                        </Label>
-                        <span className="text-xs text-muted-foreground">
-                          {optionGroup.maxSelect
-                            ? `Hasta ${optionGroup.maxSelect}`
-                            : optionGroup.selection === "SINGLE"
-                              ? "Elige 1"
-                              : "Opcional"}
-                        </span>
-                      </div>
-                    <div className="flex flex-col gap-2">
-                      {optionGroup.values.map((value) => {
-                        const checked = (
-                          optionValues[optionGroup.id] ?? []
-                        ).includes(value.id)
-                        const single = optionGroup.selection === "SINGLE"
-
-                        return (
-                          <label
-                            key={value.id}
-                            className="flex items-center justify-between gap-3 rounded-xl border p-3 text-sm"
-                          >
-                            <span className="flex items-center gap-2">
-                              <input
-                                type={single ? "radio" : "checkbox"}
-                                name={
-                                  single
-                                    ? `option-${optionGroup.id}`
-                                    : undefined
-                                }
-                                checked={checked}
-                                onChange={(event) => {
-                                  setOptionValues((current) => {
-                                    const selectedValues =
-                                      current[optionGroup.id] ?? []
-                                    if (single) {
-                                      return {
-                                        ...current,
-                                        [optionGroup.id]: event.target.checked
-                                          ? [value.id]
-                                          : [],
-                                      }
-                                    }
-                                    return {
-                                      ...current,
-                                      [optionGroup.id]: event.target.checked
-                                        ? [...selectedValues, value.id]
-                                        : selectedValues.filter(
-                                            (id) => id !== value.id
-                                          ),
-                                    }
-                                  })
-                                }}
-                              />
-                              {value.name}
-                            </span>
-                            {value.priceDelta !== 0 ? (
-                              <span className="text-muted-foreground tabular-nums">
-                                {value.priceDelta > 0 ? "+" : ""}$
-                                {value.priceDelta.toFixed(2)}
-                              </span>
+                  return (
+                    <React.Fragment key={optionGroup.id}>
+                      <div className="flex flex-col gap-1">
+                        <div className="flex flex-col">
+                          <div className="flex items-center justify-between gap-2">
+                            <Label className="min-w-0 flex-wrap text-xl font-bold">
+                              {optionGroup.name}
+                            </Label>
+                            {optionGroup.isRequired ? (
+                              <Badge
+                                variant={requiredDone ? "success" : "secondary"}
+                                size="sm"
+                                className="shrink-0 px-1.5"
+                              >
+                                {requiredDone ? (
+                                  <CheckIcon data-icon="inline-start" />
+                                ) : null}
+                                Obligatorio
+                              </Badge>
                             ) : null}
-                          </label>
-                        )
-                      })}
-                    </div>
-                  </div>
-                    {index < (detail?.optionGroups?.length ?? 0) - 1 ||
-                    (detail?.extras?.length ?? 0) > 0 ? (
-                      <div className="-mx-5 h-1 bg-muted" />
-                    ) : null}
-                  </React.Fragment>
-                ))}
+                          </div>
+                          <span className="text-xs text-muted-foreground">
+                            {optionGroup.maxSelect
+                              ? `Hasta ${optionGroup.maxSelect}`
+                              : optionGroup.selection === "SINGLE"
+                                ? "Elige 1"
+                                : "Opcional"}
+                          </span>
+                        </div>
+                        <div className="flex flex-col">
+                          {optionGroup.values.map((value, valueIndex) => {
+                            const checked = (
+                              optionValues[optionGroup.id] ?? []
+                            ).includes(value.id)
+                            const single = optionGroup.selection === "SINGLE"
+
+                            return (
+                              <React.Fragment key={value.id}>
+                                <label className="flex cursor-pointer items-center justify-between gap-3 py-3 text-sm">
+                                  <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-2">
+                                    <span>{value.name}</span>
+                                    {value.priceDelta !== 0 ? (
+                                      <span className="text-xs text-muted-foreground tabular-nums">
+                                        {value.priceDelta > 0 ? "+" : ""}$
+                                        {value.priceDelta.toFixed(2)}
+                                      </span>
+                                    ) : null}
+                                  </span>
+                                  <input
+                                    type={single ? "radio" : "checkbox"}
+                                    name={
+                                      single
+                                        ? `option-${optionGroup.id}`
+                                        : undefined
+                                    }
+                                    checked={checked}
+                                    onChange={(event) => {
+                                      setOptionValues((current) => {
+                                        const selectedValues =
+                                          current[optionGroup.id] ?? []
+                                        if (single) {
+                                          return {
+                                            ...current,
+                                            [optionGroup.id]: event.target
+                                              .checked
+                                              ? [value.id]
+                                              : [],
+                                          }
+                                        }
+                                        return {
+                                          ...current,
+                                          [optionGroup.id]: event.target.checked
+                                            ? [...selectedValues, value.id]
+                                            : selectedValues.filter(
+                                                (id) => id !== value.id
+                                              ),
+                                        }
+                                      })
+                                    }}
+                                    className="size-4 shrink-0 accent-primary"
+                                  />
+                                </label>
+                                {valueIndex < optionGroup.values.length - 1 ? (
+                                  <Separator />
+                                ) : null}
+                              </React.Fragment>
+                            )
+                          })}
+                        </div>
+                      </div>
+                      {index < (detail?.optionGroups?.length ?? 0) - 1 ||
+                      (detail?.extras?.length ?? 0) > 0 ? (
+                        <div className="-mx-5 h-1 bg-muted" />
+                      ) : null}
+                    </React.Fragment>
+                  )
+                })}
 
                 {detail?.extras.length ? (
-                  <div className="flex flex-col gap-2">
+                  <div className="flex flex-col gap-1">
                     <Label className="text-xl font-bold">Extras</Label>
-                    <div className="flex flex-col gap-2">
-                      {detail.extras.map((extra) => (
-                        <label
-                          key={extra.id}
-                          className="flex items-center justify-between gap-3 rounded-xl border p-3 text-sm"
-                        >
-                          <span className="flex items-center gap-2">
+                    <div className="flex flex-col">
+                      {detail.extras.map((extra, index) => (
+                        <React.Fragment key={extra.id}>
+                          <label className="flex cursor-pointer items-center justify-between gap-3 py-3 text-sm">
+                            <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-2">
+                              <span>{extra.name}</span>
+                              <span className="text-xs text-muted-foreground tabular-nums">
+                                +${extra.price.toFixed(2)}
+                              </span>
+                            </span>
                             <input
                               type="checkbox"
                               checked={extraIds.includes(extra.id)}
@@ -1115,13 +1180,13 @@ export function PublicMenuView({
                                     : current.filter((id) => id !== extra.id)
                                 )
                               }
+                              className="size-4 shrink-0 accent-primary"
                             />
-                            {extra.name}
-                          </span>
-                          <span className="text-muted-foreground tabular-nums">
-                            +${extra.price.toFixed(2)}
-                          </span>
-                        </label>
+                          </label>
+                          {index < detail.extras.length - 1 ? (
+                            <Separator />
+                          ) : null}
+                        </React.Fragment>
                       ))}
                     </div>
                   </div>
@@ -1146,7 +1211,7 @@ export function PublicMenuView({
                   <Button
                     type="button"
                     size="lg"
-                    className="w-full justify-center gap-2 text-base font-semibold"
+                    className="h-auto w-full justify-center gap-2 py-4 text-lg font-semibold"
                     onClick={addToCart}
                     disabled={selected.isSoldOut}
                   >
@@ -1304,7 +1369,8 @@ export function PublicMenuView({
               <div className="sticky bottom-0 border-t bg-background/95 p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] backdrop-blur">
                 <Button
                   type="button"
-                  className="w-full justify-between"
+                  size="lg"
+                  className="h-auto w-full justify-between py-4 text-lg font-semibold"
                   onClick={goToCheckout}
                   disabled={belowMinimum}
                 >
@@ -1469,22 +1535,6 @@ export function PublicMenuView({
                       </div>
                     ) : null}
 
-                    <div className="flex flex-col gap-1.5">
-                      <Label htmlFor="checkout-phone">
-                        Teléfono de contacto
-                      </Label>
-                      <Input
-                        id="checkout-phone"
-                        value={customerPhone}
-                        onChange={(event) =>
-                          setCustomerPhone(event.target.value)
-                        }
-                        placeholder="Para avisarte cuando esté listo"
-                        inputMode="tel"
-                        maxLength={30}
-                      />
-                    </div>
-
                     {orderMode === "PICKUP" && data.settings.pickupInstructions ? (
                       <p className="text-xs text-muted-foreground">
                         {data.settings.pickupInstructions}
@@ -1509,25 +1559,44 @@ export function PublicMenuView({
                   </section>
                 )}
 
+                <section className="flex flex-col gap-1.5">
+                  <Label htmlFor="checkout-phone">
+                    Teléfono de contacto{" "}
+                    <span className="text-destructive">*</span>
+                  </Label>
+                  <Input
+                    id="checkout-phone"
+                    value={customerPhone}
+                    onChange={(event) => setCustomerPhone(event.target.value)}
+                    placeholder="Para avisarte cuando esté listo"
+                    inputMode="tel"
+                    maxLength={30}
+                    required
+                    aria-required="true"
+                  />
+                </section>
+
                 <section className="flex flex-col gap-2">
                   <h3 className="text-sm font-semibold">Pago</h3>
-                  <label className="flex items-center gap-3 rounded-2xl border p-4 text-sm">
-                    <input
-                      type="radio"
-                      name="payment-method"
-                      checked={paymentMethod === "STORE"}
-                      onChange={() => setPaymentMethod("STORE")}
-                    />
-                    <BanknoteIcon className="size-5 text-muted-foreground" />
-                    <span className="flex flex-col">
-                      <span className="font-medium">
-                        Pagar al recoger/entregar
+                  {tableToken ? (
+                    <label className="flex items-center gap-3 rounded-2xl border p-4 text-sm">
+                      <input
+                        type="radio"
+                        name="payment-method"
+                        checked={paymentMethod === "STORE"}
+                        onChange={() => setPaymentMethod("STORE")}
+                      />
+                      <BanknoteIcon className="size-5 text-muted-foreground" />
+                      <span className="flex flex-col">
+                        <span className="font-medium">
+                          Pagar al recoger/entregar
+                        </span>
+                        <span className="text-xs text-muted-foreground">
+                          Efectivo o tarjeta en el negocio.
+                        </span>
                       </span>
-                      <span className="text-xs text-muted-foreground">
-                        Efectivo o tarjeta en el negocio.
-                      </span>
-                    </span>
-                  </label>
+                    </label>
+                  ) : null}
 
                   {onlinePaymentEnabled ? (
                     <label className="flex items-center gap-3 rounded-2xl border p-4 text-sm">
@@ -1548,6 +1617,41 @@ export function PublicMenuView({
                       </span>
                       <ExternalLinkIcon className="ml-auto size-4 text-muted-foreground" />
                     </label>
+                  ) : null}
+
+                  {!tableToken && data.settings.transferEnabled ? (
+                    <label className="flex items-center gap-3 rounded-2xl border p-4 text-sm">
+                      <input
+                        type="radio"
+                        name="payment-method"
+                        checked={paymentMethod === "TRANSFER"}
+                        onChange={() => setPaymentMethod("TRANSFER")}
+                      />
+                      <LandmarkIcon className="size-5 text-muted-foreground" />
+                      <span className="flex flex-col">
+                        <span className="font-medium">
+                          Transferencia bancaria
+                        </span>
+                        <span className="text-xs text-muted-foreground">
+                          CLABE {data.settings.transferClabe}
+                          {data.settings.transferBank
+                            ? ` · ${data.settings.transferBank}`
+                            : ""}
+                          {data.settings.transferAccountHolder
+                            ? ` · ${data.settings.transferAccountHolder}`
+                            : ""}
+                        </span>
+                      </span>
+                    </label>
+                  ) : null}
+
+                  {!tableToken &&
+                  !onlinePaymentEnabled &&
+                  !data.settings.transferEnabled ? (
+                    <div className="rounded-2xl border border-destructive/40 bg-destructive/10 p-4 text-sm text-destructive">
+                      Este negocio no tiene pagos en línea disponibles. No se
+                      pueden hacer pedidos en este momento.
+                    </div>
                   ) : null}
                 </section>
 
@@ -1583,6 +1687,9 @@ export function PublicMenuView({
                       ${checkoutTotal.toFixed(2)}
                     </span>
                   </div>
+                  <p className="text-xs text-muted-foreground">
+                    Los precios se confirman al enviar el pedido.
+                  </p>
                 </div>
 
                 {TURNSTILE_SITE_KEY ? (
@@ -1602,12 +1709,16 @@ export function PublicMenuView({
 
                 <Button
                   type="submit"
-                  className="w-full justify-between"
+                  size="lg"
+                  className="h-auto w-full justify-between py-4 text-lg font-semibold"
                   disabled={
                     submitting ||
                     cart.length === 0 ||
                     belowMinimum ||
-                    !canOrder
+                    !canOrder ||
+                    (!tableToken &&
+                      !onlinePaymentEnabled &&
+                      !data.settings.transferEnabled)
                   }
                 >
                   <span>{tableToken ? "Enviar comanda" : "Hacer el pedido"}</span>
@@ -1811,21 +1922,21 @@ function FeaturedCard({
         onClick={() => onOpen(item)}
         className="mt-2 flex w-full flex-col items-start gap-1 text-left"
       >
-        <span className="line-clamp-2 text-sm font-semibold leading-snug">
+        <span className="line-clamp-2 text-base font-semibold leading-snug">
           {item.name}
         </span>
 
         {hasOffer ? (
           <span className="flex items-baseline gap-1.5">
-            <span className="text-xs font-normal whitespace-nowrap text-primary tabular-nums">
+            <span className="text-sm font-normal whitespace-nowrap tabular-nums">
               ${item.price.toFixed(2)}
             </span>
-            <span className="text-xs whitespace-nowrap text-muted-foreground line-through tabular-nums">
+            <span className="text-sm whitespace-nowrap text-muted-foreground line-through tabular-nums">
               ${item.originalPrice!.toFixed(2)}
             </span>
           </span>
         ) : (
-          <span className="text-xs font-normal tabular-nums">
+          <span className="text-sm font-normal tabular-nums">
             ${item.price.toFixed(2)}
           </span>
         )}
@@ -1863,13 +1974,13 @@ function ArticleGeneralCard({
   const percent = discountPercentFor(item)
 
   return (
-    <div className="articulo-general flex items-center gap-0">
+    <div className="articulo-general flex items-center gap-2">
       <button
         type="button"
         onClick={() => onOpen(item)}
         className="flex min-w-0 flex-1 flex-col items-start gap-0 text-left"
       >
-        <span className="mb-1 flex flex-wrap items-center gap-1.5 text-sm font-semibold leading-snug">
+        <span className="mb-1 flex flex-wrap items-center gap-1.5 text-base font-semibold leading-snug">
           {item.name}
           {item.isSoldOut ? (
             <Badge variant="secondary">Agotado</Badge>
@@ -1877,17 +1988,11 @@ function ArticleGeneralCard({
         </span>
 
         <span className="flex flex-wrap items-baseline gap-2">
-          <span
-            className={
-              hasOffer
-                ? "text-xs font-normal text-primary tabular-nums"
-                : "text-xs font-normal tabular-nums"
-            }
-          >
+          <span className="text-sm font-normal tabular-nums">
             ${item.price.toFixed(2)}
           </span>
           {hasOffer ? (
-            <span className="text-xs text-muted-foreground line-through tabular-nums">
+            <span className="text-sm text-muted-foreground line-through tabular-nums">
               ${item.originalPrice!.toFixed(2)}
             </span>
           ) : null}
@@ -1900,7 +2005,7 @@ function ArticleGeneralCard({
         ) : null}
 
         {item.description ? (
-          <span className="line-clamp-2 text-xs leading-[1.4] text-muted-foreground">
+          <span className="line-clamp-2 text-sm leading-[1.5] text-muted-foreground">
             {item.description}
           </span>
         ) : null}

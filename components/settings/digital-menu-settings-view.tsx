@@ -384,7 +384,7 @@ export function DigitalMenuSettingsView({
           </div>
           <ToggleRow
             label="Permitir registro de clientes"
-            description="Habilita /mi/registro y la creación de cuentas de comensal."
+            description="Habilita /mi/register y la creación de cuentas de comensal."
             checked={settings.registrationEnabled}
             onChange={(registrationEnabled) =>
               setSettings({ ...settings, registrationEnabled })

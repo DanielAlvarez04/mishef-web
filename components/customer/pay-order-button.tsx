@@ -38,7 +38,7 @@ export function PayOrderButton({ token }: { token: string }) {
         return
       }
 
-      toast.error("El link de pago no está disponible. Paga al recoger o entregar.")
+      toast.error("No se pudo generar el link de pago. Intenta de nuevo.")
     } catch {
       toast.error("No se pudo contactar con Mercado Pago")
     } finally {

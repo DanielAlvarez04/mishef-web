@@ -82,12 +82,15 @@ const MODE_CONTENT: Record<
 
 function serviceLabel(
   channel: OrderChannel | null | undefined,
-  tableNumber: string | null
+  tableNumber: string | null,
+  isTakeaway: boolean
 ) {
   if (tableNumber) return `Mesa ${tableNumber}`
-  if (channel === "COUNTER") return "Mostrador"
+  if (channel === "DELIVERY") return "A domicilio"
   if (channel === "PHONE") return "Drive-Thru"
-  if (channel === "DELIVERY") return "Domicilio"
+  if (channel === "COUNTER") {
+    return isTakeaway ? "Para llevar" : "Mostrador"
+  }
 
   return "Mesa"
 }
@@ -205,6 +208,7 @@ function ItemsCollapsible({ items }: { items: GroupedServiceItem[] }) {
 function ItemHeading({
   channel,
   tableNumber,
+  isTakeaway,
   ticketNumber,
   prioritized,
   paid,
@@ -218,6 +222,7 @@ function ItemHeading({
 }: {
   channel: OrderChannel | null | undefined
   tableNumber: string | null
+  isTakeaway: boolean
   ticketNumber?: number | null
   prioritized?: boolean
   paid?: boolean
@@ -240,7 +245,7 @@ function ItemHeading({
             className="size-4 shrink-0 text-muted-foreground"
           />
           <span className="shrink-0 text-sm font-medium">
-            {serviceLabel(channel, tableNumber)}
+            {serviceLabel(channel, tableNumber, isTakeaway)}
           </span>
           {ticket ? (
             <span className="shrink-0 text-xs text-muted-foreground">
@@ -339,6 +344,7 @@ function PendingOrderItem({
       <ItemHeading
         channel={order.channel}
         tableNumber={order.tableNumber}
+        isTakeaway={order.isTakeaway}
         ticketNumber={order.ticketNumber}
         paid={paid}
         amount={money(paid ? Number(order.total) : balance)}
@@ -419,6 +425,7 @@ function ClosedTipItem({
       <ItemHeading
         channel={order.channel}
         tableNumber={order.tableNumber}
+        isTakeaway={order.isTakeaway}
         ticketNumber={order.ticketNumber}
         badge="Cerrada"
         secondary={secondary}
@@ -466,7 +473,7 @@ function KitchenReadyItem({
               className="size-4 shrink-0 text-muted-foreground"
             />
             <span className="shrink-0 text-sm font-medium">
-              {serviceLabel(item.channel, item.tableNumber)}
+              {serviceLabel(item.channel, item.tableNumber, item.isTakeaway)}
             </span>
             {ticketCode(item.ticketNumber) ? (
               <span className="shrink-0 text-xs text-muted-foreground">
@@ -559,6 +566,7 @@ function ReadyRoundItem({
       <ItemHeading
         channel={round.order.channel}
         tableNumber={round.order.tableNumber}
+        isTakeaway={round.order.isTakeaway}
         ticketNumber={round.order.ticketNumber}
         onEdit={() => onEdit(round.order.id)}
         editDisabled={round.order.status !== "OPEN"}
@@ -665,6 +673,7 @@ function KitchenRoundItem({
       <ItemHeading
         channel={round.order.channel}
         tableNumber={round.order.tableNumber}
+        isTakeaway={round.order.isTakeaway}
         ticketNumber={round.order.ticketNumber}
         prioritized={round.prioritized}
         onEdit={() => onEdit(round.order.id)}
