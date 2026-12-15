@@ -14,6 +14,10 @@ const OAUTH_ERRORS: Record<string, string> = {
     "Las cuentas del equipo deben entrar por el subdominio de su negocio. Pide la dirección a tu administrador.",
   google_unverified_email:
     "Google no ha verificado ese correo, así que no podemos iniciar sesión.",
+  google_customer_blocked:
+    "Tu cuenta de cliente en este negocio está bloqueada. Habla con el negocio.",
+  google_customer_failed:
+    "No pudimos iniciar sesión con Google como cliente del negocio. Intenta de nuevo.",
 }
 
 /** Mensaje legible para los códigos que devuelve el callback de Google. */

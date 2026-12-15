@@ -6,6 +6,7 @@ import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { toast } from "sonner"
 
+import { GoogleLoginButton } from "@/components/google-login-button"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -15,9 +16,14 @@ const TURNSTILE_SITE_KEY = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY
 
 interface CustomerAuthFormProps {
   mode: "login" | "register"
+  /** Slug del negocio para el flujo de Google en el subdominio. */
+  tenantSlug?: string
 }
 
-export function CustomerAuthForm({ mode }: CustomerAuthFormProps) {
+export function CustomerAuthForm({
+  mode,
+  tenantSlug,
+}: CustomerAuthFormProps) {
   const router = useRouter()
   const [loading, setLoading] = React.useState(false)
   const [error, setError] = React.useState<string | null>(null)
@@ -228,6 +234,19 @@ export function CustomerAuthForm({ mode }: CustomerAuthFormProps) {
             ? "Crear mi cuenta"
             : "Entrar"}
       </Button>
+
+      {!isRegister && tenantSlug ? (
+        <>
+          <div className="flex items-center gap-3">
+            <span className="h-px flex-1 bg-border" />
+            <span className="text-xs uppercase tracking-wide text-muted-foreground">
+              o
+            </span>
+            <span className="h-px flex-1 bg-border" />
+          </div>
+          <GoogleLoginButton tenant={tenantSlug} />
+        </>
+      ) : null}
 
       <p className="text-center text-sm text-muted-foreground">
         {isRegister ? (
