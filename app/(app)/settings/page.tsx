@@ -16,6 +16,7 @@ import { BranchesCard } from "@/components/settings/branches-card"
 import { PosDevicesCard } from "@/components/settings/pos-devices-card"
 import { PosDisplaysCard } from "@/components/settings/pos-displays-card"
 import { PosPinCard } from "@/components/settings/pos-pin-card"
+import { ModulesCard } from "@/components/settings/modules-card"
 import { FiscalCard } from "@/components/settings/fiscal-card"
 import { MercadoPagoCard } from "@/components/settings/mercadopago-card"
 import { CoreOptionGroupsCard } from "@/components/settings/core-option-groups-card"
@@ -47,6 +48,7 @@ import {
   type IngredientCategory,
   type OptionGroupPreset,
 } from "@/lib/catalog"
+import { getEffectiveFeatures } from "@/lib/features-server"
 import { isAdmin, requireUser } from "@/lib/session"
 import type { FiscalProfile } from "@/lib/fiscal"
 import type { IntelConfig } from "@/lib/intel"
@@ -199,6 +201,7 @@ export default async function SettingsPage({
   const mpNotice = mercadoPagoNotice(mp)
   const passwordRequired = first(params.password) === "required"
   const admin = isAdmin(user)
+  const features = await getEffectiveFeatures()
 
   const organizationResponse = await apiFetch("/organizations/current")
   const organization = organizationResponse.ok
@@ -379,7 +382,7 @@ export default async function SettingsPage({
 
             <SessionCard sessions={sessions} />
 
-            <PosPinCard />
+            {!admin ? <PosPinCard /> : null}
           </>
         }
         business={
@@ -447,6 +450,10 @@ export default async function SettingsPage({
               branches={branches}
               canManage={admin}
             />
+
+            <PosPinCard />
+
+            <ModulesCard features={features} canManage={admin} />
           </>
         }
         salon={

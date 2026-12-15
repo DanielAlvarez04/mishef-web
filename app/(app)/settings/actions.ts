@@ -1,5 +1,6 @@
 "use server"
 
+import { revalidatePath } from "next/cache"
 import { cookies } from "next/headers"
 
 import { BRANCH_COOKIE } from "@/lib/api"
@@ -16,6 +17,30 @@ function text(formData: FormData, key: string): string | undefined {
   if (typeof value !== "string") return undefined
   const trimmed = value.trim()
   return trimmed === "" ? undefined : trimmed
+}
+
+/** Activa/desactiva un módulo del negocio desde Configuración → Negocio. */
+export async function setOrganizationModule(
+  key: string,
+  enabled: boolean
+): Promise<ActionResult<Record<string, boolean>>> {
+  if (!key || typeof enabled !== "boolean") {
+    return { ok: false, message: "Módulo inválido" }
+  }
+
+  const result = await mutateApi<Record<string, boolean>>(
+    "/features/modules",
+    "PATCH",
+    { key, enabled },
+    ["/settings", "/dashboard"]
+  )
+
+  if (result.ok) {
+    // El sidebar y las rutas protegidas viven en el layout de `(app)`.
+    revalidatePath("/", "layout")
+  }
+
+  return result
 }
 
 /** Activa/desactiva todas las categorías core de inventario. */

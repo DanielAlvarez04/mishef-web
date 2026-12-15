@@ -85,6 +85,21 @@ export const FEATURE_KEYS = new Set(
   FEATURE_CATALOG.map((feature) => feature.key)
 )
 
+/**
+ * Funciones fijas que no se muestran como módulos activables: apagarlas
+ * dejaría al negocio sin panel, sin Configuración o sin gestión de usuarios.
+ */
+export const PROTECTED_FEATURE_KEYS = new Set([
+  "dashboard",
+  "settings",
+  "users",
+])
+
+/** Módulos que el negocio puede activar o desactivar después del onboarding. */
+export const MODULE_FEATURES = FEATURE_CATALOG.filter(
+  (feature) => !PROTECTED_FEATURE_KEYS.has(feature.key)
+)
+
 export function isFeatureKey(value: string): value is FeatureKey {
   return FEATURE_KEYS.has(value)
 }
