@@ -623,6 +623,7 @@ function SortablePresentationRow({
           placeholder={suggestedName}
           className="min-w-0 sm:w-64"
           disabled={disabled}
+          onFocus={() => setOpen(true)}
           onChange={(event) =>
             update({ name: event.target.value, linkedName: false })
           }
@@ -690,6 +691,7 @@ function SortablePresentationRow({
               </InputGroupAddon>
               <InputGroupInput
                 id={`presentation-price-${row.key}`}
+                aria-label="Precio de la presentación"
                 type="number"
                 min="0"
                 step="0.01"

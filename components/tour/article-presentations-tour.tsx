@@ -18,9 +18,18 @@ import {
 const ARTICLES_TAB = '[data-tour="catalog-tab-articles"]'
 const SEARCH = "#articles-search"
 const EDIT_ARTICLE = 'button[aria-label="Editar Enchiladas verdes"]'
-const MULTIPLE = "#product-multiple"
+// Base UI pone el `id` en el checkbox oculto del Switch; el elemento visible
+// (y clickeable) es el span con role="switch".
+const MULTIPLE =
+  '[data-tour="product-multiple-toggle"], [data-slot="switch"][aria-labelledby="product-multiple-label"]'
 const PRODUCT_NAME = "#product-name"
 const SAVE = '[data-tour="product-save"]'
+
+type PresentationTourData = {
+  transition?: boolean
+  /** Valida el paso actual al pulsar «Siguiente» (no solo Enter). */
+  validateNext?: () => string | null
+}
 
 function presentationName(index: number): Element | null {
   return (
@@ -44,6 +53,72 @@ function priceValue(index: number): number {
   )[index]
 
   return Number(input?.value ?? 0)
+}
+
+function searchError(): string | null {
+  const input = document.querySelector<HTMLInputElement>(SEARCH)
+  const value = input?.value.trim().toLowerCase() ?? ""
+
+  return value.includes("enchiladas verdes")
+    ? null
+    : "Escribe “Enchiladas verdes” para buscar el artículo.";
+}
+
+function productNameError(): string | null {
+  const input = document.querySelector<HTMLInputElement>(PRODUCT_NAME)
+  const value = input?.value.trim() ?? ""
+
+  return value === "Enchiladas"
+    ? null
+    : "Escribe exactamente “Enchiladas”.";
+}
+
+function presentationNameError(
+  index: number,
+  expected: string,
+  message: string
+): string | null {
+  const input = document.querySelectorAll<HTMLInputElement>(
+    'input[aria-label="Nombre de la presentación"]'
+  )[index]
+  const value = input?.value.trim().toLowerCase() ?? ""
+
+  return value === expected ? null : message;
+}
+
+function firstPriceError(): string | null {
+  return priceValue(0) > 0
+    ? null
+    : "Escribe un precio mayor a 0 para verdes.";
+}
+
+function secondPriceError(): string | null {
+  const primero = priceValue(0);
+  const segundo = priceValue(1);
+
+  return segundo > 0 && primero > 0 && segundo !== primero
+    ? null
+    : "El precio de suizas debe ser mayor a 0 y distinto al de verdes.";
+}
+
+/** Avance por Enter compartido por los pasos de captura del tour. */
+function advanceOnEnter(
+  validate: () => string | null
+): NonNullable<Exclude<DriveStep["advanceOn"], string | string[] | false>> {
+  return {
+    event: "keydown",
+    when: (_element, _step, { event, driver }) => {
+      if (!(event instanceof KeyboardEvent) || event.key !== "Enter") {
+        return false
+      }
+
+      const error = validate();
+      if (!error) return true;
+
+      driver.nudge(error);
+      return false;
+    },
+  };
 }
 
 function brand(popover: PopoverDOM) {
@@ -115,10 +190,11 @@ export function ArticlePresentationsTour({ enabled }: { enabled: boolean }) {
               return value.includes("enchiladas verdes")
             },
           },
+          data: { validateNext: searchError } satisfies PresentationTourData,
           popover: {
             title: "Busca el artículo",
-            description: "Filtra la lista para encontrar el que creaste.",
-            instruction: "Escribe <b>Enchiladas verdes</b>.",
+            description:
+              "Filtra la lista para encontrar el que creaste. <b>Escribe «Enchiladas verdes» y toca Siguiente.</b>",
           },
         },
         {
@@ -155,135 +231,97 @@ export function ArticlePresentationsTour({ enabled }: { enabled: boolean }) {
           element: PRODUCT_NAME,
           waitForElement: 4000,
           focus: "element",
-          advanceOn: {
-            event: "keydown",
-            when: (element, _step, { event, driver: activeDriver }) => {
-              if (!(event instanceof KeyboardEvent) || event.key !== "Enter") {
-                return false
-              }
-
-              const value =
-                element instanceof HTMLInputElement
-                  ? element.value.trim()
-                  : ""
-
-              if (value === "Enchiladas") return true
-
-              activeDriver.nudge("Escribe exactamente “Enchiladas”.")
-              return false
-            },
-          },
+          advanceOn: advanceOnEnter(productNameError),
+          data: { validateNext: productNameError } satisfies PresentationTourData,
           popover: {
             title: "Renombra el artículo",
-            description: "El nombre anterior era temporal.",
-            instruction: "Escribe <b>Enchiladas</b> y pulsa Enter.",
+            description:
+              "El nombre anterior era temporal. <b>Escribe «Enchiladas» y toca Siguiente o pulsa Enter.</b>",
           },
         },
         {
           element: (() => presentationName(0)) as () => Element,
           waitForElement: 4000,
           focus: "element",
-          advanceOn: {
-            event: "keydown",
-            when: (element, _step, { event, driver: activeDriver }) => {
-              if (!(event instanceof KeyboardEvent) || event.key !== "Enter") {
-                return false
-              }
-
-              const value =
-                element instanceof HTMLInputElement
-                  ? element.value.trim().toLowerCase()
-                  : ""
-
-              if (value === "verdes") return true
-
-              activeDriver.nudge("Escribe “verdes” en la primera presentación.")
-              return false
-            },
-          },
+          advanceOn: advanceOnEnter(() =>
+            presentationNameError(
+              0,
+              "verdes",
+              "Escribe “verdes” en la primera presentación."
+            )
+          ),
+          data: {
+            validateNext: () =>
+              presentationNameError(
+                0,
+                "verdes",
+                "Escribe “verdes” en la primera presentación."
+              ),
+          } satisfies PresentationTourData,
           popover: {
             title: "Presentación verdes",
-            instruction: "Escribe <b>verdes</b> y pulsa Enter.",
+            description:
+              "Escribe <b>verdes</b> y toca Siguiente o pulsa Enter.",
           },
         },
         {
           element: (() => presentationName(1)) as () => Element,
           waitForElement: 4000,
           focus: "element",
-          advanceOn: {
-            event: "keydown",
-            when: (element, _step, { event, driver: activeDriver }) => {
-              if (!(event instanceof KeyboardEvent) || event.key !== "Enter") {
-                return false
-              }
-
-              const value =
-                element instanceof HTMLInputElement
-                  ? element.value.trim().toLowerCase()
-                  : ""
-
-              if (value === "suizas") return true
-
-              activeDriver.nudge("Escribe “suizas” en la segunda presentación.")
-              return false
-            },
-          },
+          advanceOn: advanceOnEnter(() =>
+            presentationNameError(
+              1,
+              "suizas",
+              "Escribe “suizas” en la segunda presentación."
+            )
+          ),
+          data: {
+            validateNext: () =>
+              presentationNameError(
+                1,
+                "suizas",
+                "Escribe “suizas” en la segunda presentación."
+              ),
+          } satisfies PresentationTourData,
           popover: {
             title: "Presentación suizas",
-            instruction: "Escribe <b>suizas</b> y pulsa Enter.",
+            description:
+              "Escribe <b>suizas</b> y toca Siguiente o pulsa Enter.",
           },
         },
         {
           element: (() => presentationPrice(0)) as () => Element,
           waitForElement: 4000,
-          advanceOn: {
-            event: "blur",
-            when: (_element, _step, { driver: activeDriver }) => {
-              if (priceValue(0) > 0) return true
-
-              activeDriver.nudge("Escribe un precio mayor a 0 para verdes.")
-              return false
-            },
-          },
+          focus: "element",
+          advanceOn: advanceOnEnter(firstPriceError),
+          data: { validateNext: firstPriceError } satisfies PresentationTourData,
           popover: {
             title: "Precio de verdes",
-            description: "Escribe el precio y sal del campo.",
-            instruction: "Escribe el precio de <b>verdes</b> y sal del campo.",
+            description:
+              "Escribe el precio de <b>verdes</b> y toca Siguiente o pulsa Enter.",
           },
         },
         {
           element: (() => presentationPrice(1)) as () => Element,
           waitForElement: 4000,
-          advanceOn: {
-            event: "blur",
-            when: (_element, _step, { driver: activeDriver }) => {
-              const primero = priceValue(0)
-              const segundo = priceValue(1)
-
-              if (segundo > 0 && primero > 0 && segundo !== primero) {
-                return true
-              }
-
-              activeDriver.nudge(
-                "El precio de suizas debe ser mayor a 0 y distinto al de verdes."
-              )
-              return false
-            },
-          },
+          focus: "element",
+          advanceOn: advanceOnEnter(secondPriceError),
+          data: { validateNext: secondPriceError } satisfies PresentationTourData,
           popover: {
             title: "Precio de suizas",
-            description: "Debe ser distinto al de verdes.",
-            instruction: "Escribe el precio de <b>suizas</b> y sal del campo.",
+            description:
+              "Debe ser distinto al de verdes. Escribe el precio de <b>suizas</b> y toca Siguiente o pulsa Enter.",
           },
         },
         {
           element: SAVE,
           waitForElement: 4000,
           advanceOn: "click",
+          data: { transition: true } satisfies PresentationTourData,
           popover: {
             title: "Guarda los cambios",
-            description: "Renombramos el artículo y agregamos las presentaciones.",
-            instruction: "Toca <b>Guardar artículo</b>.",
+            description:
+              "Renombramos el artículo y agregamos las presentaciones. Toca <b>Guardar artículo</b> o usa Siguiente.",
           },
         },
         {
@@ -316,7 +354,19 @@ export function ArticlePresentationsTour({ enabled }: { enabled: boolean }) {
         closeBtnLabel: "Cerrar",
         onPopoverRender: brand,
         onNextClick: (_element, step, { driver: activeDriver }) => {
-          const data = step.data as { transition?: boolean } | undefined
+          const data = step.data as PresentationTourData | undefined
+
+          if (data?.validateNext) {
+            const error = data.validateNext()
+
+            if (error) {
+              activeDriver.nudge(error)
+              return
+            }
+
+            activeDriver.moveNext()
+            return
+          }
 
           if (!data?.transition) {
             activeDriver.moveNext()

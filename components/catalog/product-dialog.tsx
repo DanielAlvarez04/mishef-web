@@ -3116,6 +3116,7 @@ export function ProductDialog({
                     </div>
                     <Switch
                       id="product-multiple"
+                      data-tour="product-multiple-toggle"
                       checked={multiple}
                       disabled={form.pending}
                       onCheckedChange={handleMultipleChange}

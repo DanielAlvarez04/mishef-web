@@ -88,6 +88,21 @@ function hasSelectedCategory(): boolean {
   )
 }
 
+/**
+ * Error de validación del nombre del artículo del tour.
+ *
+ * Devuelve `null` cuando el valor es válido. Se comparte entre Enter y el
+ * botón «Siguiente» para que ambos funcionen igual en tablet y teléfono.
+ */
+function productNameError(): string | null {
+  const input = document.querySelector<HTMLInputElement>("#product-name")
+  const value = input?.value.trim() ?? ""
+
+  return value === "Enchiladas verdes"
+    ? null
+    : "Escribe exactamente “Enchiladas verdes”.";
+}
+
 function clearTourParam() {
   const url = new URL(window.location.href)
 
@@ -524,7 +539,7 @@ export function FirstArticleTour({
               focus: "element",
               advanceOn: {
                 event: "keydown",
-                when: (element, _step, { event, driver }) => {
+                when: (_element, _step, { event, driver }) => {
                   if (
                     !(event instanceof KeyboardEvent) ||
                     event.key !== "Enter"
@@ -532,14 +547,10 @@ export function FirstArticleTour({
                     return false
                   }
 
-                  const value =
-                    element instanceof HTMLInputElement
-                      ? element.value.trim()
-                      : ""
+                  const error = productNameError()
+                  if (!error) return true
 
-                  if (value === "Enchiladas verdes") return true
-
-                  driver.nudge("Escribe exactamente “Enchiladas verdes”.")
+                  driver.nudge(error)
                   return false
                 },
               },
@@ -551,9 +562,8 @@ export function FirstArticleTour({
               } satisfies TourStepData,
               popover: {
                 title: "Ponle nombre",
-                description: "Escribe el nombre como lo verá el cliente.",
-                instruction:
-                  "Escribe <b>Enchiladas verdes</b> y pulsa Enter.",
+                description:
+                  "Escribe el nombre como lo verá el cliente. <b>Escribe «Enchiladas verdes» y toca Siguiente o pulsa Enter.</b>",
                 side: "top",
               },
             },
@@ -739,6 +749,19 @@ export function FirstArticleTour({
           },
           onNextClick: (_element, step, { driver: activeDriver }) => {
             const data = stepData(step)
+
+            // Pasos de captura: «Siguiente» valida igual que la tecla Enter.
+            if (data?.id === "product-name") {
+              const error = productNameError()
+
+              if (error) {
+                activeDriver.nudge(error)
+                return
+              }
+
+              advanceToNext(step, activeDriver)
+              return
+            }
 
             if (data?.action) {
               // El avance viene de la acción de la app o del clic del propio
