@@ -7875,7 +7875,7 @@ function AddItemDialog({
           ) : null}
         </DialogHeader>
 
-        <div className="@container flex flex-col gap-4">
+        <div className="flex flex-col gap-4">
           {splitByGuest ? (
             <fieldset className="min-w-0 rounded-lg border border-dashed px-2 pt-1 pb-2">
               <legend className="px-1 text-[10px] font-medium text-muted-foreground">
@@ -7920,7 +7920,7 @@ function AddItemDialog({
           ) : null}
 
           {variants.length > 0 ? (
-            <div className="grid grid-cols-2 gap-2 @sm:grid-cols-3">
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
               {variants.map((candidate) => {
                 const count = variantCount(config, candidate.id)
                 const selected = count > 0
@@ -8001,7 +8001,7 @@ function AddItemDialog({
               })}
             </div>
           ) : (
-            <div className="grid grid-cols-1 gap-2 @sm:grid-cols-3">
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
               <div
                 className={cn(
                   "flex flex-col overflow-hidden rounded-xl border bg-card transition-shadow",
