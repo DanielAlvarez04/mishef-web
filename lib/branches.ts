@@ -15,6 +15,8 @@ import type { TablePickerView } from "./tables"
 export const MAX_ACTIVE_BRANCHES = 5
 export const RECOMMENDED_USERS_PER_BRANCH = 15
 
+export type CashMode = "SHARED" | "PER_CASHIER"
+
 export interface Branch {
   id: string
   name: string
@@ -25,6 +27,8 @@ export interface Branch {
   defaultTipPercent?: number
   /** Vista que abre el selector de mesas del POS. */
   tablePickerView?: TablePickerView
+  /** Caja compartida por sucursal o una caja independiente por cajero. */
+  cashMode?: CashMode
   userCount?: number
   createdAt?: string
 }

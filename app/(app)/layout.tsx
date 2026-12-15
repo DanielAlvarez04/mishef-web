@@ -169,6 +169,11 @@ export default async function AppLayout({
   const verifyReminderSnoozed =
     cookieStore.get(VERIFY_SNOOZE_COOKIE)?.value === user.id
 
+  // Cambio rápido de usuario: disponible en cualquier dispositivo y cuenta
+  // con sesión normal. Las sesiones de soporte y de plataforma quedan fuera.
+  const quickSwitchEnabled =
+    !platformMode && !user.isPlatformAdmin && !user.impersonation
+
   return (
     <CurrencyProvider currency={user.organizationCurrency}>
       <OfflineProvider userId={user.id}>
@@ -214,6 +219,8 @@ export default async function AppLayout({
               }
               showClock={!platformMode && isFeatureEnabled(features, "attendance")}
               intelUnread={intelUnread}
+              quickSwitchEnabled={quickSwitchEnabled}
+              currentUserId={user.id}
             />
             {!user.isPlatformAdmin &&
             user.email &&

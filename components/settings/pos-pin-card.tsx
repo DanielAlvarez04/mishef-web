@@ -18,7 +18,8 @@ import { Input } from "@/components/ui/input"
 import { setMyPosPin } from "@/lib/pos-device-actions"
 
 /**
- * PIN personal para entrar a la caja en una tablet vinculada.
+ * PIN personal para el cambio rápido de usuario, entrar a la caja en una
+ * tablet vinculada y registrar checadas.
  *
  * El PIN pertenece a la membresía del negocio, no a la cuenta global: dos
  * negocios pueden tener PINs distintos para la misma persona.
@@ -49,7 +50,7 @@ export function PosPinCard() {
         return
       }
 
-      toast.success("PIN de caja guardado")
+      toast.success("PIN de acceso rápido guardado")
       setPin("")
       setConfirmation("")
     } finally {
@@ -60,11 +61,11 @@ export function PosPinCard() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>PIN de caja y checador</CardTitle>
+        <CardTitle>PIN de acceso rápido</CardTitle>
         <CardDescription>
-          Con este PIN entras al punto de venta desde una tablet o computadora
-          vinculada, sin escribir tu contraseña, y registras tus checadas en el
-          checador.
+          Con este PIN puedes cambiar rápido de usuario en cualquier
+          dispositivo, entrar al punto de venta desde una tablet vinculada sin
+          escribir tu contraseña y registrar tus checadas en el checador.
         </CardDescription>
         <CardAction>
           <KeyRoundIcon

@@ -265,6 +265,11 @@ export function BranchesCard({
                     <Badge variant={branch.isActive ? "secondary" : "outline"}>
                       {branch.isActive ? "Activa" : "Inactiva"}
                     </Badge>
+                    <Badge variant="outline">
+                      {branch.cashMode === "PER_CASHIER"
+                        ? "Caja por cajero"
+                        : "Caja compartida"}
+                    </Badge>
                   </div>
                   {branch.address || branch.phone ? (
                     <span className="truncate text-xs text-muted-foreground">

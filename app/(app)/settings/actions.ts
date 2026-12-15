@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache"
 import { cookies } from "next/headers"
 
 import { BRANCH_COOKIE } from "@/lib/api"
+import type { CashMode } from "@/lib/branches"
 import type { UnitCode } from "@/lib/catalog"
 import { CORE_PRODUCT_GROUPS } from "@/lib/core-products"
 import { isSupportedCurrency } from "@/lib/currency-config"
@@ -230,7 +231,12 @@ export async function setOrganizationServiceTypes(
   )
 }
 
-const BRANCH_PATHS = ["/settings", "/users", "/pos"]
+const BRANCH_PATHS = ["/settings", "/users", "/pos", "/reports"]
+
+/** Valida el modo de caja recibido desde un formulario o payload parcial. */
+function isCashMode(value: unknown): value is CashMode {
+  return value === "SHARED" || value === "PER_CASHIER"
+}
 
 export interface CoreInventorySyncResult {
   created: string[]
@@ -293,9 +299,14 @@ export async function createBranch(
   formData: FormData
 ): Promise<ActionResult> {
   const name = text(formData, "name")
+  const cashMode = text(formData, "cashMode")
 
   if (!name || name.length < 2) {
     return { ok: false, message: "Escribe el nombre de la sucursal." }
+  }
+
+  if (cashMode !== undefined && !isCashMode(cashMode)) {
+    return { ok: false, message: "Modo de caja inválido." }
   }
 
   return mutateApi(
@@ -306,6 +317,7 @@ export async function createBranch(
       address: text(formData, "address") ?? "",
       phone: text(formData, "phone") ?? "",
       defaultTipPercent: Number(formData.get("defaultTipPercent") ?? 0),
+      ...(cashMode ? { cashMode } : {}),
     },
     BRANCH_PATHS
   )
@@ -318,6 +330,7 @@ export interface BranchUpdateInput {
   phone?: string
   defaultTipPercent?: number
   tablePickerView?: TablePickerView
+  cashMode?: CashMode
   isActive?: boolean
 }
 
@@ -333,6 +346,10 @@ export async function updateBranch(
 
   if (name !== undefined && name.length < 2) {
     return { ok: false, message: "Escribe el nombre de la sucursal." }
+  }
+
+  if (input.cashMode !== undefined && !isCashMode(input.cashMode)) {
+    return { ok: false, message: "Modo de caja inválido." }
   }
 
   return mutateApi(

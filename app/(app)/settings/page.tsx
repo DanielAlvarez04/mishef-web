@@ -13,6 +13,7 @@ import { ServiceTypesCard } from "@/components/settings/service-types-card"
 import { SalonSettings } from "@/components/settings/salon-settings"
 import { IntelCard } from "@/components/settings/intel-card"
 import { BranchesCard } from "@/components/settings/branches-card"
+import { CashSettingsCard } from "@/components/settings/cash-settings-card"
 import { PosDevicesCard } from "@/components/settings/pos-devices-card"
 import { PosDisplaysCard } from "@/components/settings/pos-displays-card"
 import { PosPinCard } from "@/components/settings/pos-pin-card"
@@ -438,6 +439,8 @@ export default async function SettingsPage({
               subscription={subscription}
               createRequested={createRequested}
             />
+
+            <CashSettingsCard branches={branches} canManage={admin} />
 
             <PosDevicesCard
               devices={posDevices}

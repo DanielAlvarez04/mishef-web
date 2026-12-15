@@ -22,15 +22,20 @@ export async function revokePosDevice(id: string): Promise<ActionResult> {
   return mutateApi(`/pos/devices/${id}`, "DELETE", undefined, POS_PATHS)
 }
 
-/** Define o cambia mi PIN de caja. */
+/** Define o cambia mi PIN de acceso rápido. */
 export async function setMyPosPin(pin: string): Promise<ActionResult> {
-  return mutateApi("/pos/pin", "PUT", { pin }, POS_PATHS)
+  return mutateApi("/auth/quick-switch/pin", "PUT", { pin }, POS_PATHS)
 }
 
-/** ADMIN: define el PIN de otro miembro del negocio. */
+/** ADMIN: define el PIN de acceso rápido de otro miembro del negocio. */
 export async function setUserPosPin(
   userId: string,
   pin: string
 ): Promise<ActionResult> {
-  return mutateApi(`/pos/pin/${userId}`, "PUT", { pin }, POS_PATHS)
+  return mutateApi(
+    `/auth/quick-switch/pin/${encodeURIComponent(userId)}`,
+    "PUT",
+    { pin },
+    POS_PATHS
+  )
 }

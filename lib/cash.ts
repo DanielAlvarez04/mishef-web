@@ -1,5 +1,6 @@
 /** Tipos de la caja (turnos, movimientos y reportes) de la API. */
 
+import type { CashMode } from "./branches"
 import type { Payment, PaymentMethod, PaymentStatus } from "./orders"
 
 export type CashSessionStatus = "OPEN" | "CLOSED"
@@ -28,6 +29,8 @@ export interface CashSession {
   status: CashSessionStatus
   branchId: string | null
   branchName: string | null
+  /** Modo de caja de la sucursal al momento del turno. */
+  cashMode?: CashMode
   openedAt: string
   openedBy: CashUserRef | null
   closedAt: string | null
@@ -55,6 +58,8 @@ export interface CashUserRow {
   tips: number
   count: number
   refunds: number
+  /** Efectivo cobrado (importe + propina) por este usuario. */
+  cashTotal: number
 }
 
 export interface CashSummary {
@@ -114,11 +119,33 @@ export interface CashCutPrintResult {
   message?: string
 }
 
+/** Pago incluido en el detalle de un turno, con su cuenta de origen. */
+export interface CashPayment extends Payment {
+  order?: {
+    id: string
+    tableNumber: string | null
+    channel?: string | null
+    isTakeaway?: boolean
+    status?: string | null
+    total?: string | null
+  } | null
+}
+
 export interface CashSessionPayload {
   session: CashSession | null
   summary: CashSummary | null
+  mode?: CashMode
   movements?: CashMovement[]
-  payments?: Payment[]
+  payments?: CashPayment[]
+}
+
+/** Detalle completo de un turno histórico (incluye pagos y movimientos). */
+export interface CashSessionDetail {
+  session: CashSession
+  summary: CashSummary
+  mode?: CashMode
+  movements: CashMovement[]
+  payments: CashPayment[]
 }
 
 export interface CashSessionListItem extends CashSession {

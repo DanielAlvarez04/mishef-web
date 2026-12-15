@@ -25,6 +25,7 @@ export interface PosDeviceMember {
 }
 
 export interface PosDeviceSession {
+  deviceId?: string
   organizationName: string
   branchId: string | null
   branchName: string | null

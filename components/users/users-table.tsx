@@ -460,10 +460,10 @@ export function UsersTable({
       >
         <DialogContent className="sm:max-w-sm">
           <DialogHeader>
-            <DialogTitle>PIN de caja y checador</DialogTitle>
+            <DialogTitle>PIN de acceso rápido</DialogTitle>
             <DialogDescription>
               {pinTarget
-                ? `${userName(pinTarget)} usará este PIN para desbloquear la caja y para registrar sus checadas en el checador.`
+                ? `${userName(pinTarget)} usará este PIN para cambiar rápido de usuario, desbloquear la caja y registrar sus checadas en el checador.`
                 : null}
             </DialogDescription>
           </DialogHeader>
@@ -598,7 +598,7 @@ export function UsersTable({
                   disabled={pending}
                 >
                   <KeyRoundIcon />
-                  PIN de caja
+                  PIN de acceso rápido
                 </ContextMenuItem>
                 {user.isActive ? (
                   <ContextMenuItem

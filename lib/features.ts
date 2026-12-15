@@ -20,6 +20,8 @@ export interface PlatformFeatureOrganization {
   id: string
   name: string
   slug: string
+  /** El negocio de demostración siempre tiene todas las funciones activas. */
+  isDemo?: boolean
   overrides: Record<string, boolean>
   /** Funciones activadas por los objetivos del onboarding. */
   goalFeatures?: Record<string, boolean>
@@ -95,9 +97,22 @@ export const PROTECTED_FEATURE_KEYS = new Set([
   "users",
 ])
 
+/**
+ * Funciones de Intel y sus subfunciones: solo el superadmin puede activarlas
+ * por negocio y el onboarding nunca las enciende.
+ */
+export const SUPERADMIN_ONLY_FEATURE_KEYS = new Set([
+  "intel",
+  "intel.notifications",
+  "intel.anomalies",
+  "catalog.ai",
+])
+
 /** Módulos que el negocio puede activar o desactivar después del onboarding. */
 export const MODULE_FEATURES = FEATURE_CATALOG.filter(
-  (feature) => !PROTECTED_FEATURE_KEYS.has(feature.key)
+  (feature) =>
+    !PROTECTED_FEATURE_KEYS.has(feature.key) &&
+    !SUPERADMIN_ONLY_FEATURE_KEYS.has(feature.key)
 )
 
 export function isFeatureKey(value: string): value is FeatureKey {

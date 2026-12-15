@@ -150,3 +150,22 @@ export async function getCache<T>(key: string): Promise<T | null> {
     return null
   }
 }
+
+/**
+ * Borra las copias locales de lectura (catálogo, menús y turno de caja).
+ *
+ * Se usa al cambiar de usuario en un dispositivo compartido para que el
+ * siguiente usuario no vea datos cacheados de la sesión anterior.
+ */
+export async function clearOfflineCache(): Promise<void> {
+  if (!hasIndexedDb()) return
+
+  try {
+    const db = await openDb()
+    const transaction = db.transaction(CACHE_STORE, "readwrite")
+    transaction.objectStore(CACHE_STORE).clear()
+    await transactionDone(transaction)
+  } catch {
+    // IndexedDB puede no estar disponible; no es crítico.
+  }
+}

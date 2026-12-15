@@ -10,6 +10,7 @@ import { FullscreenToggle } from "@/components/fullscreen-toggle"
 import { KitchenSoundToggle } from "@/components/kitchen/kitchen-sound-toggle"
 import { OfflineStatus } from "@/components/offline/offline-status"
 import { ModeToggle } from "@/components/mode-toggle"
+import { QuickSwitchMenu } from "@/components/pos/quick-switch-menu"
 import { Button } from "@/components/ui/button"
 import { Separator } from "@/components/ui/separator"
 import { SidebarTrigger } from "@/components/ui/sidebar"
@@ -38,11 +39,16 @@ export function SiteHeader({
   branchName,
   showClock = false,
   intelUnread,
+  quickSwitchEnabled = false,
+  currentUserId,
 }: {
   branchName?: string | null
   showClock?: boolean
   /** Si está definido, muestra la campana de la bandeja de Intel. */
   intelUnread?: number
+  /** Habilita el cambio rápido de usuario en el header. */
+  quickSwitchEnabled?: boolean
+  currentUserId?: string
 }) {
   const pathname = usePathname()
   const [kioskOpen, setKioskOpen] = React.useState(false)
@@ -68,6 +74,12 @@ export function SiteHeader({
           />
           <h1 className="text-base font-medium">{title}</h1>
           <div className="ml-auto flex items-center gap-2">
+            {quickSwitchEnabled && currentUserId ? (
+              <QuickSwitchMenu
+                enabled={quickSwitchEnabled}
+                currentUserId={currentUserId}
+              />
+            ) : null}
             {pathname.startsWith("/kitchen") ? <KitchenSoundToggle /> : null}
             <ModeToggle />
             {typeof intelUnread === "number" ? (

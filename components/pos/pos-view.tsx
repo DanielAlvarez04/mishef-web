@@ -1345,6 +1345,8 @@ export function PosView({
   const cashClosePending = cash.session
     ? offline.hasPendingCashClose(cash.session.id)
     : false
+  const cashMode = cash.mode ?? cash.session?.cashMode
+  const perCashier = cashMode === "PER_CASHIER"
   const chargeSnapshot = React.useRef(new Map<string, ChargeSummary>())
   /** El cobro se abrió desde la lista de cuentas por cobrar, no del POS. */
   const queueChargeRef = React.useRef(false)
@@ -5032,7 +5034,9 @@ export function PosView({
                           }
                           title={
                             !cash.session
-                              ? "Abre la caja para cobrar"
+                              ? perCashier
+                                ? "Abre tu caja para cobrar"
+                                : "Abre la caja para cobrar"
                               : !offline.isOnline
                                 ? "Conecta el dispositivo para cobrar y enviar"
                                 : undefined
@@ -5053,7 +5057,9 @@ export function PosView({
                       </div>
                       {!cash.session ? (
                         <p className="text-xs text-amber-700 dark:text-amber-300">
-                          Abre la caja para cobrar y enviar a cocina.
+                          {perCashier
+                            ? "Abre tu caja para cobrar y enviar a cocina."
+                            : "Abre la caja para cobrar y enviar a cocina."}
                         </p>
                       ) : null}
                       {!canConfirm ? (
@@ -5136,7 +5142,9 @@ export function PosView({
                       }
                       title={
                         !cash.session
-                          ? "Abre la caja para cobrar"
+                          ? perCashier
+                            ? "Abre tu caja para cobrar"
+                            : "Abre la caja para cobrar"
                           : cashClosePending
                             ? "Cierre de caja pendiente de sincronizar"
                             : !offline.isOnline && !canConfirm
@@ -5218,8 +5226,9 @@ export function PosView({
                     ) : null}
                     {!cash.session ? (
                       <p className="text-xs text-muted-foreground">
-                        Caja cerrada: caja o administración debe abrirla para
-                        cobrar.
+                        {perCashier
+                          ? "Caja cerrada: abre tu caja para cobrar."
+                          : "Caja cerrada: caja o administración debe abrirla para cobrar."}
                       </p>
                     ) : cashClosePending ? (
                       <p className="text-xs text-muted-foreground">
@@ -5456,14 +5465,20 @@ export function PosView({
             <DropdownMenuSubContent className="w-56">
               <DropdownMenuGroup>
                 <DropdownMenuLabel>
-                  {cash.session ? "Caja abierta" : "Caja cerrada"}
+                  {cash.session
+                    ? perCashier
+                      ? "Mi caja abierta"
+                      : "Caja abierta"
+                    : perCashier
+                      ? "Mi caja cerrada"
+                      : "Caja cerrada"}
                 </DropdownMenuLabel>
                 <DropdownMenuItem
                   disabled={Boolean(cash.session)}
                   onClick={() => setCashAction("open")}
                 >
                   <ReceiptTextIcon />
-                  Abrir caja
+                  {perCashier ? "Abrir mi caja" : "Abrir caja"}
                 </DropdownMenuItem>
                 {cash.session ? (
                   <DropdownMenuItem
@@ -5471,7 +5486,11 @@ export function PosView({
                     onClick={() => setCashAction("close")}
                   >
                     <LockIcon />
-                    {cashClosePending ? "Cierre pendiente" : "Cerrar caja"}
+                    {cashClosePending
+                      ? "Cierre pendiente"
+                      : perCashier
+                        ? "Cerrar mi caja"
+                        : "Cerrar caja"}
                   </DropdownMenuItem>
                 ) : null}
                 {cash.session ? (
@@ -5514,6 +5533,7 @@ export function PosView({
       cash.session,
       canManageCash,
       cashClosePending,
+      perCashier,
     ]
   )
 
@@ -5613,6 +5633,44 @@ export function PosView({
                 <div className="md:hidden">{mobileToolsMenu}</div>
               ) : null}
             </div>
+
+            {isPhone && canManageCash ? (
+              <div className="w-full [&>[data-slot=button]]:w-full [&_[data-slot=button-group]]:w-full [&_[data-slot=button-group]>[data-slot=button]:first-child]:flex-1">
+                <CashSessionActions
+                  session={cash.session}
+                  summary={cash.summary}
+                  canManage={canManageCash}
+                  mode={cashMode}
+                />
+              </div>
+            ) : null}
+
+            {isDesktopClient && !showComandaColumn ? (
+              <div className="flex flex-wrap gap-1.5">
+                {visibleChips.map((chip) => {
+                  const active = activeChip === chip.key
+
+                  return (
+                    <Button
+                      key={chip.key}
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className={jalapenoChipClass(active)}
+                      aria-pressed={active}
+                      data-tour={`pos-channel-${chip.key}`}
+                      disabled={Boolean(activeOrder)}
+                      onClick={() => {
+                        posCapture.noteComandaInteraction()
+                        selectChannel(chip.key)
+                      }}
+                    >
+                      {chip.label}
+                    </Button>
+                  )
+                })}
+              </div>
+            ) : null}
 
             <div className="hidden lg:block">
               <Select
@@ -5718,6 +5776,7 @@ export function PosView({
                     session={cash.session}
                     summary={cash.summary}
                     canManage={canManageCash}
+                    mode={cashMode}
                   />
                 </div>
               ) : null}
@@ -5743,7 +5802,14 @@ export function PosView({
       setShowImages,
       cash.session,
       cash.summary,
+      cashMode,
       canManageCash,
+      isDesktopClient,
+      showComandaColumn,
+      visibleChips,
+      activeChip,
+      activeOrder,
+      selectChannel,
     ]
   )
 
@@ -5803,6 +5869,7 @@ export function PosView({
                       session={cash.session}
                       summary={cash.summary}
                       canManage={canManageCash}
+                      mode={cashMode}
                     />
                   </div>
                 ) : null}
@@ -5822,6 +5889,7 @@ export function PosView({
                       size="sm"
                       className={jalapenoChipClass(active)}
                       aria-pressed={active}
+                      data-tour={`pos-channel-${chip.key}`}
                       disabled={Boolean(activeOrder)}
                       onClick={() => {
                         posCapture.noteComandaInteraction()
@@ -6272,6 +6340,7 @@ export function PosView({
               type="button"
               className="pointer-events-auto h-12 md:h-14 lg:h-10 gap-1.5 md:gap-2 lg:gap-1.5 rounded-full px-2.5 md:px-3 lg:px-2 shadow-lg shadow-black/10"
               aria-label="Ver pedido actual"
+              data-tour="pos-open-comanda"
               onClick={() => setComandaOpen(true)}
             >
               <PencilLineIcon data-icon="inline-start" className="size-4 md:size-5 lg:size-4" />
@@ -6662,6 +6731,7 @@ export function PosView({
         onActionChange={setCashAction}
         session={cash.session}
         summary={cash.summary}
+        mode={cashMode}
       />
 
       <AlertDialog

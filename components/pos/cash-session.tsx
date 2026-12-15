@@ -64,6 +64,7 @@ import {
   openCashSession,
   printCashCut,
 } from "@/lib/cash-actions"
+import type { CashMode } from "@/lib/branches"
 import { reconcilePayment } from "@/lib/payment-actions"
 import {
   CASH_MOVEMENT_LABELS,
@@ -87,17 +88,19 @@ const MOVEMENT_TYPES: CashMovementType[] = [
 /**
  * Acciones de caja para la barra del POS: apertura, cierre ciego y movimientos.
  *
- * La caja se maneja por sucursal: si no hay una abierta, el POS bloquea los
- * cobros hasta que caja o administración la abran.
+ * La caja puede ser compartida por sucursal o independiente por cajero. Si no
+ * hay una abierta para el usuario, el POS bloquea los cobros.
  */
 export function CashSessionActions({
   session,
   summary,
   canManage,
+  mode,
 }: {
   session: CashSession | null
   summary: CashSummary | null
   canManage: boolean
+  mode?: CashMode
 }) {
   const router = useRouter()
   const offline = useOfflineSync()
@@ -108,6 +111,7 @@ export function CashSessionActions({
   const closePending = session
     ? offline.hasPendingCashClose(session.id)
     : false
+  const perCashier = (mode ?? session?.cashMode) === "PER_CASHIER"
 
   if (!canManage) return null
 
@@ -122,7 +126,11 @@ export function CashSessionActions({
             onClick={() => setOpenClose(true)}
           >
             <LockIcon data-icon="inline-start" />
-            {closePending ? "Cierre pendiente" : "Cerrar caja"}
+            {closePending
+              ? "Cierre pendiente"
+              : perCashier
+                ? "Cerrar mi caja"
+                : "Cerrar caja"}
           </Button>
           <DropdownMenu>
             <DropdownMenuTrigger
@@ -161,13 +169,14 @@ export function CashSessionActions({
           onClick={() => setOpenOpen(true)}
         >
           <ReceiptTextIcon data-icon="inline-start" />
-          Abrir caja
+          {perCashier ? "Abrir mi caja" : "Abrir caja"}
         </Button>
       )}
 
       <OpenDialog
         open={openOpen}
         onOpenChange={setOpenOpen}
+        mode={mode ?? session?.cashMode}
         onDone={() => router.refresh()}
       />
       {session ? (
@@ -176,6 +185,7 @@ export function CashSessionActions({
           onOpenChange={setOpenClose}
           session={session}
           summary={summary}
+          mode={mode ?? session.cashMode}
           onDone={() => {
             if (offline.isOnline) router.refresh()
           }}
@@ -215,11 +225,13 @@ export function CashSessionDialog({
   onActionChange,
   session,
   summary,
+  mode,
 }: {
   action: CashSessionAction | null
   onActionChange: (action: CashSessionAction | null) => void
   session: CashSession | null
   summary: CashSummary | null
+  mode?: CashMode
 }) {
   const router = useRouter()
   const offline = useOfflineSync()
@@ -229,6 +241,7 @@ export function CashSessionDialog({
       <OpenDialog
         open={action === "open"}
         onOpenChange={(open) => onActionChange(open ? "open" : null)}
+        mode={mode ?? session?.cashMode}
         onDone={() => router.refresh()}
       />
       {session ? (
@@ -237,6 +250,7 @@ export function CashSessionDialog({
           onOpenChange={(open) => onActionChange(open ? "close" : null)}
           session={session}
           summary={summary}
+          mode={mode ?? session.cashMode}
           onDone={() => {
             if (offline.isOnline) router.refresh()
           }}
@@ -448,6 +462,9 @@ function CashCutDialog({
                       </span>
                       <span className="shrink-0 text-right text-muted-foreground">
                         {user.count} cobro(s) · {money(user.total)}
+                        {user.cashTotal > 0
+                          ? ` · efectivo ${money(user.cashTotal)}`
+                          : ""}
                         {user.tips > 0
                           ? ` · propinas ${money(user.tips)}`
                           : ""}
@@ -687,12 +704,15 @@ function downloadCutPdf(cutId: string) {
 function OpenDialog({
   open,
   onOpenChange,
+  mode,
   onDone,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
+  mode?: CashMode
   onDone: () => void
 }) {
+  const perCashier = mode === "PER_CASHIER"
   const [openingFloat, setOpeningFloat] = React.useState("0")
   const [pending, setPending] = React.useState(false)
 
@@ -714,7 +734,7 @@ function OpenDialog({
         return
       }
 
-      toast.success("Caja abierta")
+      toast.success(perCashier ? "Mi caja quedó abierta" : "Caja abierta")
       window.dispatchEvent(new Event(CASH_OPENED_EVENT))
       setOpeningFloat("0")
       onOpenChange(false)
@@ -728,9 +748,11 @@ function OpenDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-sm">
         <DialogHeader>
-          <DialogTitle>Abrir caja</DialogTitle>
+          <DialogTitle>{perCashier ? "Abrir mi caja" : "Abrir caja"}</DialogTitle>
           <DialogDescription>
-            Registra el fondo inicial con el que empieza el turno.
+            {perCashier
+              ? "Registra el fondo inicial de tu turno. Solo tú operarás esta caja."
+              : "Registra el fondo inicial con el que empieza el turno de la sucursal."}
           </DialogDescription>
         </DialogHeader>
 
@@ -763,7 +785,7 @@ function OpenDialog({
             disabled={pending}
           >
             {pending ? <Loader2Icon className="animate-spin" /> : null}
-            Abrir caja
+            {perCashier ? "Abrir mi caja" : "Abrir caja"}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -776,14 +798,17 @@ function CloseDialog({
   onOpenChange,
   session,
   summary,
+  mode,
   onDone,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   session: CashSession
   summary: CashSummary | null
+  mode?: CashMode
   onDone: () => void
 }) {
+  const perCashier = (mode ?? session.cashMode) === "PER_CASHIER"
   const money = useMoney()
   const router = useRouter()
   const offline = useOfflineSync()
@@ -883,10 +908,12 @@ function CloseDialog({
       const difference = Number(closed.difference ?? 0)
       const expected = Number(closed.expectedCash ?? 0)
 
+      const boxLabel = perCashier ? "Mi caja cerrada" : "Caja cerrada"
+
       toast.success(
         difference === 0
-          ? "Caja cerrada sin diferencias"
-          : `Caja cerrada · ${difference > 0 ? "sobrante" : "faltante"} de ${money(Math.abs(difference))}`,
+          ? `${boxLabel} sin diferencias`
+          : `${boxLabel} · ${difference > 0 ? "sobrante" : "faltante"} de ${money(Math.abs(difference))}`,
         {
           description: `Esperado ${money(expected)} · contado ${money(closed.countedCash ?? 0)}`,
         }
@@ -953,7 +980,9 @@ function CloseDialog({
       <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>Cerrar caja</DialogTitle>
+          <DialogTitle>
+            {perCashier ? "Cerrar mi caja" : "Cerrar caja"}
+          </DialogTitle>
           <DialogDescription>
             Cuenta el efectivo del cajón sin ver el esperado. La diferencia se
             muestra al cerrar y queda auditada.
@@ -1026,6 +1055,35 @@ function CloseDialog({
                       <span>Otros medios ({reconciliation.other.count})</span>
                       <span>{money(reconciliation.other.total)}</span>
                     </div>
+
+                    {summary && summary.byUser.length > 0 ? (
+                      <div className="flex flex-col gap-1 rounded-md border bg-background/60 p-2">
+                        <span className="text-xs font-medium">
+                          Cobros por usuario
+                        </span>
+                        <ul className="flex flex-col gap-1">
+                          {summary.byUser.map((user) => (
+                            <li
+                              key={user.userId ?? user.name}
+                              className="flex items-start justify-between gap-2 text-[11px]"
+                            >
+                              <span className="min-w-0 truncate">
+                                {user.name || user.username || "Sin usuario"}
+                              </span>
+                              <span className="shrink-0 text-right tabular-nums text-muted-foreground">
+                                {user.count} cobro(s) · {money(user.total)}
+                                {user.cashTotal > 0
+                                  ? ` · efectivo ${money(user.cashTotal)}`
+                                  : ""}
+                                {user.tips > 0
+                                  ? ` · propinas ${money(user.tips)}`
+                                  : ""}
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    ) : null}
 
                     {reconciliation.proposed ? (
                       <div
@@ -1159,7 +1217,11 @@ function CloseDialog({
             disabled={pending || pendingReviewCount > 0}
           >
             {pending ? <Loader2Icon className="animate-spin" /> : null}
-            {offline.isOnline ? "Cerrar caja" : "Guardar cierre"}
+            {offline.isOnline
+              ? perCashier
+                ? "Cerrar mi caja"
+                : "Cerrar caja"
+              : "Guardar cierre"}
           </Button>
         </DialogFooter>
       </DialogContent>

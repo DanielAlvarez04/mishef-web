@@ -8,6 +8,7 @@ import type {
   CashMovement,
   CashMovementType,
   CashReconciliation,
+  CashSessionDetail,
   CashSessionPayload,
 } from "@/lib/cash"
 
@@ -64,7 +65,25 @@ export async function createCashCut(
 export async function listCashCuts(
   sessionId: string
 ): Promise<ActionResult<CashCut[]>> {
-  return readApi<CashCut[]>(`/cash/sessions/${sessionId}/cuts`)
+  return readApi<CashCut[]>(
+    `/cash/sessions/${encodeURIComponent(sessionId)}/cuts`
+  )
+}
+
+/** Detalle completo de un turno: resumen, pagos y movimientos. */
+export async function getCashSessionDetail(
+  sessionId: string
+): Promise<ActionResult<CashSessionDetail>> {
+  return readApi<CashSessionDetail>(
+    `/cash/sessions/${encodeURIComponent(sessionId)}`
+  )
+}
+
+/** Detalle de un corte parcial con la foto del turno al momento de contar. */
+export async function getCashCut(
+  cutId: string
+): Promise<ActionResult<CashCutDetail>> {
+  return readApi<CashCutDetail>(`/cash/cuts/${encodeURIComponent(cutId)}`)
 }
 
 export async function printCashCut(

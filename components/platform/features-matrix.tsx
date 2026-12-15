@@ -33,6 +33,12 @@ import { saveOrganizationFeatures } from "@/app/(app)/platform/features/actions"
 const GROUPS: FeatureGroup[] = ["service", "application", "settings"]
 
 function effectiveFor(organization: PlatformFeatureOrganization) {
+  if (organization.isDemo) {
+    return Object.fromEntries(
+      FEATURE_CATALOG.map((feature) => [feature.key, true])
+    ) as Record<string, boolean>
+  }
+
   return Object.fromEntries(
     FEATURE_CATALOG.map((feature) => [
       feature.key,
@@ -70,11 +76,15 @@ export function FeaturesMatrix({
     setDraft(effectiveFor(next))
   }
 
+  const isDemo = Boolean(selected?.isDemo)
+
   function toggle(key: string, enabled: boolean) {
+    if (isDemo) return
     setDraft((current) => ({ ...current, [key]: enabled }))
   }
 
   function resetDefaults() {
+    if (isDemo) return
     setDraft(
       Object.fromEntries(
         FEATURE_CATALOG.map((feature) => [feature.key, feature.default])
@@ -155,7 +165,12 @@ export function FeaturesMatrix({
       <Card>
         <CardHeader className="flex flex-row items-start justify-between gap-3">
           <div className="flex min-w-0 flex-col gap-1">
-            <CardTitle className="truncate">{selected.name}</CardTitle>
+            <CardTitle className="flex flex-wrap items-center gap-2 truncate">
+              {selected.name}
+              {selected.isDemo ? (
+                <Badge variant="secondary">Demo · todo activo</Badge>
+              ) : null}
+            </CardTitle>
             <CardDescription>
               {selected.slug} · los cambios aplican solo a este negocio
             </CardDescription>
@@ -166,7 +181,7 @@ export function FeaturesMatrix({
               variant="outline"
               size="sm"
               onClick={resetDefaults}
-              disabled={pending}
+              disabled={pending || isDemo}
             >
               <RotateCcwIcon />
               Defaults
@@ -176,12 +191,17 @@ export function FeaturesMatrix({
               variant="outline"
               size="sm"
               onClick={enableAll}
-              disabled={pending}
+              disabled={pending || isDemo}
             >
               <CheckIcon />
               Todo
             </Button>
-            <Button type="button" size="sm" onClick={save} disabled={pending}>
+            <Button
+              type="button"
+              size="sm"
+              onClick={save}
+              disabled={pending || isDemo}
+            >
               {pending ? "Guardando…" : "Guardar"}
             </Button>
           </div>
@@ -211,7 +231,7 @@ export function FeaturesMatrix({
                         <div className="flex min-w-0 flex-col gap-0.5">
                           <span className="flex items-center gap-2 text-sm font-medium">
                             {feature.label}
-                            {enabled !== feature.default ? (
+                            {!isDemo && enabled !== feature.default ? (
                               <Badge variant="secondary" className="text-[10px]">
                                 Override
                               </Badge>
@@ -228,6 +248,7 @@ export function FeaturesMatrix({
                           onCheckedChange={(value) =>
                             toggle(feature.key, value)
                           }
+                          disabled={pending || isDemo}
                           aria-label={`Activar ${feature.label}`}
                         />
                       </div>

@@ -1,6 +1,10 @@
 "use client"
 
+import { useState } from "react"
+import { ChevronRightIcon } from "lucide-react"
+
 import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
 import {
   Card,
   CardContent,
@@ -17,7 +21,13 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { useMoney } from "@/lib/currency"
-import type { CashSessionList, ChargesReport } from "@/lib/cash"
+import type {
+  CashSessionList,
+  CashSessionListItem,
+  ChargesReport,
+} from "@/lib/cash"
+
+import { CashSessionDetailDialog } from "./cash-session-detail-dialog"
 
 /** Reporte de caja: turnos y control de cobros por usuario. */
 export function CashReport({
@@ -28,6 +38,9 @@ export function CashReport({
   charges: ChargesReport | null
 }) {
   const money = useMoney()
+  const [selectedSession, setSelectedSession] =
+    useState<CashSessionListItem | null>(null)
+
   return (
     <div className="flex flex-col gap-4">
       {charges?.totals ? (
@@ -149,6 +162,7 @@ export function CashReport({
                   <TableHead className="text-right">Contado</TableHead>
                   <TableHead className="text-right">Diferencia</TableHead>
                   <TableHead className="text-right">Estado</TableHead>
+                  <TableHead className="text-right">Detalle</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -162,7 +176,14 @@ export function CashReport({
                     </TableCell>
                     <TableCell>
                       <div className="flex flex-col">
-                        <span>{session.branchName ?? "General"}</span>
+                        <span className="flex flex-wrap items-center gap-1.5">
+                          {session.branchName ?? "General"}
+                          <Badge variant="outline">
+                            {session.cashMode === "PER_CASHIER"
+                              ? "Por cajero"
+                              : "Compartida"}
+                          </Badge>
+                        </span>
                         <span className="text-xs text-muted-foreground">
                           Abrió {session.openedBy?.name ?? "—"}
                           {session.closedBy?.name
@@ -214,6 +235,18 @@ export function CashReport({
                         {session.status === "OPEN" ? "Abierta" : "Cerrada"}
                       </Badge>
                     </TableCell>
+                    <TableCell className="text-right">
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => setSelectedSession(session)}
+                        aria-label={`Ver detalle del turno de ${session.branchName ?? "caja"}`}
+                      >
+                        Ver
+                        <ChevronRightIcon />
+                      </Button>
+                    </TableCell>
                   </TableRow>
                 ))}
               </TableBody>
@@ -221,6 +254,13 @@ export function CashReport({
           )}
         </CardContent>
       </Card>
+
+      <CashSessionDetailDialog
+        session={selectedSession}
+        onOpenChange={(open) => {
+          if (!open) setSelectedSession(null)
+        }}
+      />
     </div>
   )
 }

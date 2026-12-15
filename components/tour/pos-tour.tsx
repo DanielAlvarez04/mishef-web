@@ -16,26 +16,28 @@ import {
 } from "@/lib/tour-events"
 
 function cashIsOpen(): boolean {
-  return (
-    document.querySelector('[data-tour="pos-cash"][data-open="true"]') !== null
-  )
+  const target =
+    visibleElement('[data-tour="pos-cash"]') ??
+    document.querySelector('[data-tour="pos-cash"]')
+
+  return target?.getAttribute('data-open') === 'true'
 }
 
 /**
- * Espera a que el POS monte el control de caja.
+ * Espera a que el POS monte un control de caja visible.
  *
  * El tour arranca al llegar a `/pos`, antes de que termine de cargar el turno.
  * Si se decide en ese momento, `cashIsOpen()` siempre devuelve `false` y el
  * tour se queda esperando «Abrir caja» aunque ya haya una caja abierta.
  */
 function waitForCashWidget(timeout = 8000): Promise<void> {
-  if (document.querySelector('[data-tour="pos-cash"]')) return Promise.resolve()
+  if (visibleElement('[data-tour="pos-cash"]')) return Promise.resolve()
 
   return new Promise((resolve) => {
     const startedAt = Date.now()
     const timer = window.setInterval(() => {
       if (
-        document.querySelector('[data-tour="pos-cash"]') ||
+        visibleElement('[data-tour="pos-cash"]') ||
         Date.now() - startedAt >= timeout
       ) {
         window.clearInterval(timer)
@@ -102,6 +104,10 @@ export function PosTour({
 
       if (!active || driverRef.current) return
 
+      // En teléfono y tablet (y en el rango híbrido 1024–1279) la comanda vive
+      // en un sheet que se abre con el botón flotante «Ver pedido actual».
+      const compactComanda = !window.matchMedia("(min-width: 1280px)").matches
+
       const steps: DriveStep[] = [
         {
           popover: {
@@ -126,11 +132,14 @@ export function PosTour({
             popover: {
               title: "Abre la caja",
               description: "Para cobrar necesitas un turno de caja abierto.",
-              instruction: "Toca <b>Abrir caja</b>.",
+              instruction: "Toca el botón para abrir la caja.",
             },
           },
           {
-            element: '[data-tour="pos-cash-float"]',
+            element: (() =>
+              visibleElement(
+                '[data-tour="pos-cash-float"]'
+              )) as () => Element,
             waitForElement: 4000,
             popover: {
               title: "Fondo inicial",
@@ -138,18 +147,25 @@ export function PosTour({
             },
           },
           {
-            element: '[data-tour="pos-cash-confirm"]',
+            element: (() =>
+              visibleElement(
+                '[data-tour="pos-cash-confirm"]'
+              )) as () => Element,
             waitForElement: 4000,
             onHighlighted: (_element, _step, { signal, driver: activeDriver }) => {
               window.addEventListener(
                 CASH_OPENED_EVENT,
-                () => activeDriver.advance(),
+                () => {
+                  // Esperar al refresh del POS para que la caja abierta quede
+                  // montada antes de mostrar el siguiente paso.
+                  window.setTimeout(() => activeDriver.advance(), 350)
+                },
                 { signal }
               )
             },
             popover: {
               title: "Confirma la caja",
-              instruction: "Toca <b>Abrir caja</b>.",
+              instruction: "Toca el botón para confirmar la apertura.",
               showButtons: ["previous", "close"],
             },
           }
@@ -162,7 +178,7 @@ export function PosTour({
             visibleElement(
               '[data-tour="pos-channel-COUNTER"]'
             )) as () => Element,
-          waitForElement: 6000,
+          waitForElement: 8000,
           advanceOn: "click",
           popover: {
             title: "Pedido de mostrador",
@@ -184,7 +200,10 @@ export function PosTour({
           },
         },
         {
-          element: '[data-tour="pos-variant-verdes"]',
+          element: (() =>
+            visibleElement(
+              '[data-tour="pos-variant-verdes"]'
+            )) as () => Element,
           waitForElement: 6000,
           advanceOn: "click",
           popover: {
@@ -241,7 +260,10 @@ export function PosTour({
           },
         },
         {
-          element: '[data-tour="pos-variant-suizas"]',
+          element: (() =>
+            visibleElement(
+              '[data-tour="pos-variant-suizas"]'
+            )) as () => Element,
           waitForElement: 6000,
           advanceOn: "click",
           popover: {
@@ -284,10 +306,28 @@ export function PosTour({
             instruction: "Toca <b>Añadir a la comanda</b>.",
           },
         },
+        ...(compactComanda
+          ? [
+              {
+                element: (() =>
+                  visibleElement(
+                    '[data-tour="pos-open-comanda"]'
+                  )) as () => Element,
+                waitForElement: 8000,
+                advanceOn: "click",
+                popover: {
+                  title: "Abre tu pedido",
+                  description:
+                    "Aquí revisas la comanda completa y pasas al cobro.",
+                  instruction: "Toca <b>Pedido</b> o <b>Ver pedido actual</b>.",
+                },
+              },
+            ]
+          : []),
         {
           element: (() =>
             visibleElement('[data-tour="pos-send"]')) as () => Element,
-          waitForElement: 6000,
+          waitForElement: 8000,
           advanceOn: "click",
           popover: {
             title: "Cobra y envía",
