@@ -42,6 +42,7 @@ import { SwipeableSheetContent } from "./swipeable-sheet-content"
 
 function draftLabel(draft: PosDraft) {
   if (draft.channel === "DINE_IN") return "Mesa sin asignar"
+  if (draft.channel === "COUNTER" && draft.isTakeaway) return "Para llevar"
   return ORDER_CHANNEL_LABELS[draft.channel]
 }
 

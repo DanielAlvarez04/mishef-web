@@ -9,6 +9,7 @@ import {
   KitchenPrepCard,
 } from "@/components/settings/kitchen-settings-card"
 import { KitchenConfigCard } from "@/components/settings/kitchen-config-card"
+import { ServiceTypesCard } from "@/components/settings/service-types-card"
 import { SalonSettings } from "@/components/settings/salon-settings"
 import { IntelCard } from "@/components/settings/intel-card"
 import { BranchesCard } from "@/components/settings/branches-card"
@@ -220,6 +221,7 @@ export default async function SettingsPage({
         domainVerifiedAt: string | null
         customDomainEnabled: boolean
         slugChanges: number
+        serviceTypes?: string[]
         storage: StorageUsage | null
       })
     : null
@@ -529,6 +531,11 @@ export default async function SettingsPage({
         }
         kitchen={
           <>
+            <ServiceTypesCard
+              serviceTypes={organization?.serviceTypes ?? []}
+              canManage={admin}
+            />
+
             {kitchenConfig ? (
               <KitchenConfigCard
                 config={kitchenConfig}

@@ -5,7 +5,6 @@ import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useState } from "react"
 import {
-  ChevronDownIcon,
   ClockIcon,
   MinusIcon,
   PlusIcon,
@@ -39,8 +38,33 @@ import {
 import { Input } from "@/components/ui/input"
 import { Button } from "@/components/ui/button"
 import { ButtonGroup } from "@/components/ui/button-group"
+import {
+  Combobox,
+  ComboboxCollection,
+  ComboboxContent,
+  ComboboxEmpty,
+  ComboboxGroup,
+  ComboboxInput,
+  ComboboxItem,
+  ComboboxLabel,
+  ComboboxList,
+  ComboboxSeparator,
+} from "@/components/ui/combobox"
 import { useActionForm } from "@/hooks/use-action-form"
+import {
+  BUSINESS_TYPE_OPTIONS,
+  businessTypeLabel,
+  normalizeBusinessType,
+  resolveBusinessTypeInput,
+  searchBusinessTypes,
+  type BusinessTypeOption,
+  type BusinessTypeSection,
+} from "@/lib/business-types"
 import { CURRENCY_OPTIONS } from "@/lib/currency-config"
+import {
+  SERVICE_TYPES,
+  SERVICE_TYPE_VALUES,
+} from "@/lib/service-types"
 import { sameText } from "@/lib/diff"
 import { requestOnboardingReset } from "@/lib/onboarding-checklist"
 import { normalizeUsername } from "@/lib/username"
@@ -59,98 +83,6 @@ import {
   QuestionnaireError,
 } from "@/components/ui/questionnaire"
 import { Confetti } from "./confetti"
-
-interface BusinessTypeGroup {
-  label: string
-  options: readonly string[]
-}
-
-const BUSINESS_TYPE_GROUPS: readonly BusinessTypeGroup[] = [
-  {
-    label: "Restaurantes y establecimientos de servicio",
-    options: [
-      "Restaurante",
-      "Taquería",
-      "Fonda",
-      "Cocina económica",
-      "Comida rápida",
-      "Pizzería",
-      "Marisquería",
-      "Antojería",
-      "Hamburguesería",
-      "Restaurante de comida para llevar",
-      "Restaurante de especialidad",
-    ],
-  },
-  {
-    label: "Cafés, bebidas y bares",
-    options: [
-      "Cafetería",
-      "Bar",
-      "Cervecería",
-      "Cantina",
-      "Heladería",
-      "Nevería",
-      "Juguería",
-      "Crepería",
-    ],
-  },
-  {
-    label: "Panadería y repostería",
-    options: [
-      "Panadería",
-      "Pastelería",
-      "Repostería",
-      "Chocolatería",
-      "Donutería",
-    ],
-  },
-  {
-    label: "Producción y servicios de alimentos",
-    options: [
-      "Cocina oculta (Dark Kitchen)",
-      "Servicio de catering",
-      "Banquetes y eventos",
-      "Comedor industrial o institucional",
-      "Servicio de comida preparada",
-    ],
-  },
-  {
-    label: "Comercio de alimentos",
-    options: [
-      "Tienda de alimentos y bebidas",
-      "Tienda de productos gourmet",
-      "Tienda de productos especializados",
-    ],
-  },
-  {
-    label: "Otros",
-    options: ["Otro"],
-  },
-] as const
-
-const BUSINESS_TYPE_ALIASES: Record<string, string> = {
-  "negocio de catering": "servicio de catering",
-  "negocio de alimentos por encargo": "servicio de comida preparada",
-}
-
-function normalizeBusinessType(value: string) {
-  const normalized = value.trim().toLocaleLowerCase("es")
-  return BUSINESS_TYPE_ALIASES[normalized] ?? normalized
-}
-
-function businessTypeValue(label: string) {
-  return label.toLocaleLowerCase("es")
-}
-
-const SERVICE_TYPES = [
-  "servicio en mesa",
-  "mostrador",
-  "para llevar",
-  "entrega a domicilio propia",
-  "entrega mediante plataformas",
-  "venta en línea",
-] as const
 
 const GOALS = [
   "control de inventario",
@@ -258,9 +190,9 @@ export function OnboardingFlow({
   const [businessType, setBusinessType] = useState(() =>
     normalizeBusinessType(initialBusinessType)
   )
-  // Todos los grupos del paso 1 empiezan cerrados. Al abrir uno, los demás se
-  // cierran: `openBusinessGroup` guarda como máximo una etiqueta.
-  const [openBusinessGroup, setOpenBusinessGroup] = useState("")
+  const [businessTypeQuery, setBusinessTypeQuery] = useState(() =>
+    initialBusinessType ? businessTypeLabel(initialBusinessType) : ""
+  )
   const [businessName, setBusinessName] = useState(initialBusinessName)
   // La dirección se sugiere con el nombre real del negocio. El slug aleatorio
   // del registro (`pending-…` o `nombre-abcdef`) es solo un placeholder.
@@ -325,7 +257,7 @@ export function OnboardingFlow({
   const slugImmediate: SlugStatus = !slug
     ? { state: "idle" }
     : slug === savedSlug
-      ? { state: "current", message: "Es la dirección actual" }
+      ? { state: "current", message: "Es el enlace actual" }
       : slug.length < 3 || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)
         ? {
             state: "invalid",
@@ -344,14 +276,14 @@ export function OnboardingFlow({
 
       const status: SlugStatus =
         !result.ok || !result.data
-          ? { state: "error", message: "No pudimos verificar la dirección." }
+          ? { state: "error", message: "No pudimos verificar el enlace." }
           : result.data.available
             ? { state: "available", message: "Disponible" }
             : result.data.reason === "taken"
               ? { state: "taken", message: "Ya está en uso" }
               : {
                   state: "invalid",
-                  message: "Dirección no válida o reservada",
+                  message: "Enlace no válido o reservado",
                 }
 
       setRemoteSlug({ slug, status })
@@ -403,8 +335,15 @@ export function OnboardingFlow({
   })
 
   const handleBusinessTypeSubmit = () => {
+    const resolved = resolveBusinessTypeInput(businessTypeQuery, businessType)
+
+    if (resolved) {
+      setBusinessType(resolved)
+      setBusinessTypeQuery(businessTypeLabel(resolved))
+    }
+
     const fd = new FormData()
-    fd.append("businessType", businessType)
+    fd.append("businessType", resolved)
     return businessTypeForm.run(() => updateOnboardingBusinessType(fd))
   }
 
@@ -546,11 +485,11 @@ export function OnboardingFlow({
     )
   }
 
-  const allServiceTypesSelected = SERVICE_TYPES.every((type) =>
+  const allServiceTypesSelected = SERVICE_TYPE_VALUES.every((type) =>
     serviceTypes.includes(type)
   )
   const toggleAllServiceTypes = () => {
-    setServiceTypes(allServiceTypesSelected ? [] : [...SERVICE_TYPES])
+    setServiceTypes(allServiceTypesSelected ? [] : [...SERVICE_TYPE_VALUES])
   }
 
   const toggleGoal = (value: string) => {
@@ -563,6 +502,12 @@ export function OnboardingFlow({
   const toggleAllGoals = () => {
     setGoals(allGoalsSelected ? [] : [...GOALS])
   }
+
+  const selectedBusinessType = businessType
+    ? BUSINESS_TYPE_OPTIONS.find((option) => option.value === businessType) ??
+      null
+    : null
+  const businessTypeSections = searchBusinessTypes(businessTypeQuery)
 
   return (
     <>
@@ -609,76 +554,65 @@ export function OnboardingFlow({
         <QuestionnaireItem name="businessType" required>
           <div className="flex flex-col gap-6">
             <QuestionnaireTitle>¿Cuál es el tipo de tu negocio?</QuestionnaireTitle>
-            <div className="flex flex-col gap-3">
-              {BUSINESS_TYPE_GROUPS.map((group, groupIndex) => {
-                const open = openBusinessGroup === group.label
-                const selected = group.options.find(
-                  (option) => businessTypeValue(option) === businessType
-                )
-
-                return (
-                  <section
-                    key={group.label}
-                    className="overflow-hidden rounded-lg border"
-                  >
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setOpenBusinessGroup(open ? "" : group.label)
-                      }
-                      aria-expanded={open}
-                      aria-controls={`business-group-${groupIndex}`}
-                      className={cn(
-                        "flex w-full items-center justify-between gap-3 px-3 py-3 text-left transition-colors hover:bg-accent",
-                        open && "bg-accent/60"
-                      )}
-                    >
-                      <span className="flex min-w-0 flex-col gap-0.5">
-                        <span className="text-sm font-semibold">
-                          {group.label}
-                        </span>
-                        {!open && selected ? (
-                          <span className="truncate text-xs font-medium text-primary">
-                            {selected}
-                          </span>
-                        ) : null}
-                      </span>
-                      <ChevronDownIcon
-                        className={cn(
-                          "size-4 shrink-0 text-muted-foreground transition-transform",
-                          open && "rotate-180"
-                        )}
-                      />
-                    </button>
-
-                    {open ? (
-                      <div
-                        id={`business-group-${groupIndex}`}
-                        className="border-t p-3"
-                      >
-                        <QuestionnaireChoices>
-                          {group.options.map((option) => {
-                            const value = businessTypeValue(option)
-
-                            return (
-                              <QuestionnaireChoice
-                                key={value}
-                                value={value}
-                                name="businessType"
-                                checked={businessType === value}
-                                onChange={setBusinessType}
+            <Field>
+              <FieldLabel htmlFor="business-type">
+                Tipo de negocio <span className="text-destructive">*</span>
+              </FieldLabel>
+              <Combobox
+                items={businessTypeSections}
+                value={selectedBusinessType}
+                onValueChange={(next) => {
+                  setBusinessType(next?.value ?? "")
+                  setBusinessTypeQuery(next?.label ?? "")
+                }}
+                inputValue={businessTypeQuery}
+                onInputValueChange={(value) => {
+                  setBusinessTypeQuery(value)
+                  if (!value.trim()) setBusinessType("")
+                }}
+                filter={null}
+                isItemEqualToValue={(item, current) =>
+                  item.value === current.value
+                }
+              >
+                <ComboboxInput
+                  id="business-type"
+                  aria-label="Tipo de negocio"
+                  placeholder="Buscar tipo de negocio…"
+                  showClear={Boolean(businessTypeQuery)}
+                  className="w-full"
+                />
+                <ComboboxContent>
+                  <ComboboxEmpty>
+                    Sin coincidencias. Se usará «Otro».
+                  </ComboboxEmpty>
+                  <ComboboxList>
+                    {(section: BusinessTypeSection, index: number) => (
+                      <React.Fragment key={section.key}>
+                        {index > 0 ? <ComboboxSeparator /> : null}
+                        <ComboboxGroup items={section.items}>
+                          <ComboboxLabel>{section.label}</ComboboxLabel>
+                          <ComboboxCollection>
+                            {(option: BusinessTypeOption) => (
+                              <ComboboxItem
+                                key={option.value}
+                                value={option}
                               >
-                                {option}
-                              </QuestionnaireChoice>
-                            )
-                          })}
-                        </QuestionnaireChoices>
-                      </div>
-                    ) : null}
-                  </section>
-                )
-              })}
-            </div>
+                                {option.label}
+                              </ComboboxItem>
+                            )}
+                          </ComboboxCollection>
+                        </ComboboxGroup>
+                      </React.Fragment>
+                    )}
+                  </ComboboxList>
+                </ComboboxContent>
+              </Combobox>
+              <FieldDescription>
+                Busca por tipo de negocio o por categoría. Si no encuentras el
+                tuyo, elige «Otro».
+              </FieldDescription>
+            </Field>
             <QuestionnaireError>{businessTypeForm.error}</QuestionnaireError>
             <QuestionnaireActions>
               <QuestionnaireNext onClick={handleBusinessTypeSubmit}>Continuar</QuestionnaireNext>
@@ -732,8 +666,8 @@ export function OnboardingFlow({
 
             <Field>
               <FieldLabel htmlFor="business-slug">
-                Dirección
-                <InfoHint text="Después de guardarla, solo podrás cambiar la dirección una vez desde Configuración." />
+                Enlace del negocio
+                <InfoHint text="Es la dirección web de tu negocio: tus clientes la usan para ver tu menú, hacer pedidos y seguir su pedido. Después de guardarla, solo podrás cambiarla una vez desde Configuración." />
               </FieldLabel>
               <div className="flex items-center gap-2">
                 <Input
@@ -1036,7 +970,9 @@ export function OnboardingFlow({
 
             <section className="flex flex-col gap-3">
               <div className="flex items-center justify-between gap-3">
-                <h3 className="text-base font-semibold">Tipo de servicio</h3>
+                <h3 className="text-base font-semibold">
+                  Tipo de servicio que ofreces
+                </h3>
                 <Button
                   type="button"
                   variant="ghost"
@@ -1051,14 +987,14 @@ export function OnboardingFlow({
               <QuestionnaireChoices multiple>
                 {SERVICE_TYPES.map((type) => (
                   <QuestionnaireChoice
-                    key={type}
-                    value={type}
+                    key={type.value}
+                    value={type.value}
                     name="serviceTypes"
                     type="checkbox"
-                    checked={serviceTypes.includes(type)}
+                    checked={serviceTypes.includes(type.value)}
                     onChange={toggleServiceType}
                   >
-                    {type}
+                    {type.label}
                   </QuestionnaireChoice>
                 ))}
               </QuestionnaireChoices>
@@ -1066,7 +1002,9 @@ export function OnboardingFlow({
 
             <section className="flex flex-col gap-3 border-t pt-6">
               <div className="flex items-center justify-between gap-3">
-                <h3 className="text-base font-semibold">Objetivos</h3>
+                <h3 className="text-base font-semibold">
+                  ¿Qué uso le darás a la app?
+                </h3>
                 <Button
                   type="button"
                   variant="ghost"
@@ -1127,8 +1065,8 @@ export function OnboardingFlow({
               <div className="flex flex-col gap-1">
                 <p className="font-medium">Modo práctica activo</p>
                 <p className="text-muted-foreground">
-                  Tus pruebas no cuentan en los reportes de operación. Ahora se
-                  desactiva manualmente en Configuración → Negocio.
+                  Tus pruebas no cuentan en los reportes de operación. Puedes
+                  desactivarlo manualmente en Configuración → Negocio.
                 </p>
               </div>
             </div>

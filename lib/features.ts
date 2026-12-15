@@ -21,6 +21,8 @@ export interface PlatformFeatureOrganization {
   name: string
   slug: string
   overrides: Record<string, boolean>
+  /** Funciones activadas por los objetivos del onboarding. */
+  goalFeatures?: Record<string, boolean>
 }
 
 export const FEATURE_GROUP_LABELS: Record<FeatureGroup, string> = {
@@ -40,11 +42,11 @@ export const FEATURE_CATALOG: FeatureDefinition[] = [
   { key: "catalog.ai", label: "Catálogo IA", group: "application", path: "/catalog/ai", default: false },
   { key: "inventory", label: "Inventario", group: "application", path: "/inventory", default: true },
   { key: "reports", label: "Reportes", group: "application", path: "/reports", default: true },
-  { key: "finance", label: "Finanzas", group: "application", path: "/finance", default: false },
-  { key: "attendance", label: "Asistencia", group: "application", path: "/attendance", default: false },
+  { key: "finance", label: "Finanzas", group: "application", path: "/finance", default: true },
+  { key: "attendance", label: "Asistencia", group: "application", path: "/attendance", default: true },
   { key: "waste", label: "Merma", group: "application", path: "/waste", default: true },
   { key: "purchases", label: "Compras", group: "application", path: "/purchases", default: false },
-  { key: "suppliers", label: "Proveedores", group: "application", path: "/suppliers", default: false },
+  { key: "suppliers", label: "Proveedores", group: "application", path: "/suppliers", default: true },
   { key: "intel", label: "Intel", group: "application", path: "/intel", default: false },
   { key: "intel.notifications", label: "Bandeja Intel", group: "application", path: "/intel/notifications", default: false },
   { key: "intel.anomalies", label: "Anomalías Intel", group: "application", path: "/intel/anomalies", default: false },

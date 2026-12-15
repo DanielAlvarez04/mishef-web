@@ -52,6 +52,7 @@ export default async function PointOfSalePage() {
     categoriesResponse,
     ordersResponse,
     menusResponse,
+    organizationResponse,
     branch,
     cashResponse,
     displaysResponse,
@@ -69,6 +70,7 @@ export default async function PointOfSalePage() {
     apiFetch("/catalog/categories"),
     apiFetch(`/orders?status=OPEN&limit=${isAdmin ? 200 : 50}`),
     apiFetch("/catalog/menus"),
+    apiFetch("/organizations/current"),
     getActiveBranch(),
     apiFetch("/cash/sessions/current"),
     apiFetch("/pos/displays"),
@@ -141,15 +143,20 @@ export default async function PointOfSalePage() {
     )
   }
 
-  const [products, categories, orders, menus, trending] = await Promise.all([
-    productsResponse.json() as Promise<ItemListItem[]>,
-    categoriesResponse.json() as Promise<Category[]>,
-    ordersResponse.json() as Promise<Order[]>,
-    menusResponse.json() as Promise<Menu[]>,
-    trendingResponse.ok
-      ? (trendingResponse.json() as Promise<MenuTrendingPayload>)
-      : Promise.resolve({ days: 30, items: [] } as MenuTrendingPayload),
-  ])
+  const [products, categories, orders, menus, trending, organization] =
+    await Promise.all([
+      productsResponse.json() as Promise<ItemListItem[]>,
+      categoriesResponse.json() as Promise<Category[]>,
+      ordersResponse.json() as Promise<Order[]>,
+      menusResponse.json() as Promise<Menu[]>,
+      trendingResponse.ok
+        ? (trendingResponse.json() as Promise<MenuTrendingPayload>)
+        : Promise.resolve({ days: 30, items: [] } as MenuTrendingPayload),
+      organizationResponse.ok
+        ? (organizationResponse.json() as Promise<{ serviceTypes?: string[] }>)
+        : Promise.resolve({ serviceTypes: [] }),
+    ])
+  const serviceTypes = organization.serviceTypes ?? []
 
   const pointConfigRaw: MercadoPagoPointConfig = pointConfigResponse?.ok
     ? ((await pointConfigResponse.json()) as MercadoPagoPointConfig)
@@ -245,6 +252,7 @@ export default async function PointOfSalePage() {
         canDeliverItems={canDeliverKitchenItems(user.roles)}
           currentUserId={user.id}
           isAdmin={isAdmin}
+          serviceTypes={serviceTypes}
         />
       </PendingConfirmationsProvider>
     </>

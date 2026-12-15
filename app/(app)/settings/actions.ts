@@ -8,6 +8,7 @@ import { CORE_PRODUCT_GROUPS } from "@/lib/core-products"
 import { isSupportedCurrency } from "@/lib/currency-config"
 import { mutateApi, type ActionResult } from "@/lib/server-api"
 import { readApi } from "@/lib/server-api"
+import { SERVICE_TYPE_VALUES } from "@/lib/service-types"
 import type { TablePickerView } from "@/lib/tables"
 
 function text(formData: FormData, key: string): string | undefined {
@@ -180,6 +181,27 @@ export async function setOrganizationCurrency(
     "PATCH",
     { currency },
     ["/settings", "/dashboard", "/catalog", "/reports", "/pos"]
+  )
+}
+
+/** Guarda los tipos de servicio que ofrece el negocio. */
+export async function setOrganizationServiceTypes(
+  serviceTypes: string[]
+): Promise<ActionResult> {
+  const allowed = new Set<string>(SERVICE_TYPE_VALUES)
+  const next = [
+    ...new Set(
+      serviceTypes
+        .map((value) => value.trim().toLowerCase())
+        .filter((value) => allowed.has(value))
+    ),
+  ]
+
+  return mutateApi(
+    "/organizations/current",
+    "PATCH",
+    { serviceTypes: next },
+    ["/settings", "/pos", "/onboarding"]
   )
 }
 

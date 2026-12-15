@@ -197,6 +197,13 @@ import {
   type RoundStatus,
 } from "@/lib/orders"
 import { createPosDraft, listPosDrafts, type PosDraft } from "@/lib/pos-drafts"
+import {
+  POS_CHIP_LABELS,
+  chipFromOrder,
+  chipToOrder,
+  posServiceChips,
+  type PosServiceChipKey,
+} from "@/lib/service-types"
 import { openAccountOrders, splitServiceRounds } from "@/lib/pos-service"
 import {
   appendComandaRound,
@@ -231,7 +238,7 @@ import { PosTipDialog } from "./pos-tip-dialog"
 import { SwipeableSheetContent } from "./swipeable-sheet-content"
 import { TablePicker, type TablePickerMode } from "./table-picker"
 
-const CHANNELS: OrderChannel[] = ["DINE_IN", "COUNTER", "PHONE", "DELIVERY"]
+const EMPTY_SERVICE_TYPES: readonly string[] = []
 
 /** Clave de la vista «Todos» en la comanda cuando hay varios clientes. */
 const ALL_GUESTS_KEY = "__all__"
@@ -336,6 +343,7 @@ interface GuestDraft {
 interface OrderDraft {
   cart: CartLine[]
   channel: OrderChannel
+  isTakeaway: boolean
   tableNumber: string
   /** Grupo de mesas del borrador, si se juntó desde la comanda nueva. */
   groupId: string | null
@@ -839,6 +847,7 @@ export function PosView({
   canDeliverItems = false,
   currentUserId,
   isAdmin = false,
+  serviceTypes = EMPTY_SERVICE_TYPES,
 }: {
   products: ItemListItem[]
   orders: Order[]
@@ -885,6 +894,8 @@ export function PosView({
   currentUserId: string
   /** El ADMIN ve también las cuentas abiertas vacías de otros usuarios. */
   isAdmin?: boolean
+  /** Tipos de servicio configurados en el negocio; filtran los chips. */
+  serviceTypes?: readonly string[]
 }) {
   const {
     count: pendingConfirmationsCount,
@@ -987,32 +998,58 @@ export function PosView({
   const [pendingOrder, setPendingOrder] = React.useState<Order | null>(null)
 
   const [offlineCharging, setOfflineCharging] = React.useState(false)
-  // Canal preferido del dispositivo: se recuerda entre sesiones y se usa como
-  // punto de partida de cada comanda nueva. El borrador abierto puede diferir
-  // mientras se consulta una cuenta existente (`channelOverride`).
-  const [preferredChannel, setPreferredChannel] =
-    usePersistentTab<OrderChannel>("pos-channel", CHANNELS, "DINE_IN")
-  const [channelOverride, setChannelOverride] =
-    React.useState<OrderChannel | null>(null)
-  const channel = channelOverride ?? preferredChannel
+  // Chips permitidos por los tipos de servicio configurados en el negocio.
+  const allowedChips = React.useMemo(
+    () => posServiceChips(serviceTypes),
+    [serviceTypes]
+  )
+  const chipKeys = React.useMemo(
+    () => allowedChips.map((chip) => chip.key),
+    [allowedChips]
+  )
+  const defaultChip: PosServiceChipKey = chipKeys[0] ?? "DINE_IN"
 
-  /** Ajusta el canal de la comanda sin cambiar la preferencia guardada. */
-  const setChannel = React.useCallback((next: OrderChannel) => {
-    setChannelOverride(next)
-  }, [])
+  // Chip preferido del dispositivo: se recuerda entre sesiones y se usa como
+  // punto de partida de cada comanda nueva. El borrador abierto puede diferir
+  // mientras se consulta una cuenta existente (`chipOverride`).
+  const [preferredChip, setPreferredChip] = usePersistentTab<PosServiceChipKey>(
+    "pos-channel",
+    chipKeys,
+    defaultChip
+  )
+  const [chipOverride, setChipOverride] =
+    React.useState<PosServiceChipKey | null>(null)
+  const selectedChip: PosServiceChipKey =
+    chipOverride && chipKeys.includes(chipOverride)
+      ? chipOverride
+      : preferredChip
+  const { channel, isTakeaway } = chipToOrder(selectedChip)
+
+  /** Ajusta el chip de la comanda sin cambiar la preferencia guardada. */
+  const setChannel = React.useCallback(
+    (next: OrderChannel, takeaway?: boolean) => {
+      setChipOverride(
+        chipFromOrder(
+          next,
+          takeaway ?? (next === "PHONE" || next === "DELIVERY")
+        )
+      )
+    },
+    []
+  )
 
   /** Vuelve a la preferencia del dispositivo (p. ej. al cerrar una cuenta). */
   const resetChannel = React.useCallback(() => {
-    setChannelOverride(null)
+    setChipOverride(null)
   }, [])
 
-  /** El usuario eligió un canal: además de la comanda, se guarda la preferencia. */
+  /** El usuario eligió un chip: además de la comanda, se guarda la preferencia. */
   const selectChannel = React.useCallback(
-    (next: OrderChannel) => {
-      setChannelOverride(next)
-      setPreferredChannel(next)
+    (next: PosServiceChipKey) => {
+      setChipOverride(next)
+      setPreferredChip(next)
     },
-    [setPreferredChannel]
+    [setPreferredChip]
   )
   const initialSuggestedTable = suggestAvailableTable(diningTables, 1)
   const [tableNumber, setTableNumber] = React.useState(
@@ -1555,6 +1592,25 @@ export function PosView({
     ? (activeOrder.channel ?? "DINE_IN") === "DINE_IN"
     : channel === "DINE_IN"
   const displayChannel = activeOrder?.channel ?? channel
+  const activeChip: PosServiceChipKey | null = activeOrder
+    ? activeOrder.channel === "DELIVERY"
+      ? null
+      : chipFromOrder(activeOrder.channel ?? "DINE_IN", activeOrder.isTakeaway)
+    : selectedChip
+  const visibleChips = React.useMemo(
+    () =>
+      activeChip && !allowedChips.some((chip) => chip.key === activeChip)
+        ? [
+            ...allowedChips,
+            {
+              key: activeChip,
+              label: POS_CHIP_LABELS[activeChip],
+              serviceType: "",
+            },
+          ]
+        : allowedChips,
+    [activeChip, allowedChips]
+  )
   const cartCapturedTotal = cart.reduce(
     (sum, line) => sum + cartLineTotal(line),
     0
@@ -1743,7 +1799,7 @@ export function PosView({
     const skipGuestSync =
       guestBusyRef.current && guestBusyOrderRef.current === orderForSync.id
 
-    setChannel(orderForSync.channel ?? "DINE_IN")
+    setChannel(orderForSync.channel ?? "DINE_IN", orderForSync.isTakeaway)
     setTableNumber(orderForSync.tableNumber ?? "1")
     // Los datos de contacto no deben arrastrarse de otra cuenta.
     setCustomerName(orderForSync.customerName ?? "")
@@ -2450,6 +2506,7 @@ export function PosView({
     draftsRef.current.set(orderId, {
       cart,
       channel,
+      isTakeaway,
       tableNumber,
       groupId: draftGroupId,
       groupTableIds: resolvedDraftGroupTableIds,
@@ -2493,7 +2550,7 @@ export function PosView({
       // La comanda vuelve tal como se dejó: carrito, clientes, canal y grupo.
       restoringRef.current = value || "__new__"
       setCart(draft.cart)
-      setChannel(draft.channel)
+      setChannel(draft.channel, draft.isTakeaway)
       setTableNumber(draft.tableNumber)
       setDraftGroupId(draft.groupId)
       setDraftGroupTableIds(draft.groupTableIds)
@@ -2987,6 +3044,7 @@ export function PosView({
         orderId: orderId || undefined,
         groupId: draftGroupId ?? undefined,
         channel,
+        isTakeaway,
         tableNumber:
           channel === "DINE_IN" ? tableNumber.trim() || undefined : undefined,
         tableId: channel === "DINE_IN" ? tableId || undefined : undefined,
@@ -3045,7 +3103,7 @@ export function PosView({
     setOrderId(targetOrderId)
     setPendingOrder(null)
     setCart(draft.cart as CartLine[])
-    setChannel(draft.channel)
+    setChannel(draft.channel, draft.isTakeaway)
     setTableNumber(draft.tableNumber ?? "1")
     setTableId(draft.tableId ?? "")
     setDraftTableIds(draft.tableId ? [draft.tableId] : [])
@@ -3129,7 +3187,9 @@ export function PosView({
         ? tableNumber.trim()
           ? `Mesa ${tableNumber.trim()}`
           : "Sin mesa"
-        : ORDER_CHANNEL_LABELS[channel]
+        : channel === "COUNTER" && isTakeaway
+          ? "Para llevar"
+          : ORDER_CHANNEL_LABELS[channel]
 
     const items = cart.map(lineToInput)
     const cartItems = cart.reduce((count, line) => count + line.quantity, 0)
@@ -3153,7 +3213,7 @@ export function PosView({
             channel === "DINE_IN"
               ? tableNumber.trim() || undefined
               : undefined,
-          isTakeaway: channel !== "DINE_IN",
+          isTakeaway,
           items,
           total,
           label,
@@ -3204,6 +3264,7 @@ export function PosView({
       if (!targetId) {
         const created = await createOrder({
           channel,
+          isTakeaway,
           groupId:
             channel === "DINE_IN" && draftGroupId
               ? draftGroupId
@@ -3904,32 +3965,25 @@ export function PosView({
   const comandaBody = (
     <>
                 <div className="flex flex-wrap gap-1.5">
-                  {CHANNELS.map((value) => {
-                    const disabled =
-                      value === "DELIVERY" || Boolean(activeOrder)
-                    const active = displayChannel === value
+                  {visibleChips.map((chip) => {
+                    const active = activeChip === chip.key
 
                     return (
                       <Button
-                        key={value}
+                        key={chip.key}
                         type="button"
                         variant="outline"
                         size="sm"
                         className={jalapenoChipClass(active)}
                         aria-pressed={active}
-                        data-tour={`pos-channel-${value}`}
-                        disabled={disabled}
-                        title={
-                          value === "DELIVERY"
-                            ? "Disponible próximamente"
-                            : undefined
-                        }
+                        data-tour={`pos-channel-${chip.key}`}
+                        disabled={Boolean(activeOrder)}
                         onClick={() => {
                           posCapture.noteComandaInteraction()
-                          selectChannel(value)
+                          selectChannel(chip.key)
                         }}
                       >
-                        {ORDER_CHANNEL_LABELS[value]}
+                        {chip.label}
                       </Button>
                     )
                   })}
@@ -5757,31 +5811,24 @@ export function PosView({
               <Card className="flex w-full min-w-0 flex-col gap-3 overflow-hidden border p-4 ring-0">
               <div className="comanda-rapida-mobile flex min-w-0 flex-col gap-2 rounded-lg">
               <div className="flex flex-wrap gap-1.5">
-                {CHANNELS.map((value) => {
-                  const disabled =
-                    value === "DELIVERY" || Boolean(activeOrder)
-                  const active = displayChannel === value
+                {visibleChips.map((chip) => {
+                  const active = activeChip === chip.key
 
                   return (
                     <Button
-                      key={value}
+                      key={chip.key}
                       type="button"
                       variant="outline"
                       size="sm"
                       className={jalapenoChipClass(active)}
                       aria-pressed={active}
-                      disabled={disabled}
-                      title={
-                        value === "DELIVERY"
-                          ? "Disponible próximamente"
-                          : undefined
-                      }
+                      disabled={Boolean(activeOrder)}
                       onClick={() => {
                         posCapture.noteComandaInteraction()
-                        selectChannel(value)
+                        selectChannel(chip.key)
                       }}
                     >
-                      {ORDER_CHANNEL_LABELS[value]}
+                      {chip.label}
                     </Button>
                   )
                 })}

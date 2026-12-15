@@ -213,7 +213,7 @@ export function BusinessCard({
         if (copiedTimer.current) clearTimeout(copiedTimer.current)
         copiedTimer.current = setTimeout(() => setCopied(false), 1600)
       })
-      .catch(() => toast.error("No se pudo copiar la dirección"))
+      .catch(() => toast.error("No se pudo copiar el enlace"))
   }
 
   function changeAddress() {
@@ -221,12 +221,12 @@ export function BusinessCard({
       const result = await changeOrganizationSlug(slugValue.trim())
 
       if (!result.ok) {
-        toast.error(result.message ?? "No pudimos cambiar la dirección")
+        toast.error(result.message ?? "No pudimos cambiar el enlace")
         return
       }
 
       toast.success(
-        `Ahora tu dirección es ${result.data?.slug ?? slugValue}.${TENANT_DOMAIN}`
+        `Ahora tu enlace es ${result.data?.slug ?? slugValue}.${TENANT_DOMAIN}`
       )
       setAddressOpen(false)
       router.refresh()
@@ -311,7 +311,7 @@ export function BusinessCard({
           Negocio
         </CardTitle>
         <CardDescription>
-          Nombre, dirección y presencia de tu negocio.
+          Nombre, enlace y presencia de tu negocio.
         </CardDescription>
         <CardAction>
           <AutoSaveIndicator status={auto.status} />
@@ -369,10 +369,13 @@ export function BusinessCard({
             <div className="flex min-w-0 gap-3 sm:max-w-md">
               <GlobeIcon className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
               <div className="flex flex-col gap-1">
-                <p className="text-muted-foreground">Tu dirección</p>
+                <p className="flex items-center gap-1 text-muted-foreground">
+                  Enlace del negocio
+                  <InfoHint text="Es la dirección web de tu negocio: tus clientes la usan para ver tu menú, hacer pedidos y seguir su pedido. También es el enlace con el que tu equipo entra al panel." />
+                </p>
                 <p className="text-xs text-muted-foreground">
-                  Es la dirección con la que tu equipo y tus clientes entran a
-                  Mishef.
+                  Es la dirección web con la que tu equipo y tus clientes entran
+                  a tu negocio.
                 </p>
               </div>
             </div>
@@ -387,7 +390,7 @@ export function BusinessCard({
                         type="button"
                         variant="ghost"
                         size="icon-sm"
-                        aria-label="Copiar dirección"
+                        aria-label="Copiar enlace"
                         onClick={copyAddress}
                       />
                     }
@@ -408,11 +411,11 @@ export function BusinessCard({
                   onClick={() => setAddressOpen(true)}
                   disabled={!canManage}
                 >
-                  Cambiar dirección
+                  Cambiar enlace
                 </Button>
               ) : (
                 <p className="text-xs text-muted-foreground">
-                  Ya usaste tu cambio de dirección. Esta es la definitiva.
+                  Ya usaste tu cambio de enlace. Este es el definitivo.
                 </p>
               )}
             </div>
@@ -562,7 +565,7 @@ export function BusinessCard({
       <Dialog open={addressOpen} onOpenChange={setAddressOpen}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Cambiar tu dirección</DialogTitle>
+            <DialogTitle>Cambiar el enlace del negocio</DialogTitle>
             <DialogDescription>
               Vas a usar tu único cambio. Los enlaces anteriores seguirán
               funcionando, pero{" "}
@@ -574,7 +577,7 @@ export function BusinessCard({
           </DialogHeader>
 
           <Field>
-            <FieldLabel htmlFor="new-slug">Nueva dirección</FieldLabel>
+            <FieldLabel htmlFor="new-slug">Nuevo enlace</FieldLabel>
             <div className="flex items-stretch overflow-hidden rounded-md border border-input focus-within:ring-2 focus-within:ring-ring/50">
               <Input
                 id="new-slug"

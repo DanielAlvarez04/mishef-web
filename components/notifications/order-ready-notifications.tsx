@@ -20,6 +20,11 @@ import {
   pushSupportHint,
   syncPushSubscription,
 } from "@/lib/push"
+import {
+  TOUR_END_EVENT,
+  hasFirstArticleTourParam,
+  isTourActive,
+} from "@/lib/tour-events"
 
 interface OrderReadyEvent {
   type?: string
@@ -50,32 +55,62 @@ export function OrderReadyNotifications({
   useNotificationSounds()
 
   // Pide permiso una vez por sesión; el clic del toast es un gesto válido.
+  // Después del onboarding se espera a que termine el tour de primer artículo
+  // para no interrumpirlo con el aviso de notificaciones.
   useEffect(() => {
     if (!enabled || notificationPermission() !== "default") return
 
-    const key = "np-notifications-prompted"
+    let cancelled = false
+    let removeTourListener: (() => void) | null = null
 
-    try {
-      if (window.sessionStorage.getItem(key)) return
-      window.sessionStorage.setItem(key, "1")
-    } catch {
-      // Sin sessionStorage se muestra igual; solo puede repetirse.
+    const prompt = () => {
+      if (cancelled || notificationPermission() !== "default") return
+
+      const key = "np-notifications-prompted"
+
+      try {
+        if (window.sessionStorage.getItem(key)) return
+        window.sessionStorage.setItem(key, "1")
+      } catch {
+        // Sin sessionStorage se muestra igual; solo puede repetirse.
+      }
+
+      toast("Recibe avisos cuando la cocina termine", {
+        description:
+          "Activa las notificaciones para enterarte aunque estés en otra pestaña.",
+        duration: 10_000,
+        action: {
+          label: "Activar",
+          onClick: () => {
+            unlockNotificationAudio()
+            void enableOrderNotifications().then(async (enabled) => {
+              if (!enabled) toast.error(await pushSupportHint())
+            })
+          },
+        },
+      })
     }
 
-    toast("Recibe avisos cuando la cocina termine", {
-      description:
-        "Activa las notificaciones para enterarte aunque estés en otra pestaña.",
-      duration: 10_000,
-      action: {
-        label: "Activar",
-        onClick: () => {
-          unlockNotificationAudio()
-          void enableOrderNotifications().then(async (enabled) => {
-            if (!enabled) toast.error(await pushSupportHint())
-          })
-        },
-      },
-    })
+    if (!hasFirstArticleTourParam() && !isTourActive()) {
+      prompt()
+      return
+    }
+
+    const onTourEnd = () => {
+      removeTourListener?.()
+      removeTourListener = null
+      prompt()
+    }
+
+    window.addEventListener(TOUR_END_EVENT, onTourEnd)
+    removeTourListener = () => {
+      window.removeEventListener(TOUR_END_EVENT, onTourEnd)
+    }
+
+    return () => {
+      cancelled = true
+      removeTourListener?.()
+    }
   }, [enabled])
 
   // Si el permiso ya estaba concedido, renueva la suscripción push del

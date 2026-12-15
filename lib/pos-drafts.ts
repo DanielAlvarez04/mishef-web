@@ -14,6 +14,7 @@ export interface PosDraft {
   orderId: string | null
   groupId: string | null
   channel: OrderChannel
+  isTakeaway: boolean
   tableNumber: string | null
   tableId: string | null
   customerName: string | null
@@ -38,6 +39,7 @@ export interface CreatePosDraftInput {
   orderId?: string
   groupId?: string
   channel?: OrderChannel
+  isTakeaway?: boolean
   tableNumber?: string
   tableId?: string
   customerName?: string

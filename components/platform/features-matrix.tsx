@@ -36,7 +36,9 @@ function effectiveFor(organization: PlatformFeatureOrganization) {
   return Object.fromEntries(
     FEATURE_CATALOG.map((feature) => [
       feature.key,
-      organization.overrides[feature.key] ?? feature.default,
+      organization.overrides[feature.key] ??
+        organization.goalFeatures?.[feature.key] ??
+        feature.default,
     ])
   ) as Record<string, boolean>
 }
